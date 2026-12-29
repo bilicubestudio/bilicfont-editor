@@ -64,7 +64,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "UPDATER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY4Mzc3QUFDNDY1NUFBRUQKUldUdHFsVkdySG8zK0JmOEFmQmsvMnVaTERKdWsyZW16VVl1LzBrK1FxNXoyVnhWNmFrdThJR3EK",
       "endpoints": [
         "https://github.com/bilicubestudio/bilicfont-editor/releases/latest/download/latest.json"
       ],
