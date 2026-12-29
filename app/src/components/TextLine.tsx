@@ -1,0 +1,57 @@
+import type { Preview } from "../engine";
+
+interface Props {
+  preview: Preview;
+  line: number;
+  /** Font size in CSS pixels (one em). */
+  size: number;
+  selected?: number | null;
+  onGlyph?: (index: number, open: boolean) => void;
+  boxes?: boolean;
+}
+
+/** One laid-out line of the preview, drawn as SVG in font units. */
+export default function TextLine({ preview, line, size, selected = null, onGlyph, boxes = false }: Props) {
+  const { ascent, descent, unitsPerEm, paths } = preview;
+  const l = preview.lines[line];
+  if (!l) return null;
+  const k = size / unitsPerEm;
+  const width = Math.max(l.width, 1);
+  const height = ascent + descent;
+  return (
+    <svg
+      className="text-line"
+      width={width * k}
+      height={height * k}
+      viewBox={`0 ${-ascent} ${width} ${height}`}
+      role="img"
+      aria-label={l.glyphs.map((g) => (g.unicode != null ? String.fromCodePoint(g.unicode) : g.name ?? "")).join("")}
+    >
+      {l.glyphs.map((g, i) =>
+        g.name ? (
+          <g key={i} transform={`translate(${g.x} 0)`}>
+            {boxes ? (
+              <rect
+                className={`advance-box${selected === i ? " selected" : ""}`}
+                x={0}
+                y={-ascent}
+                width={g.width}
+                height={height}
+                onMouseDown={() => onGlyph?.(i, false)}
+                onDoubleClick={() => onGlyph?.(i, true)}
+              />
+            ) : null}
+            <path
+              className={g.missing ? "missing" : undefined}
+              d={paths[g.name]}
+              transform="scale(1,-1)"
+              onMouseDown={onGlyph ? () => onGlyph(i, false) : undefined}
+              onDoubleClick={onGlyph ? () => onGlyph(i, true) : undefined}
+            />
+          </g>
+        ) : null,
+      )}
+      {boxes ? <line className="baseline" x1={0} x2={width} y1={0} y2={0} /> : null}
+    </svg>
+  );
+}

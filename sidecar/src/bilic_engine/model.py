@@ -319,13 +319,13 @@ def _glyph_top(font, name: str) -> int | float | None:
 
 
 def vertical_metrics(font) -> dict[str, Any]:
-    """x-height and cap height measured from x and H, falling back to OS/2.
+    """x-height and cap height from OS/2, measured from x and H when OS/2 has none.
 
     FontForge's own font.xHeight is avoided: in headless builds it fails on
     fonts without glyphs and leaves the font in a broken state.
     """
-    x_height = _glyph_top(font, "x") or (font.os2_xheight or None)
-    cap_height = _glyph_top(font, "H") or (font.os2_capheight or None)
+    x_height = font.os2_xheight or _glyph_top(font, "x")
+    cap_height = font.os2_capheight or _glyph_top(font, "H")
     return {"xHeight": x_height, "capHeight": cap_height}
 
 
@@ -341,6 +341,7 @@ def font_to_dict(font) -> dict[str, Any]:
         "ascent": font.ascent,
         "descent": font.descent,
         "italicAngle": _num(font.italicangle),
+        "lineGap": font.hhea_linegap,
         **vertical_metrics(font),
         "isQuadratic": bool(font.is_quadratic),
         "glyphCount": sum(1 for _ in font.glyphs()),

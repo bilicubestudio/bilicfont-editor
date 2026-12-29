@@ -2,11 +2,16 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { closeFont, exportFont, newFont, openFont, openStartupFiles, saveFont, saveFontAs, stepHistory } from "./actions";
 import { engine, onEngineEvent, onEngineExited } from "./engine";
-import { useApp } from "./store";
+import { useApp, type FontView, type OpenDoc } from "./store";
 import { applyTheme, loadTheme, type Theme } from "./theme";
 import GlyphGrid from "./components/GlyphGrid";
 import Inspector from "./components/Inspector";
 import GlyphEditor from "./components/GlyphEditor";
+import MetricsView from "./components/MetricsView";
+import PreviewView from "./components/PreviewView";
+import FeaturesView from "./components/FeaturesView";
+import ValidationView from "./components/ValidationView";
+import ExportDialog from "./components/ExportDialog";
 
 function useEngineConnection() {
   const setEngine = useApp((s) => s.setEngine);
@@ -26,7 +31,9 @@ function useEngineConnection() {
       onEngineEvent((e) => {
         const { docs, refreshDoc, updateCells } = useApp.getState();
         if (e.type === "engine.ready") connect();
-        if ((e.type === "font.changed" || e.type === "font.saved") && docs[e.fontId]) refreshDoc(e.fontId);
+        if ((e.type === "font.changed" || e.type === "font.saved") && docs[e.fontId]) {
+          refreshDoc(e.fontId, e.type === "font.changed" && !!e.reload);
+        }
         if (e.type === "font.changed" && e.glyphs?.length && docs[e.fontId]) updateCells(e.fontId, e.glyphs);
       }),
       onEngineExited(() => setEngine("down", "The engine stopped. Restart it to continue; unsaved changes were lost.")),
@@ -44,7 +51,13 @@ function useShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
-      const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+      const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+      const view = VIEWS.find((v) => v.key === key);
+      if (view && !e.shiftKey) {
+        e.preventDefault();
+        useApp.getState().setView(view.id);
+        return;
+      }
       if ((key === "z" || key === "y") && !inField) {
         e.preventDefault();
         stepHistory(key === "y" || (key === "z" && e.shiftKey));
@@ -252,6 +265,34 @@ function StatusBar() {
   );
 }
 
+const VIEWS: { id: FontView; label: string; key: string }[] = [
+  { id: "glyphs", label: "Glyphs", key: "1" },
+  { id: "metrics", label: "Metrics", key: "2" },
+  { id: "preview", label: "Preview", key: "3" },
+  { id: "features", label: "Features", key: "4" },
+  { id: "validation", label: "Validation", key: "5" },
+];
+
+function ViewTabs({ doc }: { doc: OpenDoc }) {
+  const setView = useApp((s) => s.setView);
+  return (
+    <nav className="view-tabs" role="tablist" aria-label="Font views">
+      {VIEWS.map((v) => (
+        <button
+          key={v.id}
+          role="tab"
+          aria-selected={doc.view === v.id}
+          className={doc.view === v.id ? "on" : ""}
+          onClick={() => setView(v.id)}
+          title={`${v.label} (Ctrl+${v.key})`}
+        >
+          {v.label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 export default function App() {
   useEngineConnection();
   useShortcuts();
@@ -272,7 +313,20 @@ export default function App() {
             {doc.editing ? (
               <GlyphEditor key={`${doc.summary.id}/${doc.editing}`} doc={doc} glyphName={doc.editing} />
             ) : (
-              <GlyphGrid grid={doc.grid} selected={selectedGlyph} onSelect={selectGlyph} onOpen={openGlyph} />
+              <div className="font-window">
+                <ViewTabs doc={doc} />
+                {doc.view === "metrics" ? (
+                  <MetricsView key={doc.summary.id} doc={doc} />
+                ) : doc.view === "preview" ? (
+                  <PreviewView key={doc.summary.id} doc={doc} />
+                ) : doc.view === "features" ? (
+                  <FeaturesView key={doc.summary.id} doc={doc} />
+                ) : doc.view === "validation" ? (
+                  <ValidationView key={doc.summary.id} doc={doc} />
+                ) : (
+                  <GlyphGrid grid={doc.grid} selected={selectedGlyph} onSelect={selectGlyph} onOpen={openGlyph} />
+                )}
+              </div>
             )}
             <Inspector doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />
           </>
@@ -281,6 +335,7 @@ export default function App() {
         )}
       </main>
       <StatusBar />
+      <ExportDialog />
     </div>
   );
 }

@@ -74,22 +74,30 @@ export async function saveFont() {
   });
 }
 
-export async function exportFont() {
+/** Opens the export dialog; the dialog calls exportAs. */
+export function exportFont() {
+  if (active()) useApp.getState().setExportOpen(true);
+}
+
+export const EXPORT_FORMATS = [
+  { ext: "otf", label: "OpenType CFF (.otf)", hint: "Desktop apps, print" },
+  { ext: "ttf", label: "TrueType (.ttf)", hint: "Desktop apps, Windows" },
+  { ext: "woff2", label: "WOFF2 (.woff2)", hint: "Websites" },
+  { ext: "woff", label: "WOFF (.woff)", hint: "Older browsers" },
+  { ext: "ufo", label: "UFO (.ufo)", hint: "Other font editors" },
+] as const;
+
+export async function exportAs(ext: string, opts: { autohint: boolean; round: boolean }) {
   const doc = active();
-  if (!doc) return;
+  if (!doc) return null;
+  const format = EXPORT_FORMATS.find((f) => f.ext === ext);
   const path = await save({
-    defaultPath: `${baseName(doc)}.otf`,
-    filters: [
-      { name: "OpenType (CFF)", extensions: ["otf"] },
-      { name: "TrueType", extensions: ["ttf"] },
-      { name: "WOFF2", extensions: ["woff2"] },
-      { name: "WOFF", extensions: ["woff"] },
-      { name: "UFO", extensions: ["ufo"] },
-    ],
+    defaultPath: `${baseName(doc)}.${ext}`,
+    filters: [{ name: format?.label ?? ext, extensions: [ext] }],
   });
-  if (!path) return;
+  if (!path) return null;
   const { run } = useApp.getState();
-  await run("Exporting", () => engine.exportFont(doc.summary.id, path));
+  return run("Exporting", () => engine.exportFont(doc.summary.id, path, opts));
 }
 
 export async function closeFont(fontId: string) {

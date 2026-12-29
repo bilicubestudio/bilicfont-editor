@@ -1,6 +1,17 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { renameFamily } from "../actions";
+import { engine, type MetricsChange } from "../engine";
 import { useApp, type OpenDoc } from "../store";
+import NumberField from "./NumberField";
+
+function MetricRow({ k, value, onCommit, title }: { k: string; value: number | null; onCommit: (v: number) => void; title?: string }) {
+  return (
+    <div className="row edit">
+      <span className="k">{k}</span>
+      <NumberField value={value} onCommit={onCommit} title={title ?? k} />
+    </div>
+  );
+}
 
 function Row({ k, v, className }: { k: string; v: ReactNode; className?: string }) {
   return (
@@ -22,6 +33,12 @@ export default function Inspector({ doc, selectedGlyph }: { doc: OpenDoc; select
 
   const glyph = selectedGlyph ? doc.grid?.glyphs.find((g) => g.name === selectedGlyph) : null;
   const openGlyph = useApp((st) => st.openGlyph);
+  const run = useApp((st) => st.run);
+  const setHistory = useApp((st) => st.setHistory);
+  const setMetric = (change: MetricsChange) =>
+    run("Changing metrics", () => engine.setMetrics(s.id, change)).then(() =>
+      engine.history(s.id).then((h) => setHistory(s.id, h)),
+    );
 
   return (
     <aside className="inspector">
@@ -38,9 +55,20 @@ export default function Inspector({ doc, selectedGlyph }: { doc: OpenDoc; select
         </label>
         <Row k="PostScript name" v={s.fontName} />
         <Row k="Weight" v={s.weight} />
-        <Row k="Units per em" v={s.unitsPerEm} />
-        <Row k="Ascender" v={s.ascent} />
-        <Row k="Descender" v={-s.descent} />
+      </div>
+
+      <h2 className="panel-head">Metrics</h2>
+      <div className="panel-body">
+        <MetricRow k="Units per em" value={s.unitsPerEm} onCommit={(v) => setMetric({ unitsPerEm: Math.round(v) })} title="Units per em (scales every glyph)" />
+        <MetricRow k="Ascender" value={s.ascent} onCommit={(v) => setMetric({ ascent: Math.round(v) })} />
+        <MetricRow k="Descender" value={-s.descent} onCommit={(v) => setMetric({ descent: Math.abs(Math.round(v)) })} />
+        <MetricRow k="Cap height" value={s.capHeight} onCommit={(v) => setMetric({ capHeight: Math.round(v) })} />
+        <MetricRow k="x-height" value={s.xHeight} onCommit={(v) => setMetric({ xHeight: Math.round(v) })} />
+        <MetricRow k="Line gap" value={s.lineGap} onCommit={(v) => setMetric({ lineGap: Math.max(0, Math.round(v)) })} />
+        <MetricRow k="Italic angle" value={s.italicAngle} onCommit={(v) => setMetric({ italicAngle: v })} />
+      </div>
+
+      <div className="panel-body">
         <Row k="Outlines" v={s.isQuadratic ? "TrueType (quadratic)" : "PostScript (cubic)"} />
         <Row k="Glyphs" v={s.glyphCount} />
         <Row k="File" className="file" v={s.savePath ?? s.sourcePath ?? "Not saved yet"} />

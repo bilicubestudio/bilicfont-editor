@@ -20,6 +20,7 @@ export interface FontSummary {
   italicAngle: number;
   xHeight: number | null;
   capHeight: number | null;
+  lineGap: number;
   isQuadratic: boolean;
   glyphCount: number;
   glyphOrder: string[];
@@ -89,6 +90,65 @@ export interface HistoryStep {
   history: History;
 }
 
+export interface Spacing {
+  name: string;
+  width: number;
+  leftSideBearing: number | null;
+  rightSideBearing: number | null;
+}
+
+export interface PreviewGlyph {
+  name: string | null;
+  unicode: number | null;
+  x: number;
+  width: number;
+  kern: number;
+  missing: boolean;
+  leftSideBearing?: number | null;
+  rightSideBearing?: number | null;
+}
+
+export interface Preview {
+  unitsPerEm: number;
+  ascent: number;
+  descent: number;
+  lines: { glyphs: PreviewGlyph[]; width: number }[];
+  paths: Record<string, string>;
+}
+
+export interface Lookup {
+  name: string;
+  table: "GSUB" | "GPOS";
+  type: string;
+  features: { tag: string; scripts: { script: string; languages: string[] }[] }[];
+  subtables: { name: string; kerningClass: boolean }[];
+}
+
+export interface FontIssue {
+  code: string;
+  level: "error" | "warning" | "info";
+  message: string;
+  glyphs?: string[];
+}
+
+export interface ValidationReport {
+  glyphs: { name: string; problems: string[] }[];
+  counts: Record<string, number>;
+  font: FontIssue[];
+  labels: Record<string, string>;
+  fixes: Record<string, string>;
+}
+
+export interface MetricsChange {
+  unitsPerEm?: number;
+  ascent?: number;
+  descent?: number;
+  xHeight?: number;
+  capHeight?: number;
+  italicAngle?: number;
+  lineGap?: number;
+}
+
 export interface EngineInfo {
   engineVersion: string;
   fontforgeVersion: string;
@@ -98,7 +158,7 @@ export interface EngineInfo {
 export type EngineEvent =
   | { type: "engine.ready" }
   | { type: "font.opened"; fontId: string }
-  | { type: "font.changed"; fontId: string; dirty: boolean; fields?: string[]; glyphs?: string[] }
+  | { type: "font.changed"; fontId: string; dirty: boolean; fields?: string[]; glyphs?: string[]; reload?: boolean }
   | { type: "font.saved"; fontId: string; path: string }
   | { type: "font.exported"; fontId: string; path: string }
   | { type: "font.closed"; fontId: string };
@@ -138,8 +198,21 @@ export const engine = {
   setInfo: (fontId: string, fields: { familyName?: string; fontName?: string; fullName?: string; weight?: string }) =>
     call<FontSummary>("font.setInfo", { fontId, ...fields }),
   save: (fontId: string, path?: string) => call<FontSummary>("font.save", { fontId, path }),
-  exportFont: (fontId: string, path: string) =>
-    call<{ fontId: string; path: string; format: string }>("font.export", { fontId, path }),
+  exportFont: (fontId: string, path: string, opts: { autohint?: boolean; round?: boolean } = {}) =>
+    call<{ fontId: string; path: string; format: string; size: number | null }>("font.export", { fontId, path, ...opts }),
+  setMetrics: (fontId: string, change: MetricsChange) => call<FontSummary>("font.setMetrics", { fontId, ...change }),
+  setSidebearings: (fontId: string, name: string, side: { left?: number; right?: number }) =>
+    call<Spacing>("glyph.setSidebearings", { fontId, name, ...side }),
+  setKerning: (fontId: string, left: string, right: string, value: number) =>
+    call<{ left: string; right: string; value: number; history: History }>("kerning.set", { fontId, left, right, value }),
+  preview: (fontId: string, text: string, kerning = true) => call<Preview>("font.preview", { fontId, text, kerning }),
+  features: (fontId: string) => call<{ lookups: Lookup[] }>("font.features", { fontId }),
+  featureCode: (fontId: string) => call<{ code: string }>("font.featureCode", { fontId }),
+  setFeatureCode: (fontId: string, code: string, mode: "replace" | "merge" = "replace") =>
+    call<{ lookups: Lookup[]; history: History }>("font.setFeatureCode", { fontId, code, mode }),
+  validate: (fontId: string) => call<ValidationReport>("font.validate", { fontId }),
+  fix: (fontId: string, names: string[], operations: string[]) =>
+    call<{ fixed: string[]; history: History }>("glyph.fix", { fontId, names, operations }),
   close: (fontId: string, force = false) => call<{ fontId: string; closed: boolean }>("font.close", { fontId, force }),
   restart: () => invoke<void>("engine_restart"),
   startupPaths: () => invoke<string[]>("startup_paths"),

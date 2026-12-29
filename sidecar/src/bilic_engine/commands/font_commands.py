@@ -157,20 +157,37 @@ def font_save(session: Session, fontId: str, path: str | None = None) -> dict[st
 
 
 @command(
-    "font.export", "Generate a font file; the format follows the extension (.otf .ttf .woff .woff2 .ufo .svg)",
+    "font.export",
+    "Generate a font file; the format follows the extension (.otf .ttf .woff .woff2 .ufo .svg). "
+    "autohint adds PostScript hints (and TrueType instructions for quadratic fonts) before generating",
     fontId=Param(str), path=Param(str, True, "absolute output path"),
+    autohint=Param(bool, False, "default false"),
+    round=Param(bool, False, "round coordinates to integers, default true"),
 )
-def font_export(session: Session, fontId: str, path: str) -> dict[str, Any]:
+def font_export(session: Session, fontId: str, path: str, autohint: bool = False,
+                round: bool = True) -> dict[str, Any]:
+    # FontForge's 'no-hints' flag writes unreadable fonts (20251009), so hints already in
+    # the font are always written; autohint replaces them with fresh ones.
     entry = session.get(fontId)
+    font = entry.font
     ext = os.path.splitext(path)[1].lower()
     if ext not in EXPORT_FORMATS:
         raise EngineError(f"unsupported export format '{ext}'", "invalid_params", {"formats": sorted(EXPORT_FORMATS)})
+    if autohint and ext not in (".ufo", ".svg"):
+        font.selection.all()
+        font.autoHint()
+        if font.is_quadratic or ext == ".ttf":
+            font.autoInstr()
+        font.selection.none()
+    flags = ["opentype"]
+    if round:
+        flags.append("round")
     try:
-        entry.font.generate(path)
+        font.generate(path, flags=tuple(flags))
     except OSError as exc:
         raise EngineError(f"could not export {path}: {exc}", "export_failed", {"path": path}) from exc
     session.emit("font.exported", fontId=entry.id, path=path)
-    return {"fontId": entry.id, "path": path, "format": ext[1:]}
+    return {"fontId": entry.id, "path": path, "format": ext[1:], "size": os.path.getsize(path) if os.path.isfile(path) else None}
 
 
 @command(

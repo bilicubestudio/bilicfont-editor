@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { engine, type Contour, type GlyphData, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
+import NumberField from "./NumberField";
 import {
   bounds,
   clone,
@@ -664,33 +665,5 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         ) : null}
       </div>
     </section>
-  );
-}
-
-function NumberField({ label, value, onCommit }: { label: string; value: number; onCommit: (v: number) => void }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  const done = () => {
-    const v = Number(text);
-    if (text.trim() !== "" && !Number.isNaN(v) && v !== value) onCommit(v);
-    else setText(String(value));
-  };
-  return (
-    <label className="bar-field">
-      {label}
-      <input
-        className="num"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={done}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            setText(String(value));
-            (e.target as HTMLInputElement).blur();
-          }
-        }}
-      />
-    </label>
   );
 }

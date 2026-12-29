@@ -4,10 +4,13 @@ import { engine, EngineError, type FontSummary, type GlyphGrid, type History } f
 export interface OpenDoc {
   summary: FontSummary;
   grid: GlyphGrid | null;
-  /** Glyph open in the editor, or null for the font overview. */
+  /** Glyph open in the editor, or null for the font window views. */
   editing: string | null;
+  view: FontView;
   history: History;
 }
+
+export type FontView = "glyphs" | "metrics" | "preview" | "features" | "validation";
 
 const NO_HISTORY: History = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
 
@@ -33,6 +36,9 @@ interface AppState {
   run: <T>(label: string, task: () => Promise<T>) => Promise<T | undefined>;
   clearError: () => void;
   openGlyph: (name: string) => void;
+  setView: (view: FontView) => void;
+  exportOpen: boolean;
+  setExportOpen: (open: boolean) => void;
   closeGlyph: () => void;
   setHistory: (fontId: string, history: History) => void;
   updateCells: (fontId: string, names: string[]) => Promise<void>;
@@ -52,13 +58,15 @@ export const useApp = create<AppState>((set, get) => ({
   busy: null,
   error: null,
   revisions: {},
+  exportOpen: false,
+  setExportOpen: (exportOpen) => set({ exportOpen }),
 
   setEngine: (engineStatus, engineMessage = null, fontforgeVersion) =>
     set((s) => ({ engineStatus, engineMessage, fontforgeVersion: fontforgeVersion ?? s.fontforgeVersion })),
 
   addDoc: async (summary) => {
     set((s) => ({
-      docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, history: NO_HISTORY } },
+      docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, view: "glyphs", history: NO_HISTORY } },
       order: s.order.includes(summary.id) ? s.order : [...s.order, summary.id],
       activeId: summary.id,
       selectedGlyph: null,
@@ -109,6 +117,13 @@ export const useApp = create<AppState>((set, get) => ({
       const doc = s.activeId ? s.docs[s.activeId] : null;
       if (!doc) return s;
       return { selectedGlyph: name, docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: name } } };
+    }),
+
+  setView: (view) =>
+    set((s) => {
+      const doc = s.activeId ? s.docs[s.activeId] : null;
+      if (!doc) return s;
+      return { docs: { ...s.docs, [doc.summary.id]: { ...doc, view, editing: null } } };
     }),
 
   closeGlyph: () =>
