@@ -1,21 +1,21 @@
 # BilicFont Editor
 
-Editor font desktop dengan UI yang ramah pengguna dan fitur profesional.
-Mesinnya FontForge (headless), UI-nya Tauri + React, dan ada integrasi MCP agar AI bisa menyusun font langsung di aplikasi.
+A desktop font editor with a friendly UI and professional features.
+It runs on a headless FontForge engine, uses Tauri + React for the UI, and integrates MCP so AI can design fonts directly inside the app.
 
-> Status: **M0 – spike build**. Belum ada aplikasi yang bisa dijalankan.
+> Status: **M0 – build spike**. There is no runnable app yet.
 
-## Struktur
+## Layout
 
 ```
-engine/fontforge/   submodule: mirror privat FontForge (mesin, build headless)
-sidecar/            layanan Python di atas modul `fontforge` (RPC, MCP, agen AI)
-sidecar/skills/     skill pack pengetahuan type design untuk AI
-app/                aplikasi Tauri 2 + React (M1)
-shared/schema/      JSON Schema perintah & model glyph
-evals/              brief standar untuk mengukur kualitas AI
-scripts/windows/    skrip build FontForge di Windows (MSYS2)
-docs/               dokumen arsitektur
+engine/fontforge/   submodule: private FontForge mirror (engine, headless build)
+sidecar/            Python service on top of the `fontforge` module (RPC, MCP, AI agents)
+sidecar/skills/     type design knowledge pack for the AI
+app/                Tauri 2 + React application (M1)
+shared/schema/      JSON Schema for commands and the glyph model
+evals/              standard briefs for measuring AI output quality
+scripts/windows/    FontForge build scripts for Windows (MSYS2)
+docs/               architecture documents
 ```
 
 ## Clone
@@ -24,16 +24,16 @@ docs/               dokumen arsitektur
 git clone --recurse-submodules https://github.com/errysn/bilicfont-editor.git
 ```
 
-Kalau sudah ter-clone tanpa submodule:
+If you already cloned without submodules:
 
 ```powershell
 git submodule update --init --recursive
 ```
 
-## Build FontForge headless di Windows
+## Building headless FontForge on Windows
 
-Lihat [scripts/windows/README.md](scripts/windows/README.md).
+See [scripts/windows/README.md](scripts/windows/README.md).
 
-## Lisensi
+## License
 
-FontForge berlisensi GPLv3+. Aplikasi ini menautkan FontForge, jadi ketika didistribusikan harus memakai lisensi yang kompatibel dengan GPLv3, dan penerimanya berhak mendapat source code-nya.
+FontForge is licensed under GPLv3+. This app links against FontForge, so any distributed build must use a GPLv3-compatible license, and its recipients are entitled to the source code.

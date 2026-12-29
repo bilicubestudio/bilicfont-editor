@@ -1,73 +1,73 @@
-# Build FontForge headless di Windows (MSYS2)
+# Building headless FontForge on Windows (MSYS2)
 
-Skrip di folder ini mem-build FontForge **tanpa GUI**, berupa `libfontforge` dan modul Python `fontforge`, dari submodule `engine/fontforge`. Hasilnya dipakai oleh sidecar Python.
+The scripts in this folder build FontForge **without a GUI**, producing `libfontforge` and the `fontforge` Python module from the `engine/fontforge` submodule. The result is used by the Python sidecar.
 
-## Persiapan (sekali saja)
+## One-time setup
 
-1. Install MSYS2 dari <https://www.msys2.org/> ke lokasi default `C:\msys64`.
-2. Buka **MSYS2 UCRT64** lalu update sampai tidak ada update lagi (shell mungkin minta ditutup lalu dibuka ulang):
+1. Install MSYS2 from <https://www.msys2.org/> to the default location `C:\msys64`.
+2. Open **MSYS2 UCRT64** and update until there are no updates left (the shell may ask you to close and reopen it):
    ```bash
    pacman -Syu
    ```
-3. Pastikan submodule sudah ter-clone:
+3. Make sure the submodule is cloned:
    ```powershell
    git submodule update --init --recursive
    ```
 
 ## Build
 
-Dari PowerShell di root repo:
+From PowerShell at the repo root:
 
 ```powershell
 .\scripts\windows\build-fontforge.ps1
 ```
 
-Opsi:
+Options:
 
-| Opsi | Arti |
+| Option | Meaning |
 |---|---|
-| `-DepsOnly` | hanya install dependensi lewat pacman |
-| `-SkipDeps` | lewati install dependensi |
-| `-Clean` | hapus folder build lalu konfigurasi ulang |
-| `-DebugBuild` | build Debug (default Release) |
-| `-MsysEnv MINGW64` | pakai MINGW64, bukan UCRT64 |
-| `-MsysRoot <path>` | lokasi MSYS2 bila bukan `C:\msys64` |
-| `-JunctionPath <path>` | lokasi junction tanpa spasi (default `D:\bilicfont`) |
+| `-DepsOnly` | only install dependencies with pacman |
+| `-SkipDeps` | skip installing dependencies |
+| `-Clean` | delete the build folder and reconfigure |
+| `-DebugBuild` | Debug build (default is Release) |
+| `-MsysEnv MINGW64` | use MINGW64 instead of UCRT64 |
+| `-MsysRoot <path>` | MSYS2 location if not `C:\msys64` |
+| `-JunctionPath <path>` | location of the space-free junction (default `D:\bilicfont`) |
 
-**Kenapa ada junction?** Path repo (`D:\App Development\BilicFont-Editor`) mengandung spasi di folder induk `App Development`, dan build FontForge tidak tahan terhadap spasi di path. Jadi skrip membuat junction `D:\bilicfont` yang menunjuk ke folder repo lalu build dari sana. Junction hanya berupa tautan: menghapusnya (`Remove-Item D:\bilicfont`) tidak menghapus isi repo.
+**Why a junction?** The repo path (`D:\App Development\BilicFont-Editor`) contains a space in the parent folder `App Development`, and the FontForge build does not handle spaces in paths. The script creates a junction `D:\bilicfont` pointing at the repo folder and builds from there. A junction is only a link: removing it (`Remove-Item D:\bilicfont`) does not delete the repo contents.
 
-Bisa juga dijalankan langsung dari shell MSYS2 UCRT64, asalkan path-nya tanpa spasi:
+You can also run it directly from an MSYS2 UCRT64 shell, as long as the path has no spaces:
 
 ```bash
 cd /d/bilicfont && ./scripts/windows/build-fontforge.sh
 ```
 
-## Hasil
+## Output
 
-| Lokasi | Isi |
+| Location | Contents |
 |---|---|
-| `build/fontforge-ucrt64/` | folder build CMake |
-| `build/install-ucrt64/bin/` | `libfontforge.dll` dan DLL lain |
-| `build/install-ucrt64/lib/python3.x/site-packages/` | modul `fontforge` dan `psMat` |
+| `build/fontforge-ucrt64/` | CMake build folder |
+| `build/install-ucrt64/bin/` | `libfontforge.dll` and other DLLs |
+| `build/install-ucrt64/lib/python3.x/site-packages/` | the `fontforge` and `psMat` modules |
 
-Di akhir build, `smoke_test.py` otomatis dijalankan. Tes ini membuat font, menggambar glyph, menjalankan `removeOverlap`/`addExtrema`/`stroke`, mengekspor OTF lalu membukanya lagi. Build dianggap berhasil kalau muncul `OK: headless FontForge smoke test passed`.
+At the end of the build, `smoke_test.py` runs automatically. It creates a font, draws glyphs, runs `removeOverlap`/`addExtrema`/`stroke`, exports an OTF and reopens it. The build succeeded if you see `OK: headless FontForge smoke test passed`.
 
-## Konfigurasi CMake yang dipakai
+## CMake configuration
 
 `-DENABLE_GUI=OFF -DENABLE_PYTHON_SCRIPTING=ON -DENABLE_PYTHON_EXTENSION=ON -DBUILD_SHARED_LIBS=ON -DENABLE_DOCS=OFF -DENABLE_LIBREADLINE=OFF`
 
-Daftar dependensi mengikuti skrip build Windows resmi FontForge (`fontforge/fontforgebuilds`), dikurangi paket yang hanya dibutuhkan GUI (gtk3, gtkmm3, qt6).
+The dependency list follows FontForge's official Windows build script (`fontforge/fontforgebuilds`), minus packages only the GUI needs (gtk3, gtkmm3, qt6).
 
-## Update FontForge dari upstream
+## Updating FontForge from upstream
 
-Submodule dipatok ke rilis `20251009`. Remote `upstream` sudah menunjuk ke `fontforge/fontforge`:
+The submodule is pinned to release `20251009`. The `upstream` remote already points at `fontforge/fontforge`:
 
 ```powershell
 cd engine\fontforge
 git fetch upstream --tags
-git checkout <tag-baru>
+git checkout <new-tag>
 git push origin --tags
 cd ..\..
 git add engine/fontforge
-git commit -m "Update FontForge ke <tag-baru>"
+git commit -m "Update FontForge to <new-tag>"
 ```
