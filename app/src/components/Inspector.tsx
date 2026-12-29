@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { renameFamily } from "../actions";
-import type { OpenDoc } from "../store";
+import { useApp, type OpenDoc } from "../store";
 
 function Row({ k, v, className }: { k: string; v: ReactNode; className?: string }) {
   return (
@@ -21,6 +21,7 @@ export default function Inspector({ doc, selectedGlyph }: { doc: OpenDoc; select
   useEffect(() => setFamily(s.familyName), [s.familyName, s.id]);
 
   const glyph = selectedGlyph ? doc.grid?.glyphs.find((g) => g.name === selectedGlyph) : null;
+  const openGlyph = useApp((st) => st.openGlyph);
 
   return (
     <aside className="inspector">
@@ -53,9 +54,14 @@ export default function Inspector({ doc, selectedGlyph }: { doc: OpenDoc; select
             <Row k="Unicode" v={glyph.unicode == null ? "None" : hex(glyph.unicode)} />
             <Row k="Advance width" v={glyph.width} />
             <Row k="Components" v={glyph.hasComponents ? "Yes" : "No"} />
+            {doc.editing ? null : (
+              <button className="panel-action" onClick={() => openGlyph(glyph.name)} title="Open in the glyph editor (double-click or Enter in the grid)">
+                Edit glyph
+              </button>
+            )}
           </>
         ) : (
-          <p className="hint">Select a glyph to see its details.</p>
+          <p className="hint">Select a glyph to see its details. Double-click it to edit.</p>
         )}
       </div>
     </aside>

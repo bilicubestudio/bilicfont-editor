@@ -1,10 +1,15 @@
 import { create } from "zustand";
-import { engine, EngineError, type FontSummary, type GlyphGrid } from "./engine";
+import { engine, EngineError, type FontSummary, type GlyphGrid, type History } from "./engine";
 
 export interface OpenDoc {
   summary: FontSummary;
   grid: GlyphGrid | null;
+  /** Glyph open in the editor, or null for the font overview. */
+  editing: string | null;
+  history: History;
 }
+
+const NO_HISTORY: History = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
 
 interface AppState {
   engineStatus: "starting" | "ready" | "down";
@@ -16,6 +21,8 @@ interface AppState {
   selectedGlyph: string | null;
   busy: string | null;
   error: string | null;
+  /** Bumped when a glyph changes outside the editor (undo, redo, other callers), so the editor reloads it. */
+  revisions: Record<string, number>;
 
   setEngine: (status: AppState["engineStatus"], message?: string | null, version?: string | null) => void;
   addDoc: (summary: FontSummary) => Promise<void>;
@@ -25,7 +32,14 @@ interface AppState {
   selectGlyph: (name: string | null) => void;
   run: <T>(label: string, task: () => Promise<T>) => Promise<T | undefined>;
   clearError: () => void;
+  openGlyph: (name: string) => void;
+  closeGlyph: () => void;
+  setHistory: (fontId: string, history: History) => void;
+  updateCells: (fontId: string, names: string[]) => Promise<void>;
+  bumpRevisions: (fontId: string, names: string[]) => void;
 }
+
+export const revisionKey = (fontId: string, glyph: string) => `${fontId}/${glyph}`;
 
 export const useApp = create<AppState>((set, get) => ({
   engineStatus: "starting",
@@ -37,13 +51,14 @@ export const useApp = create<AppState>((set, get) => ({
   selectedGlyph: null,
   busy: null,
   error: null,
+  revisions: {},
 
   setEngine: (engineStatus, engineMessage = null, fontforgeVersion) =>
     set((s) => ({ engineStatus, engineMessage, fontforgeVersion: fontforgeVersion ?? s.fontforgeVersion })),
 
   addDoc: async (summary) => {
     set((s) => ({
-      docs: { ...s.docs, [summary.id]: { summary, grid: null } },
+      docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, history: NO_HISTORY } },
       order: s.order.includes(summary.id) ? s.order : [...s.order, summary.id],
       activeId: summary.id,
       selectedGlyph: null,
@@ -59,7 +74,7 @@ export const useApp = create<AppState>((set, get) => ({
     set((s) => {
       const current = s.docs[fontId];
       if (!current) return s;
-      return { docs: { ...s.docs, [fontId]: { summary, grid: grid ?? current.grid } } };
+      return { docs: { ...s.docs, [fontId]: { ...current, summary, grid: grid ?? current.grid } } };
     });
   },
 
@@ -88,4 +103,47 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
+
+  openGlyph: (name) =>
+    set((s) => {
+      const doc = s.activeId ? s.docs[s.activeId] : null;
+      if (!doc) return s;
+      return { selectedGlyph: name, docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: name } } };
+    }),
+
+  closeGlyph: () =>
+    set((s) => {
+      const doc = s.activeId ? s.docs[s.activeId] : null;
+      if (!doc) return s;
+      return { docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: null } } };
+    }),
+
+  setHistory: (fontId, history) =>
+    set((s) => (s.docs[fontId] ? { docs: { ...s.docs, [fontId]: { ...s.docs[fontId], history } } } : s)),
+
+  updateCells: async (fontId, names) => {
+    const doc = get().docs[fontId];
+    if (!doc?.grid || names.length === 0) return;
+    const fresh = await engine.glyphs(fontId, names);
+    const known = new Set(doc.grid.glyphs.map((g) => g.name));
+    if (fresh.glyphs.length !== names.length || names.some((n) => !known.has(n))) {
+      // Glyphs were added or removed: reload the whole grid to keep the font's order.
+      await get().refreshDoc(fontId, true);
+      return;
+    }
+    const byName = new Map(fresh.glyphs.map((g) => [g.name, g]));
+    set((s) => {
+      const current = s.docs[fontId];
+      if (!current?.grid) return s;
+      const glyphs = current.grid.glyphs.map((g) => byName.get(g.name) ?? g);
+      return { docs: { ...s.docs, [fontId]: { ...current, grid: { ...current.grid, glyphs } } } };
+    });
+  },
+
+  bumpRevisions: (fontId, names) =>
+    set((s) => {
+      const revisions = { ...s.revisions };
+      for (const n of names) revisions[revisionKey(fontId, n)] = (revisions[revisionKey(fontId, n)] ?? 0) + 1;
+      return { revisions };
+    }),
 }));

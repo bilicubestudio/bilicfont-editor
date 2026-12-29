@@ -16,6 +16,19 @@ from .registry import EngineError
 Listener = Callable[[dict[str, Any]], None]
 
 
+HISTORY_LIMIT = 500
+
+
+@dataclass
+class HistoryEntry:
+    """One undoable change. `undo` and `redo` restore the font to the state before or after it."""
+
+    label: str
+    glyphs: list[str]
+    undo: Callable[[], None]
+    redo: Callable[[], None]
+
+
 @dataclass
 class OpenFont:
     id: str
@@ -23,6 +36,21 @@ class OpenFont:
     source_path: str | None  # file it was opened from
     save_path: str | None  # .sfd it is saved to (None until saved once)
     dirty: bool = False
+    undo_stack: list[HistoryEntry] = field(default_factory=list)
+    redo_stack: list[HistoryEntry] = field(default_factory=list)
+
+    def record(self, entry: HistoryEntry) -> None:
+        self.undo_stack.append(entry)
+        del self.undo_stack[:-HISTORY_LIMIT]
+        self.redo_stack.clear()
+
+    def history(self) -> dict[str, Any]:
+        return {
+            "canUndo": bool(self.undo_stack),
+            "canRedo": bool(self.redo_stack),
+            "undoLabel": self.undo_stack[-1].label if self.undo_stack else None,
+            "redoLabel": self.redo_stack[-1].label if self.redo_stack else None,
+        }
 
 
 @dataclass

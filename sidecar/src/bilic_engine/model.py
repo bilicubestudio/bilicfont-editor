@@ -145,10 +145,13 @@ def contours_to_svg_path(contours: list[dict[str, Any]]) -> str:
         first = pts[0]
         parts.append(f"M{_fmt(first['x'])} {_fmt(first['y'])}")
         pending: list[dict[str, Any]] = []
-        for p in pts[1:]:
+        last = len(pts) - 1
+        for i, p in enumerate(pts[1:], start=1):
             if "type" not in p:
                 pending.append(p)
                 continue
+            if not pending and closed and i == last:
+                break  # "Z" draws the closing line
             if not pending:
                 parts.append(f"L{_fmt(p['x'])} {_fmt(p['y'])}")
             elif p["type"] == "curve" and len(pending) == 2:
@@ -186,6 +189,146 @@ def glyph_summary(glyph, with_outline: bool = True) -> dict[str, Any]:
     return entry
 
 
+class OutlineError(ValueError):
+    """The contour data cannot be turned into a FontForge contour."""
+
+
+def _check_contour(index: int, cd: Any) -> tuple[list[dict[str, Any]], bool]:
+    if not isinstance(cd, dict) or not isinstance(cd.get("points"), list):
+        raise OutlineError(f"contour {index}: expected {{closed, points}}")
+    points = cd["points"]
+    closed = bool(cd.get("closed", True))
+    for j, p in enumerate(points):
+        if not isinstance(p, dict) or not all(isinstance(p.get(k), (int, float)) and not isinstance(p.get(k), bool)
+                                              for k in ("x", "y")):
+            raise OutlineError(f"contour {index} point {j}: x and y must be numbers")
+        kind = p.get("type")
+        if kind not in (None, "move", "line", "curve", "qcurve"):
+            raise OutlineError(f"contour {index} point {j}: unknown type '{kind}'")
+        if kind == "move" and (closed or j != 0):
+            raise OutlineError(f"contour {index} point {j}: 'move' is only allowed as the first point of an open contour")
+    if not closed and points and "type" not in points[0]:
+        raise OutlineError(f"contour {index}: an open contour must start with an on-curve point")
+    if not closed and points and "type" not in points[-1]:
+        raise OutlineError(f"contour {index}: an open contour must end with an on-curve point")
+    return points, closed
+
+
+def _check_cubic_runs(index: int, points: list[dict[str, Any]], closed: bool) -> None:
+    """Cubic segments carry exactly two off-curve points (or none for a line)."""
+    on = [j for j, p in enumerate(points) if "type" in p]
+    if not on:
+        raise OutlineError(f"contour {index}: a cubic contour needs on-curve points")
+    n = len(points)
+    for k, j in enumerate(on):
+        if k == 0 and not closed:
+            continue
+        prev = on[k - 1] if k > 0 else on[-1] - n
+        run = j - prev - 1
+        if run not in (0, 2):
+            raise OutlineError(f"contour {index} point {j}: a cubic segment needs 0 or 2 off-curve points, got {run}")
+
+
+def _quadratic_to_cubic(index: int, points: list[dict[str, Any]], closed: bool) -> list[dict[str, Any]]:
+    """Rewrite every qcurve segment as cubic segments with the same shape.
+
+    A run of n quadratic off-curve points has n-1 implied on-curve midpoints; each
+    quadratic piece (s, q, e) becomes the cubic (s, s+2/3(q-s), e+2/3(q-e), e).
+    """
+    start = next((j for j, p in enumerate(points) if "type" in p), None)
+    if start is None:
+        raise OutlineError(f"contour {index}: needs at least one on-curve point")
+    seq = points[start:] + points[:start] if closed else points
+    out: list[dict[str, Any]] = [dict(seq[0])]
+    if out[0].get("type") == "qcurve":
+        out[0]["type"] = "curve"
+    cur = (seq[0]["x"], seq[0]["y"])
+    pending: list[dict[str, Any]] = []
+    tail = seq[1:] + ([seq[0]] if closed else [])
+    for i, p in enumerate(tail):
+        is_closing = closed and i == len(tail) - 1
+        if "type" not in p:
+            pending.append(p)
+            continue
+        if p["type"] == "qcurve" and pending:
+            for k, q in enumerate(pending):
+                if k + 1 < len(pending):
+                    end = ((q["x"] + pending[k + 1]["x"]) / 2, (q["y"] + pending[k + 1]["y"]) / 2)
+                else:
+                    end = (p["x"], p["y"])
+                c1 = (cur[0] + 2 / 3 * (q["x"] - cur[0]), cur[1] + 2 / 3 * (q["y"] - cur[1]))
+                c2 = (end[0] + 2 / 3 * (q["x"] - end[0]), end[1] + 2 / 3 * (q["y"] - end[1]))
+                out.append({"x": c1[0], "y": c1[1]})
+                out.append({"x": c2[0], "y": c2[1]})
+                if k + 1 < len(pending):
+                    out.append({"x": end[0], "y": end[1], "type": "curve", "smooth": True})
+                cur = end
+            kind = "curve"
+        else:
+            out.extend(pending)
+            kind = "line" if p["type"] in ("line", "qcurve") else p["type"]
+        pending = []
+        cur = (p["x"], p["y"])
+        if is_closing:
+            out[0]["type"] = kind
+        else:
+            out.append({**p, "type": kind})
+    return out
+
+
+def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
+    """Build a fontforge.contour from the JSON outline format, converted to the layer's curve type."""
+    points, closed = _check_contour(index, cd)
+    kinds = {p.get("type") for p in points}
+    source_quadratic = "qcurve" in kinds and "curve" not in kinds
+    if "qcurve" in kinds and "curve" in kinds:
+        # e.g. the pen tool adding cubic segments to a contour already converted for a
+        # TrueType layer: raise the quadratic segments to cubic first (exactly), then convert.
+        points = _quadratic_to_cubic(index, points, closed)
+    if not source_quadratic:
+        _check_cubic_runs(index, points, closed)
+    contour = ff.contour()
+    contour.is_quadratic = source_quadratic
+    for p in points:
+        contour += ff.point(p["x"], p["y"], "type" in p)
+    contour.closed = closed
+    if source_quadratic != quadratic:
+        contour.is_quadratic = quadratic
+    return contour
+
+
+def contours_to_layer(ff, contours: Any, quadratic: bool):
+    if not isinstance(contours, list):
+        raise OutlineError("contours must be a list")
+    layer = ff.layer()
+    layer.is_quadratic = quadratic  # set while empty; assigning mixed types crashes FontForge
+    for i, cd in enumerate(contours):
+        if isinstance(cd, dict) and cd.get("points") == []:
+            continue  # an empty contour is simply dropped
+        layer += dict_to_contour(ff, i, cd, quadratic)
+    return layer
+
+
+def _glyph_top(font, name: str) -> int | float | None:
+    if name in font:
+        g = font[name]
+        _, ymin, _, ymax = g.boundingBox()
+        if ymax > ymin:
+            return _num(ymax)
+    return None
+
+
+def vertical_metrics(font) -> dict[str, Any]:
+    """x-height and cap height measured from x and H, falling back to OS/2.
+
+    FontForge's own font.xHeight is avoided: in headless builds it fails on
+    fonts without glyphs and leaves the font in a broken state.
+    """
+    x_height = _glyph_top(font, "x") or (font.os2_xheight or None)
+    cap_height = _glyph_top(font, "H") or (font.os2_capheight or None)
+    return {"xHeight": x_height, "capHeight": cap_height}
+
+
 def font_to_dict(font) -> dict[str, Any]:
     return {
         "schemaVersion": SCHEMA_VERSION,
@@ -198,6 +341,7 @@ def font_to_dict(font) -> dict[str, Any]:
         "ascent": font.ascent,
         "descent": font.descent,
         "italicAngle": _num(font.italicangle),
+        **vertical_metrics(font),
         "isQuadratic": bool(font.is_quadratic),
         "glyphCount": sum(1 for _ in font.glyphs()),
         "glyphOrder": [g.glyphname for g in font.glyphs()],

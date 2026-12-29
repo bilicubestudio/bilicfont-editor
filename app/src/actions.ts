@@ -120,3 +120,26 @@ export async function renameFamily(fontId: string, familyName: string) {
     await refreshDoc(fontId);
   });
 }
+
+/** Undo or redo the last change in the active font, wherever it was made. */
+export async function stepHistory(forward: boolean) {
+  const doc = active();
+  if (!doc) return;
+  const { history, summary } = doc;
+  if (forward ? !history.canRedo : !history.canUndo) return;
+  const { run, setHistory, bumpRevisions } = useApp.getState();
+  const step = await run(forward ? "Redo" : "Undo", () => (forward ? engine.redo(summary.id) : engine.undo(summary.id)));
+  if (!step) return;
+  setHistory(summary.id, step.history);
+  bumpRevisions(summary.id, step.glyphs);
+}
+
+/** Basic Latin (U+0020 to U+007E): the usual first glyph set for a new font. */
+export async function addBasicLatin() {
+  const doc = active();
+  if (!doc) return;
+  const unicodes = Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i);
+  const { run, setHistory } = useApp.getState();
+  const res = await run("Adding glyphs", () => engine.addGlyphs(doc.summary.id, unicodes));
+  if (res) setHistory(doc.summary.id, res.history);
+}

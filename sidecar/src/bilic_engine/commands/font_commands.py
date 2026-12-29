@@ -6,9 +6,9 @@ import os
 from typing import Any
 
 from .. import __version__
-from ..model import font_to_dict, glyph_summary, glyph_to_dict
+from ..model import font_to_dict, glyph_summary
 from .registry import REGISTRY, EngineError, Param, command
-from .session import OpenFont, Session
+from .session import HistoryEntry, OpenFont, Session
 
 EXPORT_FORMATS = {".otf", ".ttf", ".woff", ".woff2", ".ufo", ".svg"}
 
@@ -100,36 +100,39 @@ def font_set_info(session: Session, fontId: str, familyName: str | None = None, 
                   fullName: str | None = None, weight: str | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
     changes = {"familyname": familyName, "fontname": fontName, "fullname": fullName, "weight": weight}
-    changed = []
-    for attr, value in changes.items():
-        if value is not None:
-            if attr == "fontname" and (not value or " " in value):
-                raise EngineError("fontName must be non-empty and contain no spaces", "invalid_params")
-            setattr(entry.font, attr, value)
-            changed.append(attr)
-    if changed:
-        _mark_changed(session, entry, fields=changed)
+    changes = {attr: value for attr, value in changes.items() if value is not None}
+    if "fontname" in changes and (not changes["fontname"] or " " in changes["fontname"]):
+        raise EngineError("fontName must be non-empty and contain no spaces", "invalid_params")
+    before = {attr: getattr(entry.font, attr) for attr in changes}
+
+    def apply(values: dict[str, str]):
+        def run() -> None:
+            for attr, value in values.items():
+                setattr(entry.font, attr, value)
+        return run
+
+    apply(changes)()
+    if changes:
+        entry.record(HistoryEntry("Change font info", [], apply(before), apply(changes)))
+        _mark_changed(session, entry, fields=list(changes))
     return _summary(entry)
 
 
 @command(
     "font.glyphs", "All glyphs with unicode, width and (optionally) an SVG outline for the overview grid",
     fontId=Param(str), outlines=Param(bool, False, "include svgPath, default true"),
+    names=Param(list, False, "only these glyphs (missing names are skipped)"),
 )
-def font_glyphs(session: Session, fontId: str, outlines: bool = True) -> dict[str, Any]:
+def font_glyphs(session: Session, fontId: str, outlines: bool = True, names: list | None = None) -> dict[str, Any]:
     font = session.get(fontId).font
+    glyphs = font.glyphs() if names is None else (font[n] for n in names if isinstance(n, str) and n in font)
     return {
         "fontId": fontId,
         "unitsPerEm": font.em,
         "ascent": font.ascent,
         "descent": font.descent,
-        "glyphs": [glyph_summary(g, outlines) for g in font.glyphs()],
+        "glyphs": [glyph_summary(g, outlines) for g in glyphs],
     }
-
-
-@command("glyph.get", "Full glyph data: contours, components, anchors, metrics", fontId=Param(str), name=Param(str))
-def glyph_get(session: Session, fontId: str, name: str) -> dict[str, Any]:
-    return glyph_to_dict(session.glyph(fontId, name))
 
 
 @command(

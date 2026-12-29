@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import type { GlyphCell, GlyphGrid as Grid } from "../engine";
+import { addBasicLatin } from "../actions";
 
 function printable(cell: GlyphCell) {
   if (cell.unicode == null) return null;
@@ -16,9 +17,10 @@ interface CellProps {
   grid: Grid;
   selected: boolean;
   onSelect: (name: string) => void;
+  onOpen: (name: string) => void;
 }
 
-const Cell = memo(function Cell({ cell, grid, selected, onSelect }: CellProps) {
+const Cell = memo(function Cell({ cell, grid, selected, onSelect, onOpen }: CellProps) {
   // Square viewBox one em tall, centred on the advance width, y flipped (font units are y-up).
   const em = grid.ascent + grid.descent;
   const x0 = cell.width / 2 - em / 2;
@@ -26,6 +28,8 @@ const Cell = memo(function Cell({ cell, grid, selected, onSelect }: CellProps) {
     <button
       className={`glyph-cell${selected ? " selected" : ""}`}
       onClick={() => onSelect(cell.name)}
+      onDoubleClick={() => onOpen(cell.name)}
+      onKeyDown={(e) => e.key === "Enter" && onOpen(cell.name)}
       title={`${cell.name} ${codepoint(cell.unicode)}, width ${cell.width}`}
     >
       <span className="glyph-caption">
@@ -46,9 +50,10 @@ interface Props {
   grid: Grid | null;
   selected: string | null;
   onSelect: (name: string) => void;
+  onOpen: (name: string) => void;
 }
 
-export default function GlyphGrid({ grid, selected, onSelect }: Props) {
+export default function GlyphGrid({ grid, selected, onSelect, onOpen }: Props) {
   const [query, setQuery] = useState("");
   const [size, setSize] = useState(88);
 
@@ -85,11 +90,15 @@ export default function GlyphGrid({ grid, selected, onSelect }: Props) {
         </label>
       </div>
       {grid.glyphs.length === 0 ? (
-        <div className="grid-empty">This font has no glyphs yet.</div>
+        <div className="grid-empty">
+          <p>This font has no glyphs yet.</p>
+          <button className="default" onClick={addBasicLatin}>Add Basic Latin glyphs</button>
+          <p className="formats">Adds the 95 printable ASCII characters, from space to tilde, ready to draw.</p>
+        </div>
       ) : (
         <div className="glyph-grid">
           {cells.map((cell) => (
-            <Cell key={cell.name} cell={cell} grid={grid} selected={cell.name === selected} onSelect={onSelect} />
+            <Cell key={cell.name} cell={cell} grid={grid} selected={cell.name === selected} onSelect={onSelect} onOpen={onOpen} />
           ))}
         </div>
       )}

@@ -9,5 +9,6 @@ from .session import Session
 
 # Importing the modules registers their commands.
 from . import font_commands as _font_commands  # noqa: F401,E402
+from . import glyph_commands as _glyph_commands  # noqa: F401,E402
 
 __all__ = ["REGISTRY", "Command", "EngineError", "Registry", "Session", "command"]

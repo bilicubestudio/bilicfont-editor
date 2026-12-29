@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { closeFont, exportFont, newFont, openFont, openStartupFiles, saveFont, saveFontAs } from "./actions";
+import { closeFont, exportFont, newFont, openFont, openStartupFiles, saveFont, saveFontAs, stepHistory } from "./actions";
 import { engine, onEngineEvent, onEngineExited } from "./engine";
 import { useApp } from "./store";
 import { applyTheme, loadTheme, type Theme } from "./theme";
 import GlyphGrid from "./components/GlyphGrid";
 import Inspector from "./components/Inspector";
+import GlyphEditor from "./components/GlyphEditor";
 
 function useEngineConnection() {
   const setEngine = useApp((s) => s.setEngine);
@@ -23,9 +24,10 @@ function useEngineConnection() {
     };
     const unlisten = [
       onEngineEvent((e) => {
-        const { docs, refreshDoc } = useApp.getState();
+        const { docs, refreshDoc, updateCells } = useApp.getState();
         if (e.type === "engine.ready") connect();
         if ((e.type === "font.changed" || e.type === "font.saved") && docs[e.fontId]) refreshDoc(e.fontId);
+        if (e.type === "font.changed" && e.glyphs?.length && docs[e.fontId]) updateCells(e.fontId, e.glyphs);
       }),
       onEngineExited(() => setEngine("down", "The engine stopped. Restart it to continue; unsaved changes were lost.")),
     ];
@@ -42,6 +44,12 @@ function useShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
+      const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+      if ((key === "z" || key === "y") && !inField) {
+        e.preventDefault();
+        stepHistory(key === "y" || (key === "z" && e.shiftKey));
+        return;
+      }
       const actions: Record<string, () => unknown> = {
         n: newFont,
         o: openFont,
@@ -101,6 +109,7 @@ function ThemeToggle() {
 function Toolbar() {
   const hasDoc = useApp((s) => s.activeId !== null);
   const ready = useApp((s) => s.engineStatus === "ready");
+  const history = useApp((s) => (s.activeId ? s.docs[s.activeId]?.history : null));
   return (
     <header className="toolbar">
       <div className="group">
@@ -120,6 +129,25 @@ function Toolbar() {
           Save
         </button>
         <button onClick={saveFontAs} disabled={!hasDoc} title="Save as (Ctrl+Shift+S)">Save as…</button>
+      </div>
+      <span className="sep" />
+      <div className="group">
+        <button
+          onClick={() => stepHistory(false)}
+          disabled={!history?.canUndo}
+          title={history?.undoLabel ? `Undo: ${history.undoLabel} (Ctrl+Z)` : "Undo (Ctrl+Z)"}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5L2.5 6.5l3 3 M2.5 6.5h7a4 4 0 0 1 0 8h-3" /></svg>
+          Undo
+        </button>
+        <button
+          onClick={() => stepHistory(true)}
+          disabled={!history?.canRedo}
+          title={history?.redoLabel ? `Redo: ${history.redoLabel} (Ctrl+Shift+Z)` : "Redo (Ctrl+Shift+Z)"}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5l3 3-3 3 M13.5 6.5h-7a4 4 0 0 0 0 8h3" /></svg>
+          Redo
+        </button>
       </div>
       <span className="sep" />
       <div className="group">
@@ -231,6 +259,7 @@ export default function App() {
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));
   const selectedGlyph = useApp((s) => s.selectedGlyph);
   const selectGlyph = useApp((s) => s.selectGlyph);
+  const openGlyph = useApp((s) => s.openGlyph);
 
   return (
     <div className="app">
@@ -240,8 +269,12 @@ export default function App() {
       <main className={`workspace${doc ? "" : " empty"}`}>
         {doc ? (
           <>
-            <GlyphGrid grid={doc.grid} selected={selectedGlyph} onSelect={selectGlyph} />
-            <Inspector doc={doc} selectedGlyph={selectedGlyph} />
+            {doc.editing ? (
+              <GlyphEditor key={`${doc.summary.id}/${doc.editing}`} doc={doc} glyphName={doc.editing} />
+            ) : (
+              <GlyphGrid grid={doc.grid} selected={selectedGlyph} onSelect={selectGlyph} onOpen={openGlyph} />
+            )}
+            <Inspector doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />
           </>
         ) : (
           <Welcome />

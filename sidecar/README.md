@@ -10,12 +10,13 @@ src/bilic_engine/
   model.py                 font/glyph -> JSON, SVG outlines for the overview
   commands/registry.py     command registry: name, parameter spec, validation, schema
   commands/session.py      open fonts + event bus (single source of truth)
-  commands/font_commands.py engine.*, font.*, glyph.get
+  commands/font_commands.py engine.*, font.* (open, save, export, ...)
+  commands/glyph_commands.py glyph.*, font.layers, font.addGlyphs, undo/redo
   rpc.py                   JSON-RPC stdio server
   cli.py                   `dump` and `serve`
 ```
 
-## Commands (M1)
+## Commands
 
 | Command | Params | Notes |
 |---|---|---|
@@ -27,12 +28,20 @@ src/bilic_engine/
 | `font.info` | `fontId` | names, metrics, glyph order, dirty flag |
 | `font.setInfo` | `fontId`, `familyName?` `fontName?` `fullName?` `weight?` | marks the font dirty |
 | `font.glyphs` | `fontId`, `outlines?` | overview data with `svgPath` per glyph (components resolved) |
-| `glyph.get` | `fontId`, `name` | full glyph JSON (see below) |
+| `glyph.get` | `fontId`, `name`, `layer?` | full glyph JSON (see below), plus `otherLayers`, `componentContours`, `history` |
 | `font.save` | `fontId`, `path?` | writes `.sfd`; without `path` saves to the current `.sfd` |
 | `font.export` | `fontId`, `path` | `.otf .ttf .woff .woff2 .ufo .svg` by extension |
 | `font.close` | `fontId`, `force?` | refuses unsaved changes unless `force` |
+| `font.layers` | `fontId` | layer names with background/quadratic flags |
+| `glyph.setOutline` | `fontId`, `name`, `contours`, `layer?`, `width?`, `label?` | replaces a layer's contours; cubic input is converted for quadratic layers, mixed contours are raised to cubic first |
+| `glyph.setWidth` | `fontId`, `name`, `width` | advance width |
+| `font.addGlyphs` | `fontId`, `unicodes` | adds empty glyphs, skips existing code points |
+| `font.undo` / `font.redo` | `fontId` | one history per font, shared by every caller |
+| `font.history` | `fontId` | `canUndo`, `canRedo` and labels |
 
-Events (JSON-RPC notifications with method `event`): `engine.ready`, `font.opened`, `font.changed`, `font.saved`, `font.exported`, `font.closed`. Engine errors use code `-32000` with the reason in `error.data.code` (`not_found`, `unsaved_changes`, `needs_path`, `unknown_glyph`, …).
+Events (JSON-RPC notifications with method `event`): `engine.ready`, `font.opened`, `font.changed` (with `glyphs` when outlines changed), `font.saved`, `font.exported`, `font.closed`. Engine errors use code `-32000` with the reason in `error.data.code` (`not_found`, `unsaved_changes`, `needs_path`, `unknown_glyph`, `unknown_layer`, `invalid_outline`, `nothing_to_undo`, …).
+
+FontForge 20251009 quirks the engine works around: `font.layers[name]` info objects and `font.xHeight` corrupt the font object in headless builds, so layer flags and vertical metrics are derived without them; assigning a cubic layer to a quadratic glyph layer crashes, so contours are converted one by one first.
 
 ## Requirements
 
