@@ -1,0 +1,33 @@
+name: App
+
+# Type-checks and builds the React UI. The Tauri (Rust) shell is built locally for
+# now; building it in CI arrives with packaging (M7).
+
+on:
+  push:
+    branches: [main]
+    paths: [app/**, .github/workflows/app.yml]
+  pull_request:
+    paths: [app/**, .github/workflows/app.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend (typecheck + build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run build

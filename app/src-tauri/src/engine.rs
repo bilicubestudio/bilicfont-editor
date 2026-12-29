@@ -1,0 +1,187 @@
+//! Bridge to the Python engine sidecar (`python -m bilic_engine serve`).
+//!
+//! The sidecar speaks line-delimited JSON-RPC 2.0 on stdin/stdout. Requests from
+//! the UI get an id and wait on a oneshot channel; a reader thread routes each
+//! response to its waiter and forwards engine events to the webview as
+//! `engine://event`. If the process dies, waiters get an error and the UI gets
+//! `engine://exited`.
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+use tokio::sync::oneshot;
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+
+type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, EngineError>>>>>;
+
+/// Error returned to the UI. `code` is the engine's code string
+/// ("unsaved_changes", "needs_path", "not_found", ...) or a bridge code.
+#[derive(Debug, Clone, Serialize)]
+pub struct EngineError {
+    pub code: String,
+    pub message: String,
+    pub data: Value,
+}
+
+impl EngineError {
+    fn bridge(code: &str, message: impl Into<String>) -> Self {
+        Self { code: code.into(), message: message.into(), data: Value::Null }
+    }
+}
+
+pub struct Engine {
+    child: Mutex<Child>,
+    stdin: Mutex<ChildStdin>,
+    pending: Pending,
+    next_id: AtomicU64,
+}
+
+/// How to launch the sidecar. Overridable with environment variables so a
+/// packaged build (M7) or another Python can be used without recompiling.
+struct LaunchConfig {
+    python: PathBuf,
+    sidecar_src: PathBuf,
+}
+
+impl LaunchConfig {
+    fn from_env() -> Self {
+        let default_python = if cfg!(windows) { r"C:\msys64\ucrt64\bin\python.exe" } else { "python3" };
+        let python = std::env::var_os("BILIC_PYTHON").map(PathBuf::from).unwrap_or_else(|| default_python.into());
+        let sidecar_src = std::env::var_os("BILIC_SIDECAR_SRC").map(PathBuf::from).unwrap_or_else(|| {
+            // <repo>/app/src-tauri -> <repo>/sidecar/src
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("sidecar").join("src")
+        });
+        Self { python, sidecar_src }
+    }
+}
+
+impl Engine {
+    pub fn spawn(app: AppHandle) -> Result<Arc<Self>, String> {
+        let cfg = LaunchConfig::from_env();
+        let mut cmd = Command::new(&cfg.python);
+        cmd.args(["-u", "-m", "bilic_engine", "serve"])
+            .env("PYTHONPATH", &cfg.sidecar_src)
+            .env("PYTHONIOENCODING", "utf-8")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = cmd.spawn().map_err(|e| {
+            format!("could not start the engine ({}): {e}. Set BILIC_PYTHON to the MSYS2 python.exe.", cfg.python.display())
+        })?;
+
+        let stdin = child.stdin.take().ok_or("engine stdin unavailable")?;
+        let stdout = child.stdout.take().ok_or("engine stdout unavailable")?;
+        let stderr = child.stderr.take().ok_or("engine stderr unavailable")?;
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
+
+        // stdout: responses and events
+        {
+            let pending = pending.clone();
+            let app = app.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(stdout).lines() {
+                    let Ok(line) = line else { break };
+                    let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                        eprintln!("[engine] non-JSON line on stdout: {line}");
+                        continue;
+                    };
+                    if msg.get("method").and_then(Value::as_str) == Some("event") {
+                        let _ = app.emit("engine://event", msg.get("params").cloned().unwrap_or(Value::Null));
+                        continue;
+                    }
+                    let Some(id) = msg.get("id").and_then(Value::as_u64) else {
+                        eprintln!("[engine] message without id: {line}");
+                        continue;
+                    };
+                    let waiter = pending.lock().unwrap().remove(&id);
+                    if let Some(tx) = waiter {
+                        let outcome = match (msg.get("result"), msg.get("error")) {
+                            (_, Some(err)) => Err(EngineError {
+                                code: err
+                                    .pointer("/data/code")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("rpc_error")
+                                    .to_string(),
+                                message: err.get("message").and_then(Value::as_str).unwrap_or("engine error").to_string(),
+                                data: err.get("data").cloned().unwrap_or(Value::Null),
+                            }),
+                            (Some(result), None) => Ok(result.clone()),
+                            (None, None) => Ok(Value::Null),
+                        };
+                        let _ = tx.send(outcome);
+                    }
+                }
+                // stdout closed: the engine is gone.
+                for (_, tx) in pending.lock().unwrap().drain() {
+                    let _ = tx.send(Err(EngineError::bridge("engine_exited", "the engine process exited")));
+                }
+                let _ = app.emit("engine://exited", Value::Null);
+            });
+        }
+
+        // stderr: forward to our stderr for debugging
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                eprintln!("[engine] {line}");
+            }
+        });
+
+        Ok(Arc::new(Self { child: Mutex::new(child), stdin: Mutex::new(stdin), pending, next_id: AtomicU64::new(1) }))
+    }
+
+    pub async fn call(&self, method: &str, params: Value) -> Result<Value, EngineError> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().unwrap().insert(id, tx);
+
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let write = {
+            let mut stdin = self.stdin.lock().unwrap();
+            writeln!(stdin, "{msg}").and_then(|_| stdin.flush())
+        };
+        if let Err(e) = write {
+            self.pending.lock().unwrap().remove(&id);
+            return Err(EngineError::bridge("engine_unavailable", format!("could not write to the engine: {e}")));
+        }
+
+        match tokio::time::timeout(REQUEST_TIMEOUT, rx).await {
+            Ok(Ok(outcome)) => outcome,
+            Ok(Err(_)) => Err(EngineError::bridge("engine_exited", "the engine process exited")),
+            Err(_) => {
+                self.pending.lock().unwrap().remove(&id);
+                Err(EngineError::bridge("timeout", format!("{method} took longer than {}s", REQUEST_TIMEOUT.as_secs())))
+            }
+        }
+    }
+
+    /// Ask the engine to exit, then make sure it does.
+    pub fn shutdown(&self) {
+        {
+            let mut stdin = self.stdin.lock().unwrap();
+            let _ = writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "method": "engine.shutdown"}));
+            let _ = stdin.flush();
+        }
+        let mut child = self.child.lock().unwrap();
+        for _ in 0..20 {
+            if matches!(child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let _ = child.kill();
+    }
+}

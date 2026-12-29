@@ -1,0 +1,13 @@
+"""The command layer: every engine action is a named command in one registry.
+
+The UI (over JSON-RPC), the MCP server and the in-app AI agent all call the same
+commands, so behaviour, validation and events stay identical for every caller.
+"""
+
+from .registry import REGISTRY, Command, EngineError, Registry, command
+from .session import Session
+
+# Importing the modules registers their commands.
+from . import font_commands as _font_commands  # noqa: F401,E402
+
+__all__ = ["REGISTRY", "Command", "EngineError", "Registry", "Session", "command"]

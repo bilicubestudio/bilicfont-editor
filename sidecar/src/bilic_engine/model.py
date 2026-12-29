@@ -94,6 +94,98 @@ def glyph_to_dict(glyph, layer: str | int = "Fore") -> dict[str, Any]:
     }
 
 
+IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+
+
+def _compose(inner, outer):
+    """Matrix for applying `inner` first, then `outer` (PostScript [a b c d e f])."""
+    a1, b1, c1, d1, e1, f1 = inner
+    a2, b2, c2, d2, e2, f2 = outer
+    return (
+        a1 * a2 + b1 * c2, a1 * b2 + b1 * d2,
+        c1 * a2 + d1 * c2, c1 * b2 + d1 * d2,
+        e1 * a2 + f1 * c2 + e2, e1 * b2 + f1 * d2 + f2,
+    )
+
+
+def decomposed_contours(glyph, matrix=IDENTITY, depth: int = 0) -> list[dict[str, Any]]:
+    """The glyph's contours with components resolved, in font units."""
+    a, b, c, d, e, f = matrix
+    out = []
+    for contour in glyph.layers["Fore"]:
+        cd = contour_to_dict(contour)
+        if matrix != IDENTITY:
+            for p in cd["points"]:
+                x, y = p["x"], p["y"]
+                p["x"], p["y"] = _num(a * x + c * y + e), _num(b * x + d * y + f)
+        out.append(cd)
+    if depth < 8:  # guard against reference cycles
+        font = glyph.font
+        for name, ref_matrix, *_ in glyph.references:
+            if name in font:
+                out.extend(decomposed_contours(font[name], _compose(tuple(ref_matrix), matrix), depth + 1))
+    return out
+
+
+def contours_to_svg_path(contours: list[dict[str, Any]]) -> str:
+    """SVG path data in font units (y up; the UI flips it when drawing)."""
+    parts: list[str] = []
+    for contour in contours:
+        pts = contour["points"]
+        if not pts:
+            continue
+        closed = contour["closed"]
+        start = next((i for i, p in enumerate(pts) if "type" in p), None)
+        if start is None:  # all off-curve quadratic contour: start at an implied midpoint
+            p0, p1 = pts[0], pts[1 % len(pts)]
+            pts = [{"x": (p0["x"] + p1["x"]) / 2, "y": (p0["y"] + p1["y"]) / 2, "type": "qcurve"}] + pts[1:] + [p0]
+            start = 0
+        if closed:
+            pts = pts[start:] + pts[:start] + [pts[start]]
+        first = pts[0]
+        parts.append(f"M{_fmt(first['x'])} {_fmt(first['y'])}")
+        pending: list[dict[str, Any]] = []
+        for p in pts[1:]:
+            if "type" not in p:
+                pending.append(p)
+                continue
+            if not pending:
+                parts.append(f"L{_fmt(p['x'])} {_fmt(p['y'])}")
+            elif p["type"] == "curve" and len(pending) == 2:
+                c1, c2 = pending
+                parts.append(f"C{_fmt(c1['x'])} {_fmt(c1['y'])} {_fmt(c2['x'])} {_fmt(c2['y'])} {_fmt(p['x'])} {_fmt(p['y'])}")
+            else:  # quadratic run with implied on-curve points between off-curves
+                for i, q in enumerate(pending):
+                    if i + 1 < len(pending):
+                        nx = (q["x"] + pending[i + 1]["x"]) / 2
+                        ny = (q["y"] + pending[i + 1]["y"]) / 2
+                    else:
+                        nx, ny = p["x"], p["y"]
+                    parts.append(f"Q{_fmt(q['x'])} {_fmt(q['y'])} {_fmt(nx)} {_fmt(ny)}")
+            pending = []
+        if closed:
+            parts.append("Z")
+    return "".join(parts)
+
+
+def _fmt(v: float) -> str:
+    return str(_num(v))
+
+
+def glyph_summary(glyph, with_outline: bool = True) -> dict[str, Any]:
+    """Light-weight glyph info for the font overview grid."""
+    contours = decomposed_contours(glyph) if with_outline else None
+    entry: dict[str, Any] = {
+        "name": glyph.glyphname,
+        "unicode": glyph.unicode if glyph.unicode >= 0 else None,
+        "width": _num(glyph.width),
+        "hasComponents": bool(glyph.references),
+    }
+    if with_outline:
+        entry["svgPath"] = contours_to_svg_path(contours)
+    return entry
+
+
 def font_to_dict(font) -> dict[str, Any]:
     return {
         "schemaVersion": SCHEMA_VERSION,

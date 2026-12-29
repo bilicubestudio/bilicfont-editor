@@ -1,6 +1,38 @@
 # bilic-engine (sidecar)
 
-Python service on top of the headless FontForge module. In M0 it can open a font and print the font summary and glyphs as JSON. RPC, MCP and the AI agents come later.
+Python service on top of the headless FontForge module. The app starts it as `python -m bilic_engine serve` and talks JSON-RPC 2.0 over stdin/stdout. MCP and the AI agents come later and will call the same commands.
+
+## Layout
+
+```
+src/bilic_engine/
+  ffloader.py              finds and imports the headless FontForge build
+  model.py                 font/glyph -> JSON, SVG outlines for the overview
+  commands/registry.py     command registry: name, parameter spec, validation, schema
+  commands/session.py      open fonts + event bus (single source of truth)
+  commands/font_commands.py engine.*, font.*, glyph.get
+  rpc.py                   JSON-RPC stdio server
+  cli.py                   `dump` and `serve`
+```
+
+## Commands (M1)
+
+| Command | Params | Notes |
+|---|---|---|
+| `engine.info` | | engine + FontForge version, command names |
+| `engine.commands` | | every command with a JSON Schema for its params |
+| `font.new` | `familyName?`, `unitsPerEm?` | |
+| `font.open` | `path` | `.sfd .otf .ttf .woff .woff2 .ufo …` |
+| `font.list` | | open fonts |
+| `font.info` | `fontId` | names, metrics, glyph order, dirty flag |
+| `font.setInfo` | `fontId`, `familyName?` `fontName?` `fullName?` `weight?` | marks the font dirty |
+| `font.glyphs` | `fontId`, `outlines?` | overview data with `svgPath` per glyph (components resolved) |
+| `glyph.get` | `fontId`, `name` | full glyph JSON (see below) |
+| `font.save` | `fontId`, `path?` | writes `.sfd`; without `path` saves to the current `.sfd` |
+| `font.export` | `fontId`, `path` | `.otf .ttf .woff .woff2 .ufo .svg` by extension |
+| `font.close` | `fontId`, `force?` | refuses unsaved changes unless `force` |
+
+Events (JSON-RPC notifications with method `event`): `engine.ready`, `font.opened`, `font.changed`, `font.saved`, `font.exported`, `font.closed`. Engine errors use code `-32000` with the reason in `error.data.code` (`not_found`, `unsaved_changes`, `needs_path`, `unknown_glyph`, …).
 
 ## Requirements
 

@@ -1,0 +1,110 @@
+// File-level actions shared by the toolbar, keyboard shortcuts and menus.
+
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { engine } from "./engine";
+import { useApp } from "./store";
+
+const FONT_FILTERS = [
+  { name: "Fonts", extensions: ["sfd", "otf", "ttf", "woff", "woff2", "ufo", "pfa", "pfb"] },
+  { name: "All files", extensions: ["*"] },
+];
+
+function active() {
+  const { activeId, docs } = useApp.getState();
+  return activeId ? docs[activeId] : null;
+}
+
+function baseName(doc: NonNullable<ReturnType<typeof active>>) {
+  return doc.summary.fontName || doc.summary.familyName.replace(/\s+/g, "") || "Untitled";
+}
+
+export async function newFont() {
+  const { run, addDoc } = useApp.getState();
+  await run("Creating font", async () => addDoc(await engine.newFont("Untitled")));
+}
+
+export async function openFont() {
+  const path = await open({ multiple: false, directory: false, filters: FONT_FILTERS });
+  if (!path || Array.isArray(path)) return;
+  const { run, addDoc, docs, setActive } = useApp.getState();
+  const already = Object.values(docs).find((d) => d.summary.sourcePath === path);
+  if (already) {
+    setActive(already.summary.id);
+    return;
+  }
+  await run("Opening font", async () => addDoc(await engine.open(path)));
+}
+
+export async function saveFontAs() {
+  const doc = active();
+  if (!doc) return;
+  const path = await save({
+    defaultPath: `${baseName(doc)}.sfd`,
+    filters: [{ name: "FontForge source", extensions: ["sfd"] }],
+  });
+  if (!path) return;
+  const target = path.toLowerCase().endsWith(".sfd") ? path : `${path}.sfd`;
+  const { run, refreshDoc } = useApp.getState();
+  await run("Saving", async () => {
+    await engine.save(doc.summary.id, target);
+    await refreshDoc(doc.summary.id);
+  });
+}
+
+export async function saveFont() {
+  const doc = active();
+  if (!doc) return;
+  if (!doc.summary.savePath) return saveFontAs();
+  const { run, refreshDoc } = useApp.getState();
+  await run("Saving", async () => {
+    await engine.save(doc.summary.id);
+    await refreshDoc(doc.summary.id);
+  });
+}
+
+export async function exportFont() {
+  const doc = active();
+  if (!doc) return;
+  const path = await save({
+    defaultPath: `${baseName(doc)}.otf`,
+    filters: [
+      { name: "OpenType (CFF)", extensions: ["otf"] },
+      { name: "TrueType", extensions: ["ttf"] },
+      { name: "WOFF2", extensions: ["woff2"] },
+      { name: "WOFF", extensions: ["woff"] },
+      { name: "UFO", extensions: ["ufo"] },
+    ],
+  });
+  if (!path) return;
+  const { run } = useApp.getState();
+  await run("Exporting", () => engine.exportFont(doc.summary.id, path));
+}
+
+export async function closeFont(fontId: string) {
+  const { docs, run, removeDoc } = useApp.getState();
+  const doc = docs[fontId];
+  if (!doc) return;
+  if (doc.summary.dirty) {
+    const discard = await ask(`"${doc.summary.familyName}" has unsaved changes. Close it and discard them?`, {
+      title: "Unsaved changes",
+      kind: "warning",
+      okLabel: "Discard and close",
+      cancelLabel: "Keep open",
+    });
+    if (!discard) return;
+  }
+  await run("Closing", async () => {
+    await engine.close(fontId, true);
+    removeDoc(fontId);
+  });
+}
+
+export async function renameFamily(fontId: string, familyName: string) {
+  const name = familyName.trim();
+  if (!name) return;
+  const { run, refreshDoc } = useApp.getState();
+  await run("Updating", async () => {
+    await engine.setInfo(fontId, { familyName: name, fullName: `${name} Regular` });
+    await refreshDoc(fontId);
+  });
+}

@@ -46,7 +46,13 @@ def main(argv: list[str] | None = None) -> int:
     p_dump.add_argument("--glyph", "-g", action="append", default=[], help="glyph name; repeatable")
     p_dump.add_argument("--all-glyphs", action="store_true", help="include every glyph")
     p_dump.add_argument("--indent", type=int, default=2)
+    sub.add_parser("serve", help="run the JSON-RPC server on stdin/stdout (used by the app)")
     args = parser.parse_args(argv)
+
+    if args.command == "serve":
+        from .rpc import serve_stdio
+
+        return serve_stdio()
 
     try:
         doc = dump(args.font, args.glyph, args.all_glyphs)

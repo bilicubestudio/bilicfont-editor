@@ -31,3 +31,6 @@ Thumbs.db
 .env
 .env.*
 .claude/settings.local.json
+
+# Tauri generated files
+app/src-tauri/gen/

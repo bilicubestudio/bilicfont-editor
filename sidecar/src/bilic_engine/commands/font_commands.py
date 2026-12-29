@@ -1,0 +1,184 @@
+"""Font-level commands for M1: create, open, inspect, save, export, close."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from .. import __version__
+from ..model import font_to_dict, glyph_summary, glyph_to_dict
+from .registry import REGISTRY, EngineError, Param, command
+from .session import OpenFont, Session
+
+EXPORT_FORMATS = {".otf", ".ttf", ".woff", ".woff2", ".ufo", ".svg"}
+
+
+def _summary(entry: OpenFont) -> dict[str, Any]:
+    return {
+        "id": entry.id,
+        "dirty": entry.dirty,
+        "sourcePath": entry.source_path,
+        "savePath": entry.save_path,
+        **font_to_dict(entry.font),
+    }
+
+
+def _mark_changed(session: Session, entry: OpenFont, **details: Any) -> None:
+    entry.dirty = True
+    session.emit("font.changed", fontId=entry.id, dirty=True, **details)
+
+
+# -- engine --------------------------------------------------------------------
+
+@command("engine.info", "Engine and FontForge versions, and the list of commands")
+def engine_info(session: Session) -> dict[str, Any]:
+    ff = session.fontforge
+    return {"engineVersion": __version__, "fontforgeVersion": ff.version(), "commands": REGISTRY.names()}
+
+
+@command("engine.commands", "Describe every command with its parameter schema")
+def engine_commands(session: Session) -> list[dict[str, Any]]:
+    return REGISTRY.describe()
+
+
+# -- fonts ---------------------------------------------------------------------
+
+@command(
+    "font.new", "Create a new empty font", mutates=True,
+    familyName=Param(str, False, "family name, default 'Untitled'"),
+    unitsPerEm=Param(int, False, "units per em, default 1000"),
+)
+def font_new(session: Session, familyName: str | None = None, unitsPerEm: int | None = None) -> dict[str, Any]:
+    font = session.fontforge.font()
+    family = familyName or "Untitled"
+    font.familyname = family
+    font.fontname = family.replace(" ", "") + "-Regular"
+    font.fullname = f"{family} Regular"
+    if unitsPerEm:
+        if not 16 <= unitsPerEm <= 16384:
+            raise EngineError("unitsPerEm must be between 16 and 16384", "invalid_params")
+        font.em = unitsPerEm
+    entry = session.add_font(font, None, None)
+    entry.dirty = True
+    session.emit("font.opened", fontId=entry.id)
+    return _summary(entry)
+
+
+@command("font.open", "Open a font file (.sfd, .otf, .ttf, .woff, .woff2, .ufo, ...)", path=Param(str, True, "absolute path"))
+def font_open(session: Session, path: str) -> dict[str, Any]:
+    if not os.path.exists(path):
+        raise EngineError(f"file not found: {path}", "not_found", {"path": path})
+    try:
+        font = session.fontforge.open(path)
+    except OSError as exc:
+        raise EngineError(f"could not open {path}: {exc}", "open_failed", {"path": path}) from exc
+    save_path = path if path.lower().endswith(".sfd") else None
+    entry = session.add_font(font, path, save_path)
+    session.emit("font.opened", fontId=entry.id)
+    return _summary(entry)
+
+
+@command("font.list", "List open fonts")
+def font_list(session: Session) -> list[dict[str, Any]]:
+    return [
+        {"id": e.id, "familyName": e.font.familyname, "dirty": e.dirty, "savePath": e.save_path, "sourcePath": e.source_path}
+        for e in session.fonts.values()
+    ]
+
+
+@command("font.info", "Font summary: names, metrics, glyph order", fontId=Param(str))
+def font_info(session: Session, fontId: str) -> dict[str, Any]:
+    return _summary(session.get(fontId))
+
+
+@command(
+    "font.setInfo", "Change font naming fields", mutates=True,
+    fontId=Param(str),
+    familyName=Param(str, False), fontName=Param(str, False), fullName=Param(str, False), weight=Param(str, False),
+)
+def font_set_info(session: Session, fontId: str, familyName: str | None = None, fontName: str | None = None,
+                  fullName: str | None = None, weight: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    changes = {"familyname": familyName, "fontname": fontName, "fullname": fullName, "weight": weight}
+    changed = []
+    for attr, value in changes.items():
+        if value is not None:
+            if attr == "fontname" and (not value or " " in value):
+                raise EngineError("fontName must be non-empty and contain no spaces", "invalid_params")
+            setattr(entry.font, attr, value)
+            changed.append(attr)
+    if changed:
+        _mark_changed(session, entry, fields=changed)
+    return _summary(entry)
+
+
+@command(
+    "font.glyphs", "All glyphs with unicode, width and (optionally) an SVG outline for the overview grid",
+    fontId=Param(str), outlines=Param(bool, False, "include svgPath, default true"),
+)
+def font_glyphs(session: Session, fontId: str, outlines: bool = True) -> dict[str, Any]:
+    font = session.get(fontId).font
+    return {
+        "fontId": fontId,
+        "unitsPerEm": font.em,
+        "ascent": font.ascent,
+        "descent": font.descent,
+        "glyphs": [glyph_summary(g, outlines) for g in font.glyphs()],
+    }
+
+
+@command("glyph.get", "Full glyph data: contours, components, anchors, metrics", fontId=Param(str), name=Param(str))
+def glyph_get(session: Session, fontId: str, name: str) -> dict[str, Any]:
+    return glyph_to_dict(session.glyph(fontId, name))
+
+
+@command(
+    "font.save", "Save the font as FontForge source (.sfd). Without path, saves to the current .sfd",
+    fontId=Param(str), path=Param(str, False, "absolute .sfd path"),
+)
+def font_save(session: Session, fontId: str, path: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    target = path or entry.save_path
+    if not target:
+        raise EngineError("this font has no .sfd file yet; pass a path", "needs_path")
+    if not target.lower().endswith(".sfd"):
+        raise EngineError("font.save writes .sfd files; use font.export for .otf/.ttf/.woff2/.ufo", "invalid_params")
+    try:
+        entry.font.save(target)
+    except OSError as exc:
+        raise EngineError(f"could not save {target}: {exc}", "save_failed", {"path": target}) from exc
+    entry.save_path = target
+    entry.dirty = False
+    session.emit("font.saved", fontId=entry.id, path=target)
+    return _summary(entry)
+
+
+@command(
+    "font.export", "Generate a font file; the format follows the extension (.otf .ttf .woff .woff2 .ufo .svg)",
+    fontId=Param(str), path=Param(str, True, "absolute output path"),
+)
+def font_export(session: Session, fontId: str, path: str) -> dict[str, Any]:
+    entry = session.get(fontId)
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in EXPORT_FORMATS:
+        raise EngineError(f"unsupported export format '{ext}'", "invalid_params", {"formats": sorted(EXPORT_FORMATS)})
+    try:
+        entry.font.generate(path)
+    except OSError as exc:
+        raise EngineError(f"could not export {path}: {exc}", "export_failed", {"path": path}) from exc
+    session.emit("font.exported", fontId=entry.id, path=path)
+    return {"fontId": entry.id, "path": path, "format": ext[1:]}
+
+
+@command(
+    "font.close", "Close a font. Refuses unsaved changes unless force is true",
+    fontId=Param(str), force=Param(bool, False),
+)
+def font_close(session: Session, fontId: str, force: bool = False) -> dict[str, Any]:
+    entry = session.get(fontId)
+    if entry.dirty and not force:
+        raise EngineError("font has unsaved changes", "unsaved_changes", {"fontId": fontId})
+    entry.font.close()
+    del session.fonts[fontId]
+    session.emit("font.closed", fontId=fontId)
+    return {"fontId": fontId, "closed": True}
