@@ -209,7 +209,11 @@ def test_design_is_saved_with_the_font(session, designed, tmp_path):
     call(session, "designkit.setSpec", fontId=fid, change={"contrast": 0.3})
     path = tmp_path / "Kit.sfd"
     call(session, "font.save", fontId=fid, path=str(path))
+    # The saved file is the font that is open, so opening it returns the same entry.
+    assert call(session, "font.open", path=str(path))["id"] == fid
+    call(session, "font.close", fontId=fid, force=True)
     fid2 = call(session, "font.open", path=str(path))["id"]
+    assert fid2 != fid
     dk = call(session, "designkit.get", fontId=fid2)
     assert dk["enabled"] and dk["spec"]["contrast"] == 0.3 and "n" in dk["recipes"]
     otf = tmp_path / "Kit.otf"

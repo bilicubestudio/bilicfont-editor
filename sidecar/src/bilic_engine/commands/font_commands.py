@@ -72,6 +72,11 @@ def font_open(session: Session, path: str) -> dict[str, Any]:
         font = session.fontforge.open(path)
     except OSError as exc:
         raise EngineError(f"could not open {path}: {exc}", "open_failed", {"path": path}) from exc
+    # FontForge hands back the font it already has for a file that is loaded (opened or saved there);
+    # a second entry would share it, and closing one would close both.
+    for existing in session.fonts.values():
+        if existing.font is font:
+            return {**_summary(existing), "alreadyOpen": True}
     save_path = path if path.lower().endswith(".sfd") else None
     entry = session.add_font(font, path, save_path)
     session.emit("font.opened", fontId=entry.id)

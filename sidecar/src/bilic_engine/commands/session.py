@@ -92,6 +92,9 @@ class Session:
         return font[name]
 
     def close_all(self) -> None:
+        closed: list[Any] = []
         for entry in list(self.fonts.values()):
-            entry.font.close()
+            if not any(entry.font is f for f in closed):
+                entry.font.close()
+                closed.append(entry.font)
         self.fonts.clear()

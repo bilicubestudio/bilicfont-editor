@@ -65,6 +65,10 @@ export const useApp = create<AppState>((set, get) => ({
     set((s) => ({ engineStatus, engineMessage, fontforgeVersion: fontforgeVersion ?? s.fontforgeVersion })),
 
   addDoc: async (summary) => {
+    if (get().docs[summary.id]) {
+      set({ activeId: summary.id });
+      return;
+    }
     set((s) => ({
       docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, view: "glyphs", history: NO_HISTORY } },
       order: s.order.includes(summary.id) ? s.order : [...s.order, summary.id],
