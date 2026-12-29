@@ -34,7 +34,7 @@ Opsi:
 | `-MsysRoot <path>` | lokasi MSYS2 bila bukan `C:\msys64` |
 | `-JunctionPath <path>` | lokasi junction tanpa spasi (default `D:\bilicfont`) |
 
-**Kenapa ada junction?** Path repo (`D:\App Development\BilicFont Edtor`) mengandung spasi, dan build FontForge tidak tahan terhadap spasi di path. Jadi skrip membuat junction `D:\bilicfont` yang menunjuk ke folder repo lalu build dari sana. Junction hanya berupa tautan: menghapusnya (`Remove-Item D:\bilicfont`) tidak menghapus isi repo.
+**Kenapa ada junction?** Path repo (`D:\App Development\BilicFont-Editor`) mengandung spasi di folder induk `App Development`, dan build FontForge tidak tahan terhadap spasi di path. Jadi skrip membuat junction `D:\bilicfont` yang menunjuk ke folder repo lalu build dari sana. Junction hanya berupa tautan: menghapusnya (`Remove-Item D:\bilicfont`) tidak menghapus isi repo.
 
 Bisa juga dijalankan langsung dari shell MSYS2 UCRT64, asalkan path-nya tanpa spasi:
 
