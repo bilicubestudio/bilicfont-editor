@@ -68,7 +68,8 @@ def test_set_outline_undo_redo(session, events, test_font_path):
     assert [(p["x"], p["y"]) for p in edited["contours"][0]["points"]] == [(100, 0), (100, 500), (400, 500), (400, 0)]
     assert edited["width"] == 520
     assert edited["history"]["undoLabel"] == "Draw square"
-    assert events[-1] == {"type": "font.changed", "fontId": fid, "dirty": True, "glyphs": ["H"]}
+    assert events[-1].pop("history")["canUndo"] is True
+    assert events[-1] == {"type": "font.changed", "origin": "app", "fontId": fid, "dirty": True, "glyphs": ["H"]}
     assert call(session, "font.glyphs", fontId=fid, names=["H", "missing"])["glyphs"][0]["svgPath"] == "M100 0L100 500L400 500L400 0Z"
 
     undone = call(session, "font.undo", fontId=fid)

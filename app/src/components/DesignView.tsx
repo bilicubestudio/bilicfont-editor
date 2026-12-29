@@ -55,7 +55,7 @@ export default function DesignView({ doc }: { doc: OpenDoc }) {
 
   useEffect(() => {
     refresh().catch(() => {});
-  }, [refresh, doc.history]);
+  }, [refresh, doc.changes]);
 
   const applied = (r: DesignResult | undefined) => {
     if (!r) return;

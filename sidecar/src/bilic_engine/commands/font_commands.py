@@ -36,7 +36,7 @@ def engine_info(session: Session) -> dict[str, Any]:
     return {"engineVersion": __version__, "fontforgeVersion": ff.version(), "commands": REGISTRY.names()}
 
 
-@command("engine.commands", "Describe every command with its parameter schema")
+@command("engine.commands", "Describe every command with its parameter schema", mcp=False)
 def engine_commands(session: Session) -> list[dict[str, Any]]:
     return REGISTRY.describe()
 
@@ -197,7 +197,7 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
 
 @command(
     "font.close", "Close a font. Refuses unsaved changes unless force is true",
-    fontId=Param(str), force=Param(bool, False),
+    fontId=Param(str), force=Param(bool, False, "discard unsaved changes", mcp=False),
 )
 def font_close(session: Session, fontId: str, force: bool = False) -> dict[str, Any]:
     entry = session.get(fontId)

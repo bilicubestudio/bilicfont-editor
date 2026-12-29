@@ -7,6 +7,7 @@ goes through a command, and the command emits an event every listener receives.
 from __future__ import annotations
 
 import itertools
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -58,6 +59,10 @@ class Session:
     fonts: dict[str, OpenFont] = field(default_factory=dict)
     _listeners: list[Listener] = field(default_factory=list)
     _ids: itertools.count = field(default_factory=lambda: itertools.count(1))
+    # FontForge is not thread-safe: the app's RPC loop and the MCP server take turns through call().
+    lock: threading.RLock = field(default_factory=threading.RLock)
+    # Who is running the current command ("app", or "mcp" plus the client's name); events carry it.
+    origin: dict[str, Any] = field(default_factory=lambda: {"origin": "app"})
 
     @property
     def fontforge(self):
@@ -68,8 +73,22 @@ class Session:
         self._listeners.append(listener)
         return lambda: self._listeners.remove(listener)
 
+    def call(self, name: str, params: dict[str, Any] | None = None, origin: dict[str, Any] | None = None) -> Any:
+        """Run a command for a caller, one at a time, tagging its events with the caller."""
+        from .registry import REGISTRY
+
+        with self.lock:
+            previous, self.origin = self.origin, origin or {"origin": "app"}
+            try:
+                return REGISTRY.call(self, name, params)
+            finally:
+                self.origin = previous
+
     def emit(self, event_type: str, **payload: Any) -> None:
-        event = {"type": event_type, **payload}
+        event = {"type": event_type, **self.origin, **payload}
+        entry = self.fonts.get(payload.get("fontId", ""))
+        if entry is not None and event_type == "font.changed":
+            event["history"] = entry.history()
         for listener in list(self._listeners):
             listener(event)
 

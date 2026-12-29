@@ -1,6 +1,8 @@
 """Command line entry point.
 
     python -m bilic_engine dump FONT [--glyph NAME ...] [--all-glyphs] [--indent N]
+    python -m bilic_engine serve                         JSON-RPC for the app
+    python -m bilic_engine mcp [--standalone|--connect]  MCP for AI apps
 
 Prints a JSON document with the font summary and the requested glyphs.
 """
@@ -47,12 +49,20 @@ def main(argv: list[str] | None = None) -> int:
     p_dump.add_argument("--all-glyphs", action="store_true", help="include every glyph")
     p_dump.add_argument("--indent", type=int, default=2)
     sub.add_parser("serve", help="run the JSON-RPC server on stdin/stdout (used by the app)")
+    p_mcp = sub.add_parser("mcp", help="run the MCP server on stdin/stdout (for AI apps such as Claude Desktop)")
+    mode = p_mcp.add_mutually_exclusive_group()
+    mode.add_argument("--standalone", action="store_true", help="always run an engine of its own")
+    mode.add_argument("--connect", action="store_true", help="only connect to the running app")
     args = parser.parse_args(argv)
 
     if args.command == "serve":
         from .rpc import serve_stdio
 
         return serve_stdio()
+    if args.command == "mcp":
+        from .mcp.stdio import serve as serve_mcp
+
+        return serve_mcp("standalone" if args.standalone else "connect" if args.connect else "auto")
 
     try:
         doc = dump(args.font, args.glyph, args.all_glyphs)

@@ -3,11 +3,27 @@ so no binary font files need to live in the repo."""
 
 from __future__ import annotations
 
+import os
+import tempfile
+
 import pytest
 
 from bilic_engine.ffloader import load_fontforge
 
 K = 0.5523  # cubic circle approximation constant
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _isolated_settings():
+    """Keep tests (and the engines they start) away from the user's real MCP settings."""
+    folder = tempfile.mkdtemp(prefix="bilic-state-")
+    previous = os.environ.get("BILIC_STATE_DIR")
+    os.environ["BILIC_STATE_DIR"] = folder
+    yield
+    if previous is None:
+        os.environ.pop("BILIC_STATE_DIR", None)
+    else:
+        os.environ["BILIC_STATE_DIR"] = previous
 
 
 def _draw_ellipse(pen, cx, cy, rx, ry):

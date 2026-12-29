@@ -8,6 +8,8 @@ export interface OpenDoc {
   editing: string | null;
   view: FontView;
   history: History;
+  /** Counts font.changed events from any caller (the app or an AI app), so views can reload. */
+  changes: number;
 }
 
 export type FontView = "glyphs" | "metrics" | "preview" | "features" | "validation" | "design";
@@ -41,8 +43,16 @@ interface AppState {
   setExportOpen: (open: boolean) => void;
   closeGlyph: () => void;
   setHistory: (fontId: string, history: History) => void;
+  noteChange: (fontId: string) => void;
   updateCells: (fontId: string, names: string[]) => Promise<void>;
   bumpRevisions: (fontId: string, names: string[]) => void;
+  /** Last thing an AI app did over MCP, for the status bar. */
+  aiActivity: { client: string; text: string; at: number } | null;
+  aiRunning: boolean;
+  aiOpen: boolean;
+  setAiActivity: (client: string, text: string) => void;
+  setAiRunning: (running: boolean) => void;
+  setAiOpen: (open: boolean) => void;
 }
 
 export const revisionKey = (fontId: string, glyph: string) => `${fontId}/${glyph}`;
@@ -60,6 +70,12 @@ export const useApp = create<AppState>((set, get) => ({
   revisions: {},
   exportOpen: false,
   setExportOpen: (exportOpen) => set({ exportOpen }),
+  aiActivity: null,
+  aiRunning: false,
+  aiOpen: false,
+  setAiActivity: (client, text) => set({ aiActivity: { client, text, at: Date.now() } }),
+  setAiRunning: (aiRunning) => set({ aiRunning }),
+  setAiOpen: (aiOpen) => set({ aiOpen }),
 
   setEngine: (engineStatus, engineMessage = null, fontforgeVersion) =>
     set((s) => ({ engineStatus, engineMessage, fontforgeVersion: fontforgeVersion ?? s.fontforgeVersion })),
@@ -70,7 +86,7 @@ export const useApp = create<AppState>((set, get) => ({
       return;
     }
     set((s) => ({
-      docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, view: "glyphs", history: NO_HISTORY } },
+      docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, view: "glyphs", history: NO_HISTORY, changes: 0 } },
       order: s.order.includes(summary.id) ? s.order : [...s.order, summary.id],
       activeId: summary.id,
       selectedGlyph: null,
@@ -138,7 +154,18 @@ export const useApp = create<AppState>((set, get) => ({
     }),
 
   setHistory: (fontId, history) =>
-    set((s) => (s.docs[fontId] ? { docs: { ...s.docs, [fontId]: { ...s.docs[fontId], history } } } : s)),
+    set((s) => {
+      const doc = s.docs[fontId];
+      if (!doc) return s;
+      const h = doc.history;
+      const same = h.canUndo === history.canUndo && h.canRedo === history.canRedo &&
+        h.undoLabel === history.undoLabel && h.redoLabel === history.redoLabel;
+      // Views reload when the history object changes; skip identical updates from the event and the reply.
+      return same ? s : { docs: { ...s.docs, [fontId]: { ...doc, history } } };
+    }),
+
+  noteChange: (fontId) =>
+    set((s) => (s.docs[fontId] ? { docs: { ...s.docs, [fontId]: { ...s.docs[fontId], changes: s.docs[fontId].changes + 1 } } } : s)),
 
   updateCells: async (fontId, names) => {
     const doc = get().docs[fontId];

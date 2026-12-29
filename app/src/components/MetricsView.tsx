@@ -30,7 +30,7 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
     }, 120);
     let live = true;
     return () => { live = false; clearTimeout(t); };
-  }, [fontId, text, doc.summary, doc.history]);
+  }, [fontId, text, doc.summary, doc.changes]);
 
   const refreshHistory = () => engine.history(fontId).then((h) => setHistory(fontId, h));
   const setSide = (name: string, side: "left" | "right", value: number) =>

@@ -410,3 +410,25 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .part-docs summary { padding: 3px 10px; font-weight: 600; cursor: default; }
 .part-docs p { margin: 0 10px 6px; color: var(--muted); }
 .part-docs .params { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ink); font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; }
+
+/* AI connection (MCP) -------------------------------------------------------------- */
+.dialog.ai-dialog { width: 540px; max-height: calc(100vh - 60px); overflow-y: auto; }
+.ai-state { color: var(--muted); }
+.ai-state.on { color: var(--ok); }
+.ai-state.on .path { color: var(--ink); }
+.ai-section { border-top: 1px solid var(--hair); padding-top: 10px; margin-top: 10px; }
+.ai-section h3 { font-size: 12px; font-weight: 600; margin: 0 0 6px; }
+.ai-section p { margin: 0 0 6px; }
+.snippet {
+  margin: 0; padding: 7px 9px; border: 1px solid var(--rule); border-radius: 3px; background: var(--canvas);
+  font: 11px/1.45 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+  user-select: text; max-height: 150px; overflow: auto;
+}
+.snippet-actions { display: flex; justify-content: flex-end; margin-top: 5px; }
+.ai-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.ai-row label { width: 44px; color: var(--muted); }
+.ai-row .token { flex: 1; min-width: 0; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; }
+.ai-row .num { width: 64px; text-align: right; }
+.ai-row .spacer { flex: 1; }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.ai-activity { color: var(--ink); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

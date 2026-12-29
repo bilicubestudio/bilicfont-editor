@@ -53,7 +53,7 @@ def test_open_glyphs_and_get(session, events, test_font_path):
     info = call(session, "font.open", path=str(test_font_path))
     assert info["id"] == "f1" and info["dirty"] is False
     assert info["savePath"] == str(test_font_path)
-    assert events == [{"type": "font.opened", "fontId": "f1"}]
+    assert events == [{"type": "font.opened", "origin": "app", "fontId": "f1"}]
 
     grid = call(session, "font.glyphs", fontId="f1")
     by_name = {g["name"]: g for g in grid["glyphs"]}
@@ -77,7 +77,8 @@ def test_open_glyphs_and_get(session, events, test_font_path):
 def test_edit_save_close_flow(session, events, test_font_path, tmp_path):
     fid = call(session, "font.open", path=str(test_font_path))["id"]
     call(session, "font.setInfo", fontId=fid, familyName="Renamed")
-    assert events[-1] == {"type": "font.changed", "fontId": fid, "dirty": True, "fields": ["familyname"]}
+    assert events[-1].pop("history")["undoLabel"] == "Change font info"
+    assert events[-1] == {"type": "font.changed", "origin": "app", "fontId": fid, "dirty": True, "fields": ["familyname"]}
 
     with pytest.raises(EngineError) as e:
         call(session, "font.close", fontId=fid)
@@ -117,3 +118,11 @@ def test_open_missing_file(session, tmp_path):
     with pytest.raises(EngineError) as e:
         call(session, "font.open", path=str(tmp_path / "missing.otf"))
     assert e.value.code == "not_found"
+
+
+def test_reopening_a_loaded_file_reuses_its_entry(session, test_font_path):
+    """FontForge returns the loaded font for a file that is already open; no second entry may share it."""
+    first = REGISTRY.call(session, "font.open", {"path": str(test_font_path)})
+    again = REGISTRY.call(session, "font.open", {"path": str(test_font_path)})
+    assert again["id"] == first["id"] and again.get("alreadyOpen") is True
+    assert len(session.fonts) == 1

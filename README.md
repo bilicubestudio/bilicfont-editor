@@ -3,7 +3,7 @@
 A desktop font editor with a friendly UI and professional features.
 It runs on a headless FontForge engine, uses Tauri + React for the UI, and integrates MCP so AI can design fonts directly inside the app.
 
-> Status: **M4 – designkit & QA**. The app opens, edits, spaces, kerns, validates and exports fonts, and can build glyphs from a Design Spec.
+> Status: **M5 – MCP server**. The app opens, edits, spaces, kerns, validates and exports fonts, builds glyphs from a Design Spec, and lets AI apps work on open fonts over MCP.
 
 ## What works
 
@@ -15,6 +15,15 @@ It runs on a headless FontForge engine, uses Tauri + React for the UI, and integ
   - Starter recipes cover 29 Latin glyphs in three archetypes.
 - `qa.report` measures stems, curve thickness, heights, overshoot, sidebearings, kinks and ink density against the spec (or against n/o/H/O), and scores each glyph.
 - `render.proof` draws a proof sheet PNG: control glyphs on metric lines, spacing strings, a paragraph and the glyph set.
+
+## AI apps (MCP)
+
+Every engine command is also an MCP tool, so AI apps get the same validation, undo history and live updates as the UI. Resources carry a type design skill pack (`skill://workflow`, `skill://type-fundamentals`, `skill://dsl-reference`, ...) and live font state (`bilic://fonts`, `bilic://font/{id}/designkit`); prompts start the main workflows (`design_new_font`, `critique_glyphs`, `space_font`).
+
+- **Inside the app:** click **Connect AI** and allow AI apps to connect. The engine then listens on `http://127.0.0.1:47811/mcp` and needs the access token shown in the dialog. The dialog has a ready-made `claude mcp add` command for Claude Code. Changes made by an AI app appear in the window as they happen, and Undo reverts them.
+- **stdio** (Claude Desktop and other MCP apps): `python -m bilic_engine mcp` with `PYTHONPATH=sidecar/src`. While the app is open with AI access on, it works on the app's fonts. Otherwise it runs an engine of its own (`--standalone` forces that, `--connect` refuses to).
+
+Only the Python standard library is used for the MCP server.
 
 ## Layout
 

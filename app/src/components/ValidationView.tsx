@@ -22,7 +22,7 @@ export default function ValidationView({ doc }: { doc: OpenDoc }) {
 
   useEffect(() => {
     check().catch(() => {});
-  }, [check, doc.history]);
+  }, [check, doc.changes]);
 
   // addExtrema and removeOverlap can leave fractional coordinates, so round after them.
   const opsFor = (problems: string[]) => {

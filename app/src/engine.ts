@@ -215,13 +215,43 @@ export interface EngineInfo {
   commands: string[];
 }
 
-export type EngineEvent =
-  | { type: "engine.ready" }
-  | { type: "font.opened"; fontId: string }
-  | { type: "font.changed"; fontId: string; dirty: boolean; fields?: string[]; glyphs?: string[]; reload?: boolean }
-  | { type: "font.saved"; fontId: string; path: string }
-  | { type: "font.exported"; fontId: string; path: string }
-  | { type: "font.closed"; fontId: string };
+export interface McpStatus {
+  enabled: boolean;
+  running: boolean;
+  error: string | null;
+  port: number;
+  url: string;
+  token: string;
+  stdio: { command: string; args: string[]; env: Record<string, string> };
+  settingsFile: string;
+}
+
+/** Who caused an event: the app itself, or an AI app connected over MCP. */
+interface Origin {
+  origin?: "app" | "mcp";
+  client?: string;
+}
+
+export type EngineEvent = Origin &
+  (
+    | { type: "engine.ready" }
+    | { type: "font.opened"; fontId: string }
+    | {
+        type: "font.changed";
+        fontId: string;
+        dirty: boolean;
+        fields?: string[];
+        glyphs?: string[];
+        reload?: boolean;
+        history?: History;
+      }
+    | { type: "font.saved"; fontId: string; path: string }
+    | { type: "font.exported"; fontId: string; path: string }
+    | { type: "font.closed"; fontId: string }
+    | { type: "mcp.connected" }
+    | { type: "mcp.activity"; tool: string; ok: boolean }
+    | { type: "mcp.status"; running: boolean }
+  );
 
 export class EngineError extends Error {
   constructor(public code: string, message: string, public data: unknown = null) {
@@ -270,6 +300,9 @@ export const engine = {
   featureCode: (fontId: string) => call<{ code: string }>("font.featureCode", { fontId }),
   setFeatureCode: (fontId: string, code: string, mode: "replace" | "merge" = "replace") =>
     call<{ lookups: Lookup[]; history: History }>("font.setFeatureCode", { fontId, code, mode }),
+  mcpStatus: () => call<McpStatus>("mcp.status"),
+  mcpConfigure: (enabled: boolean, port?: number) => call<McpStatus>("mcp.configure", { enabled, port }),
+  mcpNewToken: () => call<McpStatus>("mcp.newToken"),
   designkit: (fontId: string) => call<DesignKit>("designkit.get", { fontId }),
   designStart: (fontId: string, archetype: string, starter: boolean) =>
     call<DesignResult>("designkit.start", { fontId, archetype, starter }),

@@ -30,6 +30,7 @@ class Param:
     type: type
     required: bool = True
     description: str = ""
+    mcp: bool = True  # offered to MCP clients; False keeps a parameter for the app only
 
 
 @dataclass
@@ -39,6 +40,7 @@ class Command:
     description: str
     params: dict[str, Param] = field(default_factory=dict)
     mutates: bool = False
+    mcp: bool = True  # offered to MCP clients as a tool
 
     def validate(self, params: dict[str, Any]) -> dict[str, Any]:
         unknown = set(params) - set(self.params)
@@ -62,22 +64,26 @@ class Command:
             clean[name] = value
         return clean
 
+    def schema(self, for_mcp: bool = False) -> dict[str, Any]:
+        params = {n: p for n, p in self.params.items() if p.mcp or not for_mcp}
+        props: dict[str, Any] = {}
+        for n, p in params.items():
+            prop: dict[str, Any] = {"type": _JSON_TYPES.get(p.type, "string")}
+            if p.description:
+                prop["description"] = p.description
+            if p.type is list:
+                prop["items"] = {}
+            props[n] = prop
+        return {
+            "type": "object",
+            "properties": props,
+            "required": [n for n, p in params.items() if p.required],
+            "additionalProperties": False,
+        }
+
     def describe(self) -> dict[str, Any]:
         """JSON Schema-style description, reused for MCP tool definitions."""
-        return {
-            "name": self.name,
-            "description": self.description,
-            "mutates": self.mutates,
-            "params": {
-                "type": "object",
-                "properties": {
-                    n: {"type": _JSON_TYPES.get(p.type, "string"), "description": p.description}
-                    for n, p in self.params.items()
-                },
-                "required": [n for n, p in self.params.items() if p.required],
-                "additionalProperties": False,
-            },
-        }
+        return {"name": self.name, "description": self.description, "mutates": self.mutates, "params": self.schema()}
 
 
 class Registry:
@@ -101,6 +107,9 @@ class Registry:
     def describe(self) -> list[dict[str, Any]]:
         return [self._commands[n].describe() for n in self.names()]
 
+    def commands(self) -> list[Command]:
+        return [self._commands[n] for n in self.names()]
+
     def call(self, session, name: str, params: dict[str, Any] | None = None) -> Any:
         cmd = self.get(name)
         if params is not None and not isinstance(params, dict):
@@ -111,7 +120,7 @@ class Registry:
 REGISTRY = Registry()
 
 
-def command(name: str, description: str, /, mutates: bool = False, **params: Param):
+def command(name: str, description: str, /, mutates: bool = False, mcp: bool = True, **params: Param):
     """Register a handler: @command("font.open", "Open a font file", path=Param(str))."""
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -119,7 +128,7 @@ def command(name: str, description: str, /, mutates: bool = False, **params: Par
         missing = set(params) - set(sig.parameters)
         if missing:
             raise TypeError(f"{name}: handler has no parameter(s) {sorted(missing)}")
-        REGISTRY.add(Command(name, fn, description, dict(params), mutates))
+        REGISTRY.add(Command(name, fn, description, dict(params), mutates, mcp))
         return fn
 
     return decorator

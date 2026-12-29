@@ -71,7 +71,7 @@ def test_info_and_open(client, test_font_path):
 
     opened = client.request("font.open", {"path": str(test_font_path)})["result"]
     assert opened["id"] == "f1"
-    assert {"type": "font.opened", "fontId": "f1"} in client.events
+    assert {"type": "font.opened", "origin": "app", "fontId": "f1"} in client.events
 
     glyphs = client.request("font.glyphs", {"fontId": "f1"})["result"]["glyphs"]
     assert {g["name"] for g in glyphs} >= {"H", "o"}

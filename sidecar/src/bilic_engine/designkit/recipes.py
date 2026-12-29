@@ -185,6 +185,24 @@ def dependents(recipes: dict[str, dict], parts: dict[str, Any], names: set[str])
 
 # -- building -------------------------------------------------------------------------
 
+def _drop_zero_lines(contour: dict[str, Any]) -> dict[str, Any]:
+    """Remove on-curve points that repeat the point before them with nothing in between.
+
+    Rounding can collapse two nearby points into one place; the zero-length line left
+    behind makes FontForge report the contour as self-intersecting.
+    """
+    points = contour["points"]
+    out: list[dict[str, Any]] = []
+    for p in points:
+        if out and "type" in p and "type" in out[-1] and (p["x"], p["y"]) == (out[-1]["x"], out[-1]["y"]):
+            continue
+        out.append(p)
+    if contour.get("closed", True) and len(out) > 2 and "type" in out[0] and "type" in out[-1] \
+            and (out[0]["x"], out[0]["y"]) == (out[-1]["x"], out[-1]["y"]):
+        out.pop()
+    return {**contour, "points": out}
+
+
 class Builder:
     def __init__(self, ff, font, state: dict[str, Any], names: dict[str, float]):
         self.ff = ff
@@ -305,7 +323,7 @@ class Builder:
             scratch.addExtrema()
             scratch.round()
             scratch.correctDirection()
-        contours = [contour_to_dict(c) for c in scratch.foreground]
+        contours = [_drop_zero_lines(contour_to_dict(c)) for c in scratch.foreground]
         box = scratch.boundingBox()
         self.booleans.font.removeGlyph(scratch.glyphname)
 

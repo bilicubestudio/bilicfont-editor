@@ -13,6 +13,7 @@ import FeaturesView from "./components/FeaturesView";
 import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
 import DesignView from "./components/DesignView";
+import AiDialog from "./components/AiDialog";
 
 function useEngineConnection() {
   const setEngine = useApp((s) => s.setEngine);
@@ -23,6 +24,7 @@ function useEngineConnection() {
         const info = await engine.info();
         if (disposed) return;
         setEngine("ready", null, info.fontforgeVersion);
+        engine.mcpStatus().then((m) => useApp.getState().setAiRunning(m.running)).catch(() => {});
         openStartupFiles();
       } catch (err) {
         if (!disposed) setEngine("down", err instanceof Error ? err.message : String(err));
@@ -30,12 +32,31 @@ function useEngineConnection() {
     };
     const unlisten = [
       onEngineEvent((e) => {
-        const { docs, refreshDoc, updateCells } = useApp.getState();
+        const app = useApp.getState();
+        const { docs, refreshDoc, updateCells } = app;
+        const fromAi = e.origin === "mcp";
         if (e.type === "engine.ready") connect();
+        if (e.type === "mcp.status") app.setAiRunning(e.running);
         if ((e.type === "font.changed" || e.type === "font.saved") && docs[e.fontId]) {
           refreshDoc(e.fontId, e.type === "font.changed" && !!e.reload);
         }
-        if (e.type === "font.changed" && e.glyphs?.length && docs[e.fontId]) updateCells(e.fontId, e.glyphs);
+        if (e.type === "font.changed" && docs[e.fontId]) {
+          if (e.history) app.setHistory(e.fontId, e.history);
+          app.noteChange(e.fontId);
+          if (e.glyphs?.length) {
+            updateCells(e.fontId, e.glyphs);
+            // The app's own edits are already on screen; an AI app's edits reload open glyph editors.
+            if (fromAi) app.bumpRevisions(e.fontId, e.glyphs);
+          }
+        }
+        if (!fromAi) return;
+        // Fonts an AI app opens or closes appear and disappear here too.
+        if (e.type === "font.opened" && !docs[e.fontId]) {
+          engine.fontInfo(e.fontId).then((summary) => useApp.getState().addDoc(summary)).catch(() => {});
+        }
+        if (e.type === "font.closed" && docs[e.fontId]) app.removeDoc(e.fontId);
+        if (e.type === "mcp.connected") app.setAiActivity(e.client ?? "AI app", "connected");
+        if (e.type === "mcp.activity") app.setAiActivity(e.client ?? "AI app", e.ok ? e.tool : `${e.tool} failed`);
       }),
       onEngineExited(() => setEngine("down", "The engine stopped. Restart it to continue; unsaved changes were lost.")),
     ];
@@ -120,6 +141,21 @@ function ThemeToggle() {
   );
 }
 
+function AiButton() {
+  const ready = useApp((s) => s.engineStatus === "ready");
+  const running = useApp((s) => s.aiRunning);
+  const setOpen = useApp((s) => s.setAiOpen);
+  return (
+    <button onClick={() => setOpen(true)} disabled={!ready} title="Let AI apps such as Claude edit fonts in this window (MCP)">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M5.5 2.5v3 M10.5 2.5v3 M3.5 5.5h9v2.5a4.5 4.5 0 0 1-9 0z M8 12.5v2" />
+      </svg>
+      {running ? "AI connected" : "Connect AI"}
+      {running ? <span className="live-dot" aria-hidden="true" /> : null}
+    </button>
+  );
+}
+
 function Toolbar() {
   const hasDoc = useApp((s) => s.activeId !== null);
   const ready = useApp((s) => s.engineStatus === "ready");
@@ -171,6 +207,7 @@ function Toolbar() {
         </button>
       </div>
       <span className="spacer" />
+      <AiButton />
       <ThemeToggle />
     </header>
   );
@@ -243,6 +280,25 @@ function EngineBanner() {
   );
 }
 
+function AiStatus() {
+  const running = useApp((s) => s.aiRunning);
+  const activity = useApp((s) => s.aiActivity);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(t);
+  }, []);
+  if (!running && !activity) return null;
+  if (!activity) return <span className="seg">AI access on</span>;
+  const secs = Math.max(0, Math.round((Math.max(now, activity.at) - activity.at) / 1000));
+  const ago = secs < 20 ? "just now" : secs < 3600 ? `${Math.round(secs / 60) || 1} min ago` : "a while ago";
+  return (
+    <span className="seg ai-activity" title="The last change an AI app made over MCP. Undo reverts it.">
+      {activity.client}: {activity.text} ({ago})
+    </span>
+  );
+}
+
 function StatusBar() {
   const status = useApp((s) => s.engineStatus);
   const version = useApp((s) => s.fontforgeVersion);
@@ -257,6 +313,7 @@ function StatusBar() {
       </span>
       {version ? <span className="seg">FontForge {version}</span> : null}
       {busy ? <span className="seg">{busy}…</span> : null}
+      <AiStatus />
       {error ? (
         <button className="status-error" onClick={clearError} title="Dismiss">
           {error} ×
@@ -340,6 +397,7 @@ export default function App() {
       </main>
       <StatusBar />
       <ExportDialog />
+      <AiDialog />
     </div>
   );
 }

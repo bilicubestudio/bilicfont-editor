@@ -31,7 +31,7 @@ export default function PreviewView({ doc }: { doc: OpenDoc }) {
     }, 150);
     let live = true;
     return () => { live = false; clearTimeout(t); };
-  }, [fontId, text, kerning, doc.summary, doc.history]);
+  }, [fontId, text, kerning, doc.summary, doc.changes]);
 
   return (
     <section className="preview-view">

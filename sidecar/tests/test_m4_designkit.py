@@ -209,8 +209,7 @@ def test_design_is_saved_with_the_font(session, designed, tmp_path):
     call(session, "designkit.setSpec", fontId=fid, change={"contrast": 0.3})
     path = tmp_path / "Kit.sfd"
     call(session, "font.save", fontId=fid, path=str(path))
-    # The saved file is the font that is open, so opening it returns the same entry.
-    assert call(session, "font.open", path=str(path))["id"] == fid
+    # FontForge may hand back the loaded font for a file that is open, so close it first.
     call(session, "font.close", fontId=fid, force=True)
     fid2 = call(session, "font.open", path=str(path))["id"]
     assert fid2 != fid
@@ -219,6 +218,22 @@ def test_design_is_saved_with_the_font(session, designed, tmp_path):
     otf = tmp_path / "Kit.otf"
     call(session, "font.export", fontId=fid2, path=str(otf))
     assert b"bilic-designkit" not in otf.read_bytes()
+
+
+@pytest.mark.parametrize("archetype", ["geometric-sans", "grotesque", "light-extended"])
+@pytest.mark.parametrize("change", [
+    {"stems": {"vertical": 130, "horizontal": 110}, "contrast": 0.05},
+    {"stems": {"vertical": 40, "horizontal": 30}, "contrast": 0.4},
+    {"width": 0.8, "aperture": 0.2},
+])
+def test_spec_extremes_stay_clean(session, archetype, change):
+    """Rounding must not leave zero-length segments (FontForge reports them as self-intersections)."""
+    fid = call(session, "font.new")["id"]
+    call(session, "designkit.start", fontId=fid, archetype=archetype)
+    call(session, "designkit.setSpec", fontId=fid, change=change)
+    font = session.get(fid).font
+    bad = {n: hex(font[n].validate(True) & PS_MASK) for n in STARTER if font[n].validate(True) & PS_MASK}
+    assert bad == {}
 
 
 def test_quadratic_font(session):

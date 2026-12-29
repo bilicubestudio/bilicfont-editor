@@ -21,7 +21,7 @@ import threading
 import traceback
 from typing import Any, TextIO
 
-from .commands import REGISTRY, EngineError, Session
+from .commands import EngineError, Session
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -80,7 +80,7 @@ class StdioServer:
             return False
 
         try:
-            result = REGISTRY.call(self.session, method, msg.get("params"))
+            result = self.session.call(method, msg.get("params"))
         except EngineError as exc:
             if not is_notification:
                 self._error(msg_id, _CODE_FOR.get(exc.code, ENGINE_ERROR), str(exc), {"code": exc.code, **exc.data})
@@ -95,10 +95,16 @@ class StdioServer:
 
     def serve_forever(self) -> None:
         self._send({"jsonrpc": "2.0", "method": "event", "params": {"type": "engine.ready"}})
-        for line in self.reader:
-            if not self.handle_line(line):
-                break
-        self.session.close_all()
+        from .mcp.http import autostart, shutdown
+
+        autostart(self.session)  # AI access, if the user turned it on
+        try:
+            for line in self.reader:
+                if not self.handle_line(line):
+                    break
+        finally:
+            shutdown(self.session)
+            self.session.close_all()
 
 
 def serve_stdio() -> int:
