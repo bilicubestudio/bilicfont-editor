@@ -50,7 +50,7 @@ cd /d/bilicfont && ./scripts/windows/build-fontforge.sh
 | `build/install-ucrt64/bin/` | `libfontforge.dll` and other DLLs |
 | `build/install-ucrt64/lib/python3.x/site-packages/` | the `fontforge` and `psMat` modules |
 
-At the end of the build, `smoke_test.py` runs automatically. It creates a font, draws glyphs, runs `removeOverlap`/`addExtrema`/`stroke`, exports an OTF and reopens it. The build succeeded if you see `OK: headless FontForge smoke test passed`.
+At the end of the build, `scripts/smoke_test.py` runs automatically. It creates a font, draws glyphs, runs `removeOverlap`/`addExtrema`/`stroke`, exports an OTF and reopens it. The build succeeded if you see `OK: headless FontForge smoke test passed`.
 
 ## Using the module from Python
 

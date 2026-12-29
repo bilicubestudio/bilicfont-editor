@@ -1,0 +1,129 @@
+name: Engine
+
+# Builds headless FontForge and runs the smoke test plus the sidecar tests.
+# Windows and Linux run on every push/PR that touches the engine; macOS runs only
+# when started by hand (Actions > Engine > Run workflow > macos), because macOS
+# minutes are the most expensive on private repositories.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - engine/**
+      - .gitmodules
+      - scripts/**
+      - sidecar/**
+      - .github/workflows/engine.yml
+      - .github/actions/**
+  pull_request:
+    paths:
+      - engine/**
+      - .gitmodules
+      - scripts/**
+      - sidecar/**
+      - .github/workflows/engine.yml
+      - .github/actions/**
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Also build on macOS
+        type: boolean
+        default: false
+
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows (MSYS2 UCRT64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      MSYS2_FC_CACHE_SKIP: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/checkout-engine
+        with:
+          deploy-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-windows-${{ hashFiles('.gitmodules', 'scripts/windows/build-fontforge.sh') }}-${{ github.sha }}
+          restore-keys: ccache-windows-${{ hashFiles('.gitmodules', 'scripts/windows/build-fontforge.sh') }}-
+      - name: Build FontForge and run smoke test
+        shell: msys2 {0}
+        run: |
+          export CCACHE_DIR="$(cygpath -u "$GITHUB_WORKSPACE")/.ccache"
+          ./scripts/windows/build-fontforge.sh
+      - name: Sidecar tests
+        shell: msys2 {0}
+        working-directory: sidecar
+        run: python -m pytest -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fontforge-headless-windows-ucrt64
+          path: build/install-ucrt64
+          retention-days: 7
+
+  unix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS joins the matrix only for a manual run with macos=true.
+        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.macos) && '[{"name":"Linux (Ubuntu)","os":"ubuntu-24.04","platform":"linux"},{"name":"macOS","os":"macos-latest","platform":"macos"}]' || '[{"name":"Linux (Ubuntu)","os":"ubuntu-24.04","platform":"linux"}]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/checkout-engine
+        with:
+          deploy-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: "3.12"
+      - name: Install dependencies (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache gcc g++ gettext pkg-config \
+            libfreetype-dev libxml2-dev libglib2.0-dev libpng-dev libjpeg-dev libtiff-dev \
+            libgif-dev libspiro-dev libuninameslist-dev libwoff-dev
+      - name: Install dependencies (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          brew install cmake ninja ccache pkg-config gettext glib freetype libpng jpeg-turbo \
+            libtiff giflib libxml2 libspiro libuninameslist woff2
+          echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
+      - name: Install pytest
+        run: python -m pip install pytest
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.platform }}-${{ hashFiles('.gitmodules', 'scripts/unix/build-fontforge.sh') }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.platform }}-${{ hashFiles('.gitmodules', 'scripts/unix/build-fontforge.sh') }}-
+      - name: Build FontForge and run smoke test
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          PYTHON: ${{ steps.py.outputs.python-path }}
+        run: ./scripts/unix/build-fontforge.sh
+      - name: Sidecar tests
+        working-directory: sidecar
+        run: python -m pytest -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fontforge-headless-${{ matrix.platform }}
+          path: build/install-${{ matrix.platform }}
+          retention-days: 7
