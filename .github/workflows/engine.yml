@@ -47,16 +47,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/checkout-engine
-        with:
-          deploy-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
       - uses: msys2/setup-msys2@v2
-        with:
           msystem: UCRT64
           update: true
           install: git
       - name: Cache ccache
         uses: actions/cache@v4
-        with:
           path: .ccache
           key: ccache-windows-${{ hashFiles('.gitmodules', 'scripts/windows/build-fontforge.sh') }}-${{ github.sha }}
           restore-keys: ccache-windows-${{ hashFiles('.gitmodules', 'scripts/windows/build-fontforge.sh') }}-
@@ -70,7 +66,6 @@ jobs:
         working-directory: sidecar
         run: python -m pytest -v
       - uses: actions/upload-artifact@v4
-        with:
           name: fontforge-headless-windows-ucrt64
           path: build/install-ucrt64
           retention-days: 7
@@ -87,11 +82,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/checkout-engine
-        with:
-          deploy-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
       - uses: actions/setup-python@v5
         id: py
-        with:
           python-version: "3.12"
       - name: Install dependencies (Linux)
         if: matrix.platform == 'linux'
@@ -110,7 +102,6 @@ jobs:
         run: python -m pip install pytest
       - name: Cache ccache
         uses: actions/cache@v4
-        with:
           path: .ccache
           key: ccache-${{ matrix.platform }}-${{ hashFiles('.gitmodules', 'scripts/unix/build-fontforge.sh') }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.platform }}-${{ hashFiles('.gitmodules', 'scripts/unix/build-fontforge.sh') }}-
@@ -123,7 +114,6 @@ jobs:
         working-directory: sidecar
         run: python -m pytest -v
       - uses: actions/upload-artifact@v4
-        with:
           name: fontforge-headless-${{ matrix.platform }}
           path: build/install-${{ matrix.platform }}
           retention-days: 7

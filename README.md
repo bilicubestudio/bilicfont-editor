@@ -3,7 +3,19 @@
 A desktop font editor with a friendly UI and professional features.
 It runs on a headless FontForge engine, uses Tauri + React for the UI, and integrates MCP so AI can design fonts directly inside the app.
 
-> Status: **M6 – AI Type Designer**. The app opens, edits, spaces, kerns, validates and exports fonts, builds glyphs from a Design Spec, lets AI apps work on open fonts over MCP, and has an in-app AI designer that takes a font through design stages with your approval at each one.
+> Status: **M7 – Distribution**. The app opens, edits, spaces, kerns, validates and exports fonts, builds glyphs from a Design Spec, lets AI apps work on open fonts over MCP, and has an in-app AI designer that takes a font through design stages with your approval at each one. Releases ship as installers for Windows, macOS and Linux that update themselves.
+
+## Install
+
+Download the installer for your system from [Releases](https://github.com/bilicubestudio/bilicfont-editor/releases/latest):
+
+| System | File | Notes |
+|---|---|---|
+| Windows 10/11 (x64) | `BilicFont-Editor_<version>_x64_en-US.msi` | Until the installer is code-signed, SmartScreen asks for confirmation: **More info → Run anyway**. |
+| macOS 12+ (Apple silicon) | `BilicFont-Editor_<version>_aarch64.dmg`, or `brew install --cask bilicubestudio/tap/bilicfont-editor` | Until the app is notarized, macOS blocks the first launch: run `xattr -dr com.apple.quarantine "/Applications/BilicFont Editor.app"` once. |
+| Linux (x86_64) | `BilicFont-Editor_<version>_amd64.AppImage` or `.deb` | The AppImage needs glibc 2.35 or newer (Ubuntu 22.04+). |
+
+The installers contain everything the app needs, including the engine; no Python or FontForge install is required. The app checks for updates shortly after it starts and offers to install them; **Version** in the status bar checks by hand. Your fonts, settings and the API key stay where they are across updates.
 
 ## What works
 
@@ -31,27 +43,30 @@ Click **AI designer** in the toolbar to open the panel beside the font. Describe
 Every engine command is also an MCP tool, so AI apps get the same validation, undo history and live updates as the UI. Resources carry a type design skill pack (`skill://workflow`, `skill://type-fundamentals`, `skill://dsl-reference`, ...) and live font state (`bilic://fonts`, `bilic://font/{id}/designkit`); prompts start the main workflows (`design_new_font`, `critique_glyphs`, `space_font`).
 
 - **Inside the app:** click **AI apps** and allow AI apps to connect. The engine then listens on `http://127.0.0.1:47811/mcp` and needs the access token shown in the dialog. The dialog has a ready-made `claude mcp add` command for Claude Code. Changes made by an AI app appear in the window as they happen, and Undo reverts them.
-- **stdio** (Claude Desktop and other MCP apps): `python -m bilic_engine mcp` with `PYTHONPATH=sidecar/src`. While the app is open with AI access on, it works on the app's fonts. Otherwise it runs an engine of its own (`--standalone` forces that, `--connect` refuses to).
+- **stdio** (Claude Desktop and other MCP apps): the installed engine, `<app resources>/engine/bilic-engine mcp`, or `python -m bilic_engine mcp` with `PYTHONPATH=sidecar/src` from source. The **AI apps** dialog shows the exact command. While the app is open with AI access on, it works on the app's fonts. Otherwise it runs an engine of its own (`--standalone` forces that, `--connect` refuses to).
 
 Only the Python standard library is used for the MCP server. The in-app AI designer uses the official `anthropic` SDK.
 
 ## Layout
 
 ```
-engine/fontforge/   submodule: private FontForge mirror (engine, headless build)
+engine/fontforge/   submodule: upstream FontForge, pinned (engine, headless build)
 sidecar/            Python service on top of the `fontforge` module (RPC, MCP, AI agents)
 sidecar/skills/     type design knowledge pack for the AI
-app/                Tauri 2 + React application (M1)
+app/                Tauri 2 + React application
 shared/schema/      JSON Schema for commands and the glyph model
 evals/              standard briefs for measuring AI output quality
 scripts/windows/    FontForge build scripts for Windows (MSYS2)
+scripts/unix/       FontForge build script for Linux and macOS
+scripts/release/    release files: installer names, updater feed, Homebrew cask
+sidecar/packaging/  PyInstaller spec that freezes the engine for the installers
 docs/               architecture documents
 ```
 
 ## Clone
 
 ```powershell
-git clone --recurse-submodules https://github.com/errysn/bilicfont-editor.git
+git clone --recurse-submodules https://github.com/bilicubestudio/bilicfont-editor.git
 ```
 
 If you already cloned without submodules:
@@ -64,6 +79,18 @@ git submodule update --init --recursive
 
 See [scripts/windows/README.md](scripts/windows/README.md).
 
+## Building the installers
+
+The [Release workflow](.github/workflows/README.md#release-releaseyml) builds and publishes them when a version tag is pushed. To build the Windows installer locally after building FontForge:
+
+```powershell
+C:\msys64\ucrt64\bin\python.exe sidecar\packaging\build_engine.py   # needs pyinstaller and anthropic in that Python
+cd app
+npx tauri build --bundles msi --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.unsigned.conf.json
+```
+
+The installer is written to `app/src-tauri/target/release/bundle/msi/`.
+
 ## License
 
-FontForge is licensed under GPLv3+. This app links against FontForge, so any distributed build must use a GPLv3-compatible license, and its recipients are entitled to the source code.
+BilicFont Editor is free software under the [GNU General Public License v3.0 or later](LICENSE), the same license as FontForge, which it links against. Every release includes the complete corresponding source as a source archive. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the bundled components and their licenses; their full license texts ship in each installer.

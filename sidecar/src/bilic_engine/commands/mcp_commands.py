@@ -10,6 +10,14 @@ from .registry import EngineError, Param, command
 from .session import Session
 
 
+def _stdio_command() -> dict[str, Any]:
+    """How an MCP app starts the engine over stdio: the packaged executable, or Python on the source tree."""
+    if getattr(sys, "frozen", False):
+        return {"command": sys.executable, "args": ["mcp"], "env": {}}
+    src = str(Path(__file__).resolve().parents[2])
+    return {"command": sys.executable, "args": ["-m", "bilic_engine", "mcp"], "env": {"PYTHONPATH": src}}
+
+
 def _status(session: Session) -> dict[str, Any]:
     from ..mcp import settings as settings_mod
     from ..mcp.http import server_for
@@ -18,7 +26,6 @@ def _status(session: Session) -> dict[str, Any]:
     srv = server_for(session)
     port = srv.port if srv.running else cfg["port"]
     url = f"http://127.0.0.1:{port}/mcp"
-    src = str(Path(__file__).resolve().parents[2])
     return {
         "enabled": cfg["enabled"],
         "running": srv.running,
@@ -26,7 +33,7 @@ def _status(session: Session) -> dict[str, Any]:
         "port": port,
         "url": url,
         "token": cfg["token"],
-        "stdio": {"command": sys.executable, "args": ["-m", "bilic_engine", "mcp"], "env": {"PYTHONPATH": src}},
+        "stdio": _stdio_command(),
         "settingsFile": str(settings_mod.state_dir() / settings_mod.FILE_NAME),
     }
 

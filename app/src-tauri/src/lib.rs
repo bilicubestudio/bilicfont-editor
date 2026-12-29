@@ -54,6 +54,16 @@ async fn ai_set_key(state: State<'_, EngineState>, key: Option<String>) -> Resul
     engine.call("agent.setKey", serde_json::json!({ "key": stored.unwrap_or_default() })).await
 }
 
+/// Stop the engine before an update installs, so the installer can replace its files.
+#[tauri::command]
+fn engine_shutdown(state: State<'_, EngineState>) {
+    let mut slot = state.0.lock().unwrap();
+    if let Ok(engine) = &*slot {
+        engine.shutdown();
+    }
+    *slot = Err("The engine was stopped to install an update.".into());
+}
+
 /// Font files passed on the command line (`bilicfont-editor.exe a.otf b.sfd`),
 /// also what Explorer's "Open with" passes. Only existing files are returned.
 #[tauri::command]
@@ -68,6 +78,8 @@ fn startup_paths() -> Vec<String> {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let started = Engine::spawn(app.handle().clone());
             if let Err(e) = &started {
@@ -76,7 +88,14 @@ pub fn run() {
             app.manage(EngineState(Mutex::new(started)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_call, engine_restart, startup_paths, ai_key_status, ai_set_key])
+        .invoke_handler(tauri::generate_handler![
+            engine_call,
+            engine_restart,
+            engine_shutdown,
+            startup_paths,
+            ai_key_status,
+            ai_set_key
+        ])
         .build(tauri::generate_context!())
         .expect("error while building BilicFont Editor");
 

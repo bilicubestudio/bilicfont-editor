@@ -545,3 +545,19 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .composer-bar .spacer { flex: 1; }
 .composer-bar button { border-color: var(--rule); background: var(--canvas); padding: 3px 14px; }
 .composer-bar button.default:not(:disabled) { border-color: var(--select); }
+
+/* Software update ------------------------------------------------------------- */
+.statusbar .seg-button {
+  height: 100%; border: none; border-right: 1px solid var(--rule); border-radius: 0;
+  background: none; color: inherit; font-size: 11px; cursor: default;
+}
+.statusbar .seg-button:hover { background: var(--hover); color: var(--ink); }
+.toolbar .update-button { color: var(--select); }
+.update-dialog { width: 440px; }
+.update-notes {
+  max-height: 200px; overflow: auto; margin: 0 0 12px; padding: 8px 10px;
+  background: var(--canvas); border: 1px solid var(--rule); border-radius: 4px;
+  font: inherit; font-size: 12px; white-space: pre-wrap; user-select: text;
+}
+.update-progress { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--muted); }
+.update-progress progress { flex: 1; height: 6px; }

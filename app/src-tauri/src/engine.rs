@@ -15,7 +15,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
@@ -44,32 +44,67 @@ pub struct Engine {
     next_id: AtomicU64,
 }
 
-/// How to launch the sidecar. Overridable with environment variables so a
-/// packaged build (M7) or another Python can be used without recompiling.
-struct LaunchConfig {
-    python: PathBuf,
-    sidecar_src: PathBuf,
+/// How to launch the sidecar.
+///
+/// Installed builds ship the frozen engine (PyInstaller) in `<resources>/engine/`.
+/// Development builds run Python on the source tree; `BILIC_PYTHON` and
+/// `BILIC_SIDECAR_SRC` override where those are, and `BILIC_ENGINE` points at a
+/// frozen engine explicitly.
+enum LaunchConfig {
+    Frozen { exe: PathBuf },
+    Source { python: PathBuf, sidecar_src: PathBuf },
 }
 
 impl LaunchConfig {
-    fn from_env() -> Self {
+    fn resolve(app: &AppHandle) -> Self {
+        if let Some(exe) = std::env::var_os("BILIC_ENGINE") {
+            return Self::Frozen { exe: exe.into() };
+        }
+        let exe_name = if cfg!(windows) { "bilic-engine.exe" } else { "bilic-engine" };
+        if let Ok(res) = app.path().resource_dir() {
+            let exe = res.join("engine").join(exe_name);
+            if exe.is_file() {
+                return Self::Frozen { exe };
+            }
+        }
         let default_python = if cfg!(windows) { r"C:\msys64\ucrt64\bin\python.exe" } else { "python3" };
         let python = std::env::var_os("BILIC_PYTHON").map(PathBuf::from).unwrap_or_else(|| default_python.into());
         let sidecar_src = std::env::var_os("BILIC_SIDECAR_SRC").map(PathBuf::from).unwrap_or_else(|| {
             // <repo>/app/src-tauri -> <repo>/sidecar/src
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("sidecar").join("src")
         });
-        Self { python, sidecar_src }
+        Self::Source { python, sidecar_src }
+    }
+
+    fn command(&self) -> Command {
+        match self {
+            Self::Frozen { exe } => {
+                let mut cmd = Command::new(exe);
+                cmd.arg("serve");
+                cmd
+            }
+            Self::Source { python, sidecar_src } => {
+                let mut cmd = Command::new(python);
+                cmd.args(["-u", "-m", "bilic_engine", "serve"]).env("PYTHONPATH", sidecar_src);
+                cmd
+            }
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            Self::Frozen { exe } => format!("{}", exe.display()),
+            Self::Source { python, .. } => format!("{}; set BILIC_PYTHON to the MSYS2 python.exe", python.display()),
+        }
     }
 }
 
 impl Engine {
     pub fn spawn(app: AppHandle) -> Result<Arc<Self>, String> {
-        let cfg = LaunchConfig::from_env();
-        let mut cmd = Command::new(&cfg.python);
-        cmd.args(["-u", "-m", "bilic_engine", "serve"])
-            .env("PYTHONPATH", &cfg.sidecar_src)
-            .env("PYTHONIOENCODING", "utf-8")
+        let cfg = LaunchConfig::resolve(&app);
+        let mut cmd = cfg.command();
+        cmd.env("PYTHONIOENCODING", "utf-8")
+            .env("PYTHONUNBUFFERED", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -85,7 +120,7 @@ impl Engine {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
         let mut child = cmd.spawn().map_err(|e| {
-            format!("could not start the engine ({}): {e}. Set BILIC_PYTHON to the MSYS2 python.exe.", cfg.python.display())
+            format!("could not start the engine ({}): {e}", cfg.describe())
         })?;
 
         let stdin = child.stdin.take().ok_or("engine stdin unavailable")?;

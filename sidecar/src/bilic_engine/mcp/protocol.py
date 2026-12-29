@@ -52,6 +52,8 @@ def skills_dir() -> Path:
     override = os.environ.get("BILIC_SKILLS_DIR")
     if override:
         return Path(override)
+    if getattr(sys, "frozen", False):  # packaged engine: skills ship next to the code
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "skills"
     # <sidecar>/src/bilic_engine/mcp/protocol.py -> <sidecar>/skills
     return Path(__file__).resolve().parents[3] / "skills"
 

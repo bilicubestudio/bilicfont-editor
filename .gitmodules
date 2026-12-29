@@ -1,4 +1,4 @@
 [submodule "engine/fontforge"]
 	path = engine/fontforge
-	url = https://github.com/errysn/fontforge-engine.git
+	url = https://github.com/fontforge/fontforge.git
 	branch = master

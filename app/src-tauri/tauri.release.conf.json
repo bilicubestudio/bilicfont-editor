@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "legal/FontForge-LICENSE.txt": "legal/FontForge-LICENSE.txt",
+      "../../LICENSE": "legal/LICENSE.txt",
+      "../../THIRD-PARTY-NOTICES.md": "legal/THIRD-PARTY-NOTICES.md",
+      "../../build/engine-dist/bilic-engine/": "engine/"
+    }
+  }
+}

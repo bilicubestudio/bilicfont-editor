@@ -16,6 +16,8 @@ import DesignView from "./components/DesignView";
 import AiDialog from "./components/AiDialog";
 import AiPanel from "./components/AiPanel";
 import { useAgent } from "./agentStore";
+import UpdateDialog from "./components/UpdateDialog";
+import { startUpdateChecks, useUpdater } from "./updater";
 
 function useEngineConnection() {
   const setEngine = useApp((s) => s.setEngine);
@@ -174,7 +176,21 @@ function AiDesignerButton() {
   );
 }
 
-function AiButton() {  const ready = useApp((s) => s.engineStatus === "ready");
+function UpdateButton() {
+  const phase = useUpdater((s) => s.phase);
+  const version = useUpdater((s) => s.update?.version);
+  const setDialog = useUpdater((s) => s.setDialog);
+  if (!version || !(phase === "available" || phase === "downloading" || phase === "installing")) return null;
+  return (
+    <button className="update-button" onClick={() => setDialog(true)} title={`Install BilicFont Editor ${version}`}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v9 M4.5 7l3.5 3.5 3.5-3.5 M2.5 14.5h11" /></svg>
+      Update to {version}
+    </button>
+  );
+}
+
+function AiButton() {
+  const ready = useApp((s) => s.engineStatus === "ready");
   const running = useApp((s) => s.aiRunning);
   const setOpen = useApp((s) => s.setAiOpen);
   return (
@@ -239,6 +255,7 @@ function Toolbar() {
         </button>
       </div>
       <span className="spacer" />
+      <UpdateButton />
       <AiDesignerButton />
       <AiButton />
       <ThemeToggle />
@@ -332,6 +349,17 @@ function AiStatus() {
   );
 }
 
+function VersionStatus() {
+  const appVersion = useUpdater((s) => s.appVersion);
+  const checkNow = useUpdater((s) => s.checkNow);
+  if (!appVersion) return null;
+  return (
+    <button className="seg seg-button" onClick={() => checkNow(true)} title="Check for updates">
+      Version {appVersion}
+    </button>
+  );
+}
+
 function StatusBar() {
   const status = useApp((s) => s.engineStatus);
   const version = useApp((s) => s.fontforgeVersion);
@@ -345,6 +373,7 @@ function StatusBar() {
         {status === "ready" ? "Engine ready" : status === "starting" ? "Starting engine…" : "Engine stopped"}
       </span>
       {version ? <span className="seg">FontForge {version}</span> : null}
+      <VersionStatus />
       {busy ? <span className="seg">{busy}…</span> : null}
       <AiStatus />
       {error ? (
@@ -389,6 +418,7 @@ export default function App() {
   useEngineConnection();
   useShortcuts();
   useWindowTitle();
+  useEffect(() => startUpdateChecks(), []);
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));
   const selectedGlyph = useApp((s) => s.selectedGlyph);
   const selectGlyph = useApp((s) => s.selectGlyph);
@@ -432,6 +462,7 @@ export default function App() {
       <StatusBar />
       <ExportDialog />
       <AiDialog />
+      <UpdateDialog />
     </div>
   );
 }

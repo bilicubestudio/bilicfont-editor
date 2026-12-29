@@ -1,0 +1,342 @@
+name: Release
+
+# Builds the installers and publishes a GitHub release.
+#
+# - Push a tag vX.Y.Z (matching the version in app/src-tauri/tauri.conf.json) to build
+#   Windows (MSI), macOS (DMG + updater bundle) and Linux (AppImage + deb), then publish
+#   the release with a source archive, latest.json for the in-app updater, and the
+#   Homebrew cask.
+# - Run it by hand (Actions > Release > Run workflow) for a test build: installers are
+#   kept as workflow artifacts and nothing is published. macOS is opt-in there.
+#
+# Secrets (all optional; see .github/workflows/README.md):
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD  signs updates (needed for auto-update)
+#   WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD              Authenticode .pfx, base64
+#   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+#   HOMEBREW_TAP_TOKEN                                             write access to bilicubestudio/homebrew-tap
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Also build for macOS
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PUBLISH: ${{ github.event_name == 'push' }}
+
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('app/src-tauri/tauri.conf.json'))['version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          for f in app/package.json app/src-tauri/Cargo.toml sidecar/pyproject.toml; do
+            grep -q "\"\?version\"\? *[=:] *\"$version\"" "$f" || { echo "::error file=$f::version is not $version"; exit 1; }
+          done
+          if [ "$PUBLISH" = true ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match the app version $version"; exit 1
+          fi
+          echo "Building BilicFont Editor $version"
+
+  windows:
+    name: Windows (MSI)
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      MSYS2_FC_CACHE_SKIP: true
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/checkout-engine
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-pyinstaller
+            mingw-w64-ucrt-x86_64-python-pip
+            mingw-w64-ucrt-x86_64-rust
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-windows-${{ hashFiles('.gitmodules', 'scripts/windows/build-fontforge.sh') }}-${{ github.sha }}
+          restore-keys: ccache-windows-${{ hashFiles('.gitmodules', 'scripts/windows/build-fontforge.sh') }}-
+      - name: Build FontForge
+        shell: msys2 {0}
+        run: |
+          export CCACHE_DIR="$(cygpath -u "$GITHUB_WORKSPACE")/.ccache"
+          ./scripts/windows/build-fontforge.sh
+      - name: Freeze the engine
+        shell: msys2 {0}
+        run: |
+          python -m pip install --user --break-system-packages "anthropic>=2.25"
+          python sidecar/packaging/build_engine.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Code signing certificate
+        if: env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $signtool.FullName sign /sha1 $cert.Thumbprint /fd sha256 /tr http://timestamp.digicert.com /td sha256 build\engine-dist\bilic-engine\bilic-engine.exe
+          @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = "sha256"; timestampUrl = "http://timestamp.digicert.com" } } } |
+            ConvertTo-Json -Depth 5 | Set-Content app\src-tauri\ci-signing.conf.json
+      - name: Build the installer
+        shell: bash
+        working-directory: app
+        run: |
+          npm ci
+          configs=(--config src-tauri/tauri.release.conf.json)
+          [ -f src-tauri/ci-signing.conf.json ] && configs+=(--config src-tauri/ci-signing.conf.json)
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no updater signature, installed copies will not auto-update to this build"
+            configs+=(--config src-tauri/tauri.unsigned.conf.json)
+          fi
+          npx tauri build --bundles msi "${configs[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-windows
+          path: |
+            app/src-tauri/target/release/bundle/msi/*.msi
+            app/src-tauri/target/release/bundle/msi/*.msi.sig
+          if-no-files-found: error
+
+  linux:
+    name: Linux (AppImage, deb)
+    needs: version
+    # The oldest supported Ubuntu: AppImages only run on systems with this glibc or newer.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      NO_STRIP: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/checkout-engine
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache gcc g++ gettext pkg-config \
+            libfreetype-dev libxml2-dev libglib2.0-dev libpng-dev libjpeg-dev libtiff-dev \
+            libgif-dev libspiro-dev libuninameslist-dev libwoff-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf file
+          python -m pip install pyinstaller "anthropic>=2.25"
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-linux2204-${{ hashFiles('.gitmodules', 'scripts/unix/build-fontforge.sh') }}-${{ github.sha }}
+          restore-keys: ccache-linux2204-${{ hashFiles('.gitmodules', 'scripts/unix/build-fontforge.sh') }}-
+      - name: Build FontForge
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          PYTHON: ${{ steps.py.outputs.python-path }}
+        run: ./scripts/unix/build-fontforge.sh
+      - name: Freeze the engine
+        run: python sidecar/packaging/build_engine.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Build the installers
+        working-directory: app
+        run: |
+          npm ci
+          configs=(--config src-tauri/tauri.release.conf.json)
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no updater signature"
+            configs+=(--config src-tauri/tauri.unsigned.conf.json)
+          fi
+          npx tauri build --bundles appimage,deb "${configs[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-linux
+          path: |
+            app/src-tauri/target/release/bundle/appimage/*.AppImage
+            app/src-tauri/target/release/bundle/appimage/*.AppImage.sig
+            app/src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+  macos:
+    name: macOS (DMG)
+    needs: version
+    if: github.event_name == 'push' || inputs.macos
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/checkout-engine
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          brew install cmake ninja ccache pkg-config gettext glib freetype libpng jpeg-turbo \
+            libtiff giflib libxml2 libspiro libuninameslist woff2
+          echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
+          python -m pip install pyinstaller "anthropic>=2.25"
+      - name: Signing identity
+        if: env.APPLE_CERTIFICATE != ''
+        env:
+          APPLE_SIGNING_IDENTITY_SECRET: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          kc_pass="$(openssl rand -hex 16)"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kc_pass" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$kc_pass" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kc_pass" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY_SECRET" >> "$GITHUB_ENV"
+          echo "BILIC_ENTITLEMENTS=$GITHUB_WORKSPACE/app/src-tauri/entitlements.plist" >> "$GITHUB_ENV"
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-macos-${{ hashFiles('.gitmodules', 'scripts/unix/build-fontforge.sh') }}-${{ github.sha }}
+          restore-keys: ccache-macos-${{ hashFiles('.gitmodules', 'scripts/unix/build-fontforge.sh') }}-
+      - name: Build FontForge
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          PYTHON: ${{ steps.py.outputs.python-path }}
+        run: ./scripts/unix/build-fontforge.sh
+      - name: Freeze the engine
+        run: python sidecar/packaging/build_engine.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Build the installer
+        working-directory: app
+        run: |
+          npm ci
+          # The certificate is already in the keychain; Tauri only needs the identity.
+          unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
+          [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          configs=(--config src-tauri/tauri.release.conf.json)
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no updater signature"
+            configs+=(--config src-tauri/tauri.unsigned.conf.json)
+          fi
+          npx tauri build --bundles app,dmg "${configs[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-macos
+          path: |
+            app/src-tauri/target/release/bundle/dmg/*.dmg
+            app/src-tauri/target/release/bundle/macos/*.app.tar.gz
+            app/src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: [version, windows, linux, macos]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/checkout-engine
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Source archive (GPL corresponding source)
+        run: |
+          name="bilicfont-editor-$VERSION-source"
+          mkdir -p dist
+          git archive --format=tar --prefix="$name/" HEAD > "$RUNNER_TEMP/app.tar"
+          git -C engine/fontforge fetch --unshallow --quiet || true
+          git -C engine/fontforge archive --format=tar --prefix="$name/engine/fontforge/" HEAD > "$RUNNER_TEMP/ff.tar"
+          tar --concatenate --file="$RUNNER_TEMP/app.tar" "$RUNNER_TEMP/ff.tar"
+          gzip -9 < "$RUNNER_TEMP/app.tar" > "dist/$name.tar.gz"
+          ls -l dist
+      - name: Installers, latest.json and cask
+        run: |
+          git tag -l --format='%(contents)' "v$VERSION" | sed '/-----BEGIN PGP/,$d' > notes.md
+          [ -s notes.md ] || echo "BilicFont Editor $VERSION" > notes.md
+          python3 scripts/release/make_release_files.py --version "$VERSION" --artifacts artifacts --out dist \
+            --repo "$GITHUB_REPOSITORY" --notes notes.md
+          ls -l dist
+      - name: Create the release
+        run: |
+          gh release create "v$VERSION" --draft --verify-tag --title "BilicFont Editor $VERSION" --notes-file notes.md dist/*
+          gh release edit "v$VERSION" --draft=false --latest
+      - name: Update the Homebrew cask
+        if: env.HOMEBREW_TAP_TOKEN != ''
+        run: |
+          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/bilicubestudio/homebrew-tap.git" tap
+          mkdir -p tap/Casks && cp bilicfont-editor.rb tap/Casks/
+          cd tap
+          git config user.name "Erry S. Nugroho"
+          git config user.email "26228793+errysn@users.noreply.github.com"
+          git add Casks/bilicfont-editor.rb
+          git diff --cached --quiet || { git commit -m "bilicfont-editor $VERSION"; git push; }
