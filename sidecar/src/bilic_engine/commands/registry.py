@@ -12,7 +12,8 @@ import inspect
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-_JSON_TYPES = {str: "string", int: "integer", float: "number", bool: "boolean", list: "array", dict: "object"}
+_JSON_TYPES: dict[type, Any] = {str: "string", int: "integer", float: "number", bool: "boolean", list: "array",
+                                dict: "object", object: ["object", "string"]}
 
 
 class EngineError(Exception):

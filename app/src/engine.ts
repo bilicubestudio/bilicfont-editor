@@ -149,6 +149,66 @@ export interface MetricsChange {
   lineGap?: number;
 }
 
+export interface SpecField {
+  path: string;
+  label: string;
+  group: string;
+  min: number;
+  max: number;
+  step?: number;
+}
+
+export type Recipe = Record<string, unknown> & { parts?: Record<string, unknown>[]; unicode?: number; class?: string; shape?: string };
+
+export interface DesignKit {
+  enabled: boolean;
+  archetype?: string;
+  spec?: Record<string, unknown>;
+  vars?: Record<string, number>;
+  fields: SpecField[];
+  archetypes: string[];
+  recipes?: Record<string, Recipe>;
+  parts?: Record<string, unknown>;
+  locked?: string[];
+  order?: string[];
+  history?: History;
+}
+
+export interface DesignResult {
+  built: string[];
+  created: string[];
+  errors: { glyph: string; message: string }[];
+  designkit: DesignKit;
+}
+
+export interface QAIssue {
+  severity: "error" | "warning" | "info";
+  code: string;
+  message: string;
+}
+
+export interface QAReport {
+  score: number;
+  source: string;
+  expected: Record<string, number>;
+  counts: Record<string, number>;
+  glyphs: { name: string; score: number; issues: QAIssue[]; measure: Record<string, unknown> }[];
+}
+
+export interface ProofSheet {
+  png: string;
+  width: number;
+  height: number;
+  sections: { name: string; text: string; y0: number; y1: number }[];
+  missing: string[];
+}
+
+export interface PartInfo {
+  name: string;
+  doc: string;
+  params: Record<string, { default: unknown; required: boolean; doc: string; choices?: string[] }>;
+}
+
 export interface EngineInfo {
   engineVersion: string;
   fontforgeVersion: string;
@@ -210,6 +270,19 @@ export const engine = {
   featureCode: (fontId: string) => call<{ code: string }>("font.featureCode", { fontId }),
   setFeatureCode: (fontId: string, code: string, mode: "replace" | "merge" = "replace") =>
     call<{ lookups: Lookup[]; history: History }>("font.setFeatureCode", { fontId, code, mode }),
+  designkit: (fontId: string) => call<DesignKit>("designkit.get", { fontId }),
+  designStart: (fontId: string, archetype: string, starter: boolean) =>
+    call<DesignResult>("designkit.start", { fontId, archetype, starter }),
+  setSpec: (fontId: string, change: Record<string, unknown>) => call<DesignResult>("designkit.setSpec", { fontId, change }),
+  setRecipe: (fontId: string, glyph: string, recipe: Recipe | string) =>
+    call<DesignResult>("designkit.setRecipe", { fontId, glyph, recipe }),
+  removeRecipe: (fontId: string, glyph: string) => call<DesignResult>("designkit.removeRecipe", { fontId, glyph }),
+  lockGlyphs: (fontId: string, glyphs: string[], locked: boolean) =>
+    call<DesignResult>("designkit.lock", { fontId, glyphs, locked }),
+  buildGlyphs: (fontId: string, glyphs?: string[]) => call<DesignResult>("designkit.build", { fontId, glyphs }),
+  parts: (fontId: string) => call<{ builtin: PartInfo[]; defined: Record<string, unknown> }>("designkit.parts", { fontId }),
+  qaReport: (fontId: string, glyphs?: string[]) => call<QAReport>("qa.report", { fontId, glyphs }),
+  proof: (fontId: string, width = 1600) => call<ProofSheet>("render.proof", { fontId, width }),
   validate: (fontId: string) => call<ValidationReport>("font.validate", { fontId }),
   fix: (fontId: string, names: string[], operations: string[]) =>
     call<{ fixed: string[]; history: History }>("glyph.fix", { fontId, names, operations }),

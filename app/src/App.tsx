@@ -12,6 +12,7 @@ import PreviewView from "./components/PreviewView";
 import FeaturesView from "./components/FeaturesView";
 import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
+import DesignView from "./components/DesignView";
 
 function useEngineConnection() {
   const setEngine = useApp((s) => s.setEngine);
@@ -271,6 +272,7 @@ const VIEWS: { id: FontView; label: string; key: string }[] = [
   { id: "preview", label: "Preview", key: "3" },
   { id: "features", label: "Features", key: "4" },
   { id: "validation", label: "Validation", key: "5" },
+  { id: "design", label: "Design", key: "6" },
 ];
 
 function ViewTabs({ doc }: { doc: OpenDoc }) {
@@ -323,6 +325,8 @@ export default function App() {
                   <FeaturesView key={doc.summary.id} doc={doc} />
                 ) : doc.view === "validation" ? (
                   <ValidationView key={doc.summary.id} doc={doc} />
+                ) : doc.view === "design" ? (
+                  <DesignView key={doc.summary.id} doc={doc} />
                 ) : (
                   <GlyphGrid grid={doc.grid} selected={selectedGlyph} onSelect={selectGlyph} onOpen={openGlyph} />
                 )}

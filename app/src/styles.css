@@ -370,3 +370,43 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
 .dialog-buttons button { border-color: var(--rule); background: var(--canvas); padding: 4px 14px; }
 .dialog-buttons button.default { border-color: var(--select); }
+
+/* Design view: spec sliders, proof sheet, QA and recipes ---------------------------- */
+.design-view { display: grid; grid-template-columns: 248px 1fr; min-height: 0; }
+.design-view.empty { display: block; padding: 40px 48px; overflow: auto; background: var(--canvas); }
+.design-view.empty .empty-panel { max-width: 460px; }
+.design-view.empty .format-list label { grid-template-columns: auto 1fr; }
+.design-view.empty .bar-check { margin-bottom: 10px; }
+.spec-panel { border-right: 1px solid var(--rule); background: var(--chrome); overflow-y: auto; }
+.spec-slider { display: grid; grid-template-columns: 1fr 64px; align-items: center; gap: 2px 8px; margin-bottom: 7px; }
+.spec-slider .k { color: var(--muted); }
+.spec-slider .num { width: 64px; text-align: right; padding: 1px 5px; }
+.spec-slider input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0; padding: 0; border: none; background: transparent; accent-color: var(--select); }
+.design-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.proof-stage { flex: 1 1 0; min-height: 120px; overflow: auto; background: var(--canvas); padding: 12px; }
+.proof-image { display: block; width: 100%; height: auto; max-width: 1200px; image-rendering: auto; transition: opacity 120ms; }
+.proof-image.stale { opacity: 0.55; }
+.proof-missing { margin: 8px 0 0; color: var(--faint); }
+.qa-score { padding: 1px 8px; border: 1px solid var(--rule); border-radius: 10px; color: var(--ok); background: var(--canvas); }
+.qa-score.low { color: var(--unsaved); }
+.design-bottom { flex: 0 0 36%; min-height: 170px; display: grid; grid-template-rows: auto minmax(0, 1fr); border-top: 1px solid var(--rule); }
+.view-tabs.sub { height: 26px; background: var(--bar); }
+.design-list { overflow: auto; background: var(--canvas); }
+.qa-cell-score { width: 40px; color: var(--muted); text-align: right; }
+.qa-issue { padding: 1px 0; }
+.qa-issue.error { color: var(--error-ink); }
+.qa-issue.warning { color: var(--unsaved); }
+.qa-issue.info { color: var(--muted); }
+.recipes { display: grid; grid-template-columns: 150px 1fr 220px; min-height: 0; }
+.recipe-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; border-right: 1px solid var(--rule); background: var(--chrome); }
+.recipe-list li { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 0; border-bottom: 1px solid var(--hair); }
+.recipe-list li.on { background: var(--select-soft); }
+.recipe-list li button { flex: 1; text-align: left; border: none; border-radius: 0; padding: 3px 10px; }
+.recipe-list label { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
+.recipe-list input { margin: 0; accent-color: var(--select); }
+.recipe-editor { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.recipe-editor > .fea-code { flex: 1; }
+.part-docs { overflow-y: auto; border-left: 1px solid var(--rule); background: var(--chrome); padding: 4px 0; font-size: 11px; }
+.part-docs summary { padding: 3px 10px; font-weight: 600; cursor: default; }
+.part-docs p { margin: 0 10px 6px; color: var(--muted); }
+.part-docs .params { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--ink); font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; }

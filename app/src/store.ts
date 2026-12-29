@@ -10,7 +10,7 @@ export interface OpenDoc {
   history: History;
 }
 
-export type FontView = "glyphs" | "metrics" | "preview" | "features" | "validation";
+export type FontView = "glyphs" | "metrics" | "preview" | "features" | "validation" | "design";
 
 const NO_HISTORY: History = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
 
