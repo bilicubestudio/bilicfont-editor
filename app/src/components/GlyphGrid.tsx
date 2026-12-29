@@ -1,10 +1,10 @@
 import { memo, useMemo, useState } from "react";
 import type { GlyphCell, GlyphGrid as Grid } from "../engine";
 
-function label(cell: GlyphCell) {
-  if (cell.unicode == null) return cell.name;
+function printable(cell: GlyphCell) {
+  if (cell.unicode == null) return null;
   const ch = String.fromCodePoint(cell.unicode);
-  return /\p{L}|\p{N}|\p{P}|\p{S}/u.test(ch) ? ch : cell.name;
+  return /\p{L}|\p{N}|\p{P}|\p{S}/u.test(ch) ? ch : null;
 }
 
 function codepoint(u: number | null) {
@@ -26,15 +26,18 @@ const Cell = memo(function Cell({ cell, grid, selected, onSelect }: CellProps) {
     <button
       className={`glyph-cell${selected ? " selected" : ""}`}
       onClick={() => onSelect(cell.name)}
-      title={`${cell.name} ${codepoint(cell.unicode)} · width ${cell.width}`}
+      title={`${cell.name} ${codepoint(cell.unicode)}, width ${cell.width}`}
     >
+      <span className="glyph-caption">
+        <span className="char">{printable(cell) ?? ""}</span>
+        {printable(cell) === cell.name ? null : <span className="name">{cell.name}</span>}
+      </span>
       <svg viewBox={`${x0} ${-grid.ascent} ${em} ${em}`} aria-hidden="true">
         <line className="baseline" x1={x0} x2={x0 + em} y1={0} y2={0} />
         <line className="advance" x1={0} x2={0} y1={-grid.ascent} y2={grid.descent} />
         <line className="advance" x1={cell.width} x2={cell.width} y1={-grid.ascent} y2={grid.descent} />
         {cell.svgPath ? <path d={cell.svgPath} transform="scale(1,-1)" /> : null}
       </svg>
-      <span className="glyph-label">{label(cell)}</span>
     </button>
   );
 });
@@ -68,11 +71,11 @@ export default function GlyphGrid({ grid, selected, onSelect }: Props) {
       <div className="overview-bar">
         <input
           className="search"
-          placeholder="Search by name, character or U+0041"
+          placeholder="Find glyph: name, character or U+0041"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <span className="muted">
+        <span className="count">
           {cells.length === grid.glyphs.length ? `${grid.glyphs.length} glyphs` : `${cells.length} of ${grid.glyphs.length}`}
         </span>
         <label className="size-control" title="Cell size">
@@ -82,7 +85,7 @@ export default function GlyphGrid({ grid, selected, onSelect }: Props) {
         </label>
       </div>
       {grid.glyphs.length === 0 ? (
-        <div className="grid-empty">This font has no glyphs yet. Glyph drawing arrives with the glyph editor (M2).</div>
+        <div className="grid-empty">This font has no glyphs yet.</div>
       ) : (
         <div className="glyph-grid">
           {cells.map((cell) => (

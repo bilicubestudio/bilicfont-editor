@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { closeFont, exportFont, newFont, openFont, saveFont, saveFontAs } from "./actions";
+import { closeFont, exportFont, newFont, openFont, openStartupFiles, saveFont, saveFontAs } from "./actions";
 import { engine, onEngineEvent, onEngineExited } from "./engine";
 import { useApp } from "./store";
+import { applyTheme, loadTheme, type Theme } from "./theme";
 import GlyphGrid from "./components/GlyphGrid";
 import Inspector from "./components/Inspector";
 
@@ -13,7 +14,9 @@ function useEngineConnection() {
     const connect = async () => {
       try {
         const info = await engine.info();
-        if (!disposed) setEngine("ready", null, info.fontforgeVersion);
+        if (disposed) return;
+        setEngine("ready", null, info.fontforgeVersion);
+        openStartupFiles();
       } catch (err) {
         if (!disposed) setEngine("down", err instanceof Error ? err.message : String(err));
       }
@@ -73,25 +76,60 @@ function useWindowTitle() {
   }, [title]);
 }
 
+function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>(loadTheme);
+  const next: Theme = theme === "light" ? "dark" : "light";
+  return (
+    <button
+      onClick={() => {
+        applyTheme(next);
+        setTheme(next);
+      }}
+      title={next === "dark" ? "Switch to dark appearance" : "Switch to light appearance"}
+      aria-label={next === "dark" ? "Switch to dark appearance" : "Switch to light appearance"}
+    >
+      {theme === "light" ? (
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a6 6 0 1 0 7 7z" /></svg>
+      ) : (
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" /><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3" /></svg>
+      )}
+      {next === "dark" ? "Dark" : "Light"}
+    </button>
+  );
+}
+
 function Toolbar() {
   const hasDoc = useApp((s) => s.activeId !== null);
   const ready = useApp((s) => s.engineStatus === "ready");
   return (
     <header className="toolbar">
-      <div className="brand">
-        <span className="logo">B</span>
-        <span>BilicFont Editor</span>
+      <div className="group">
+        <button onClick={newFont} disabled={!ready} title="New font (Ctrl+N)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5.5L12.5 4.5v10h-8.5z M9.5 1.5v3h3" /></svg>
+          New
+        </button>
+        <button onClick={openFont} disabled={!ready} title="Open font (Ctrl+O)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4l1.5 1.5h7.5v8.5h-13z" /></svg>
+          Open…
+        </button>
       </div>
-      <nav className="actions">
-        <button onClick={newFont} disabled={!ready} title="New font (Ctrl+N)">New</button>
-        <button onClick={openFont} disabled={!ready} title="Open font (Ctrl+O)">Open…</button>
-        <span className="sep" />
-        <button onClick={saveFont} disabled={!hasDoc} title="Save (Ctrl+S)">Save</button>
+      <span className="sep" />
+      <div className="group">
+        <button onClick={saveFont} disabled={!hasDoc} title="Save (Ctrl+S)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h9l2 2v9h-11z M5 2.5v3.5h5.5v-3.5 M5 13.5v-4h6v4" /></svg>
+          Save
+        </button>
         <button onClick={saveFontAs} disabled={!hasDoc} title="Save as (Ctrl+Shift+S)">Save as…</button>
-        <button className="primary" onClick={exportFont} disabled={!hasDoc} title="Export OTF/TTF/WOFF2 (Ctrl+E)">
+      </div>
+      <span className="sep" />
+      <div className="group">
+        <button onClick={exportFont} disabled={!hasDoc} title="Export OTF, TTF, WOFF2 or UFO (Ctrl+E)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5v-9 M4.5 5l3.5-3.5 3.5 3.5 M2.5 9.5v5h11v-5" /></svg>
           Export…
         </button>
-      </nav>
+      </div>
+      <span className="spacer" />
+      <ThemeToggle />
     </header>
   );
 }
@@ -125,14 +163,16 @@ function Tabs() {
 function Welcome() {
   const ready = useApp((s) => s.engineStatus === "ready");
   return (
-    <div className="welcome">
-      <h1>Start a font</h1>
-      <p>Open an existing font or begin a new one. Your font is edited by the FontForge engine running alongside the app.</p>
-      <div className="welcome-actions">
-        <button className="primary" onClick={openFont} disabled={!ready}>Open a font…</button>
-        <button onClick={newFont} disabled={!ready}>New font</button>
+    <div className="empty-window">
+      <div className="empty-panel">
+        <h1>No font open</h1>
+        <p>Open a font file to see its glyphs, or start a new font from scratch.</p>
+        <div className="buttons">
+          <button className="default" onClick={openFont} disabled={!ready}>Open font…</button>
+          <button onClick={newFont} disabled={!ready}>New font</button>
+        </div>
+        <div className="formats">Opens .sfd, .otf, .ttf, .woff, .woff2 and .ufo files.</div>
       </div>
-      <p className="muted">Supports .sfd, .otf, .ttf, .woff, .woff2 and .ufo</p>
     </div>
   );
 }
@@ -169,9 +209,12 @@ function StatusBar() {
   const clearError = useApp((s) => s.clearError);
   return (
     <footer className="statusbar">
-      <span className={`engine-dot ${status}`} />
-      <span>{status === "ready" ? `Engine ready · FontForge ${version}` : status === "starting" ? "Starting engine…" : "Engine stopped"}</span>
-      {busy ? <span className="muted">· {busy}…</span> : null}
+      <span className="seg">
+        <span className={`engine-dot ${status}`} />
+        {status === "ready" ? "Engine ready" : status === "starting" ? "Starting engine…" : "Engine stopped"}
+      </span>
+      {version ? <span className="seg">FontForge {version}</span> : null}
+      {busy ? <span className="seg">{busy}…</span> : null}
       {error ? (
         <button className="status-error" onClick={clearError} title="Dismiss">
           {error} ×
@@ -194,7 +237,7 @@ export default function App() {
       <Toolbar />
       <EngineBanner />
       <Tabs />
-      <main className="workspace">
+      <main className={`workspace${doc ? "" : " empty"}`}>
         {doc ? (
           <>
             <GlyphGrid grid={doc.grid} selected={selectedGlyph} onSelect={selectGlyph} />

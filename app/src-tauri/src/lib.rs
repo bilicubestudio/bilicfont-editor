@@ -37,6 +37,16 @@ fn engine_restart(app: tauri::AppHandle, state: State<'_, EngineState>) -> Resul
     result
 }
 
+/// Font files passed on the command line (`bilicfont-editor.exe a.otf b.sfd`),
+/// also what Explorer's "Open with" passes. Only existing files are returned.
+#[tauri::command]
+fn startup_paths() -> Vec<String> {
+    std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with('-') && std::path::Path::new(a).is_file())
+        .collect()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -49,7 +59,7 @@ pub fn run() {
             app.manage(EngineState(Mutex::new(started)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_call, engine_restart])
+        .invoke_handler(tauri::generate_handler![engine_call, engine_restart, startup_paths])
         .build(tauri::generate_context!())
         .expect("error while building BilicFont Editor");
 

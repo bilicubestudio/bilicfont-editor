@@ -35,6 +35,18 @@ export async function openFont() {
   await run("Opening font", async () => addDoc(await engine.open(path)));
 }
 
+/** Open fonts passed on the command line, once, after the engine is ready. */
+let startupHandled = false;
+export async function openStartupFiles() {
+  if (startupHandled) return;
+  startupHandled = true;
+  const paths = await engine.startupPaths().catch(() => [] as string[]);
+  const { run, addDoc } = useApp.getState();
+  for (const path of paths) {
+    await run("Opening font", async () => addDoc(await engine.open(path)));
+  }
+}
+
 export async function saveFontAs() {
   const doc = active();
   if (!doc) return;

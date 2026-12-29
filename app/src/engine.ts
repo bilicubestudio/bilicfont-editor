@@ -82,6 +82,7 @@ export const engine = {
     call<{ fontId: string; path: string; format: string }>("font.export", { fontId, path }),
   close: (fontId: string, force = false) => call<{ fontId: string; closed: boolean }>("font.close", { fontId, force }),
   restart: () => invoke<void>("engine_restart"),
+  startupPaths: () => invoke<string[]>("startup_paths"),
 };
 
 export function onEngineEvent(handler: (e: EngineEvent) => void): Promise<UnlistenFn> {
