@@ -54,8 +54,24 @@ Variables (all in font units): `upm em cap xheight ascender descender overshoot 
 | `bowl` | o, O and bowls of b d p q | x, bottom, top, width, side, thin, overshoot, stress |
 | `ellipse` | solid ellipse | cx, cy, rx, ry |
 | `arch` | shoulder and right leg of n h m | x, width, top, bottom, join, stem, thin |
+| `arc` | part of an elliptical ring: hooks, s and S curves, bowls of B D P R | x, bottom, top, width, side, thin, overshoot, start, end, cut radial/horizontal/vertical |
 | `dot` | i and j dots | cx, cy, size, shape round/square |
 | `glyph` | another glyph's outline | name, transform none/mirror/rotate180/flip, dx, dy |
+
+### The arc part
+
+`arc` places its ellipse like `bowl` (left edge `x`, `bottom`, `top`, `width`, plus `overshoot` above and below) and keeps the stretch from `start` to `end`. Angles are degrees counter-clockwise from 3 o'clock: 90 is the top, 180 the left, 270 the bottom, 360 (or 0) the right again. The stroke always runs counter-clockwise from `start` to `end`, so the right half of a ring is `start: 270, end: 450`.
+
+`side` is the thickness at the left and right of the ring, `thin` at the top and bottom. `cut` shapes both ends: `radial` (towards the centre, the default), `horizontal` or `vertical` (flat terminals).
+
+```json
+{"part": "arc", "x": 0, "width": "stem * 3.4", "bottom": "descender", "top": 0,
+ "side": "stem", "start": 205, "end": 360}
+```
+
+That is the hook of `j`: the bottom of a ring below the baseline, joined to a stem at its right end. Hooks join a stem where the arc ends at 0/360 or 180, because there the ring is vertical. For the bowl of `D` or `P`, use `overshoot: 0`, `thin: "stem_h"` and `start: 270, end: 450`, and meet it with bars at the same height.
+
+When two parts butt end to end (the spine of `s`), cover the join with a short box slightly thicker than the stroke. Edges that coincide exactly make the overlap removal fail.
 
 ## Defining parts
 

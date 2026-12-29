@@ -1,4 +1,5 @@
 mod engine;
+mod keystore;
 
 use engine::{Engine, EngineError};
 use serde_json::Value;
@@ -37,6 +38,22 @@ fn engine_restart(app: tauri::AppHandle, state: State<'_, EngineState>) -> Resul
     result
 }
 
+/// Whether an Anthropic API key is stored in the OS keychain (the key itself never leaves Rust).
+#[tauri::command]
+fn ai_key_status() -> Value {
+    serde_json::json!({ "stored": keystore::read().is_some() })
+}
+
+/// Store the key in the OS keychain (or remove it with null/blank) and hand it to the running engine.
+#[tauri::command]
+async fn ai_set_key(state: State<'_, EngineState>, key: Option<String>) -> Result<Value, EngineError> {
+    keystore::write(key.as_deref())
+        .map_err(|message| EngineError { code: "keychain".into(), message, data: Value::Null })?;
+    let engine = state.get()?;
+    let stored = keystore::read();
+    engine.call("agent.setKey", serde_json::json!({ "key": stored.unwrap_or_default() })).await
+}
+
 /// Font files passed on the command line (`bilicfont-editor.exe a.otf b.sfd`),
 /// also what Explorer's "Open with" passes. Only existing files are returned.
 #[tauri::command]
@@ -59,7 +76,7 @@ pub fn run() {
             app.manage(EngineState(Mutex::new(started)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_call, engine_restart, startup_paths])
+        .invoke_handler(tauri::generate_handler![engine_call, engine_restart, startup_paths, ai_key_status, ai_set_key])
         .build(tauri::generate_context!())
         .expect("error while building BilicFont Editor");
 

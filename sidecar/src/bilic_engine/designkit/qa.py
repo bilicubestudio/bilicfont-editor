@@ -24,6 +24,8 @@ VALIDATION = {
     0x80000: "nonIntegral", 0x200000: "duplicateName", 0x400000: "duplicateUnicode",
 }
 SEVERITY_WEIGHT = {"error": 12, "warning": 5, "info": 1}
+# Glyphs whose top sits between the x-height and the ascender by design.
+INTERMEDIATE_HEIGHT = {"t"}
 
 
 def _polys(shape: geo.Shape) -> list[list[tuple[float, float]]]:
@@ -159,7 +161,7 @@ def check(m: dict[str, Any], expect: dict[str, float]) -> list[dict[str, Any]]:
             if m["bottom"] > -os_ + tol and m["bottom"] > expect["descender"] / 2:
                 issues.append(_issue("warning", "overshootBottom", f"bottom {m['bottom']} should be {round(-os_)}",
                                      expected=round(-os_), actual=m["bottom"]))
-        elif kind in ("straight", "diagonal"):
+        elif kind in ("straight", "diagonal") and m["name"] not in INTERMEDIATE_HEIGHT:
             if abs(m["top"] - target_top) > 1.5 and abs(m["top"] - (target_top + os_)) > 1.5:
                 issues.append(_issue("warning", "height", f"top {m['top']} is off the {'ascender' if tall else 'x-height' if cls == 'lower' else 'cap height'} ({round(target_top)})",
                                      expected=round(target_top), actual=m["top"]))

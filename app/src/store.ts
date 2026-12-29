@@ -53,6 +53,9 @@ interface AppState {
   setAiActivity: (client: string, text: string) => void;
   setAiRunning: (running: boolean) => void;
   setAiOpen: (open: boolean) => void;
+  /** The AI designer panel, in place of the inspector. */
+  aiPanel: boolean;
+  setAiPanel: (open: boolean) => void;
 }
 
 export const revisionKey = (fontId: string, glyph: string) => `${fontId}/${glyph}`;
@@ -76,6 +79,11 @@ export const useApp = create<AppState>((set, get) => ({
   setAiActivity: (client, text) => set({ aiActivity: { client, text, at: Date.now() } }),
   setAiRunning: (aiRunning) => set({ aiRunning }),
   setAiOpen: (aiOpen) => set({ aiOpen }),
+  aiPanel: localStorage.getItem("bilic.aiPanel") === "1",
+  setAiPanel: (aiPanel) => {
+    localStorage.setItem("bilic.aiPanel", aiPanel ? "1" : "0");
+    set({ aiPanel });
+  },
 
   setEngine: (engineStatus, engineMessage = null, fontforgeVersion) =>
     set((s) => ({ engineStatus, engineMessage, fontforgeVersion: fontforgeVersion ?? s.fontforgeVersion })),

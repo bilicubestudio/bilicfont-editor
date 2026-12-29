@@ -15,12 +15,16 @@ How an AI designs fonts with BilicFont Editor's tools: work in stages, build gly
 | Stage | What you do | Gate |
 |---|---|---|
 | Brief | Restate use, mood, character set; pick an archetype | user agrees |
-| Spec | `designkit_start`, then `designkit_setSpec` | proof of H O n o approved |
-| Control glyphs | refine `H O n o v` (later `a e s g`) | QA clean and user approves |
-| Propagation | lowercase, uppercase, figures, punctuation, by construction group | QA clean |
-| Spacing | sidebearings from the control glyphs | word proof |
+| Spec | `designkit_start`, then `designkit_setSpec`, judged on H O n o | proof of H O n o approved |
+| Control glyphs | refine `H O n o v a e s g` | QA clean and user approves; then lock them |
+| Lowercase | the rest of a-z, by construction group | QA clean and user approves; lock |
+| Uppercase | A-Z, by construction group | QA clean and user approves; lock |
+| Spacing | sidebearings from the control glyphs (`glyph_setSidebearings` on locked glyphs) | word proof |
+| Review | critique of the whole set | user is satisfied |
 | Kerning | classes and priority pairs | pair proof |
 | Finish | `font_validate`, fixes, `font_export` | clean report |
+
+The in-app AI designer runs Brief to Review with a gate after each stage, where the user sees before/after diffs and approves, asks for changes or discards the stage. Kerning and Finish are done in the editor or by an MCP client.
 
 ## Construction groups
 

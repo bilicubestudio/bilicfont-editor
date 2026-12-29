@@ -215,6 +215,69 @@ export interface EngineInfo {
   commands: string[];
 }
 
+export type AgentRole = "user" | "orchestrator" | "designer" | "critic" | "system";
+
+export interface GlyphDiff {
+  name: string;
+  before: { d: string; width: number } | null;
+  after: { d: string; width: number } | null;
+}
+
+/** One entry of the AI designer's transcript. Which fields are set depends on `kind`. */
+export interface AgentItem {
+  id: string;
+  role: AgentRole;
+  kind: "text" | "tool" | "handoff" | "stage" | "approval" | "error" | "notice";
+  text?: string;
+  streaming?: boolean;
+  code?: string;
+  // tool
+  name?: string;
+  input?: string;
+  ok?: boolean | null;
+  detail?: string;
+  // stage
+  stage?: string;
+  label?: string;
+  // approval
+  stageLabel?: string;
+  summary?: string;
+  status?: "pending" | "approved" | "revise" | "discarded";
+  locks?: boolean;
+  changedNames?: string[];
+  diffs?: GlyphDiff[];
+  more?: number;
+  specChanges?: { key: string; before: unknown; after: unknown }[];
+  qa?: { score: number; counts: Record<string, number> } | null;
+  metrics?: { ascent: number; descent: number; em: number };
+  beforeProof?: string | null;
+  afterProof?: string | null;
+  note?: string | null;
+  locked?: string[];
+}
+
+export interface AgentConversation {
+  fontId: string;
+  state: "idle" | "running" | "awaiting" | "error";
+  stage: string | null;
+  usage: Partial<Record<"input" | "output" | "cacheRead" | "cacheWrite", number>>;
+  designRounds: number;
+  model: string | null;
+  pendingApproval: string | null;
+}
+
+export interface AgentStatus {
+  model: string;
+  effort: string;
+  models: { id: string; label: string }[];
+  efforts: string[];
+  hasKey: boolean;
+  keySource: string | null;
+  sdk: boolean;
+  scripted: boolean;
+  stages: { id: string; label: string; locks: boolean }[];
+}
+
 export interface McpStatus {
   enabled: boolean;
   running: boolean;
@@ -226,9 +289,9 @@ export interface McpStatus {
   settingsFile: string;
 }
 
-/** Who caused an event: the app itself, or an AI app connected over MCP. */
+/** Who caused an event: the app itself, an AI app connected over MCP, or the in-app AI designer. */
 interface Origin {
-  origin?: "app" | "mcp";
+  origin?: "app" | "mcp" | "ai";
   client?: string;
 }
 
@@ -251,6 +314,10 @@ export type EngineEvent = Origin &
     | { type: "mcp.connected" }
     | { type: "mcp.activity"; tool: string; ok: boolean }
     | { type: "mcp.status"; running: boolean }
+    | { type: "agent.item"; fontId: string; item: AgentItem }
+    | { type: "agent.delta"; fontId: string; itemId: string; text: string }
+    | { type: "agent.itemUpdate"; fontId: string; itemId: string; changes: Partial<AgentItem> }
+    | { type: "agent.state"; fontId: string; conversation: AgentConversation }
   );
 
 export class EngineError extends Error {
@@ -320,6 +387,25 @@ export const engine = {
   fix: (fontId: string, names: string[], operations: string[]) =>
     call<{ fixed: string[]; history: History }>("glyph.fix", { fontId, names, operations }),
   close: (fontId: string, force = false) => call<{ fontId: string; closed: boolean }>("font.close", { fontId, force }),
+  agentStatus: () => call<AgentStatus>("agent.status"),
+  agentConfigure: (change: { model?: string; effort?: string }) => call<AgentStatus>("agent.configure", change),
+  agentSend: (fontId: string, text: string) => call<AgentConversation>("agent.send", { fontId, text }),
+  agentRespond: (fontId: string, decision: "approve" | "revise" | "discard", note?: string, lock = true) =>
+    call<AgentConversation>("agent.respond", { fontId, decision, note, lock }),
+  agentStop: (fontId: string) => call<AgentConversation>("agent.stop", { fontId }),
+  agentReset: (fontId: string) => call<AgentConversation>("agent.reset", { fontId }),
+  agentTranscript: (fontId: string) =>
+    call<{ items: AgentItem[]; conversation: AgentConversation }>("agent.transcript", { fontId }),
+  /** Store the Anthropic API key in the OS keychain (null removes it). The key never comes back. */
+  aiSetKey: async (key: string | null) => {
+    try {
+      return await invoke<AgentStatus>("ai_set_key", { key });
+    } catch (err) {
+      const e = err as { code?: string; message?: string } | string;
+      throw new EngineError(typeof e === "string" ? "bridge_error" : e.code ?? "unknown", typeof e === "string" ? e : e.message ?? String(err));
+    }
+  },
+  aiKeyStored: () => invoke<{ stored: boolean }>("ai_key_status"),
   restart: () => invoke<void>("engine_restart"),
   startupPaths: () => invoke<string[]>("startup_paths"),
 };

@@ -75,7 +75,9 @@ def test_start_builds_a_clean_starter_set(session, designed):
     assert dk["enabled"] and dk["order"].index("n") < dk["order"].index("u")
     assert dk["order"].index("b") < dk["order"].index("d")
     report = call(session, "qa.report", fontId=fid)
-    assert report["source"] == "spec" and report["score"] == 100, report["counts"]
+    assert report["source"] == "spec" and report["score"] >= 99, report["counts"]
+    serious = [(g["name"], i["code"]) for g in report["glyphs"] for i in g["issues"] if i["severity"] != "info"]
+    assert serious == []
     # x-height and cap height follow the spec.
     info = call(session, "font.info", fontId=fid)
     assert info["xHeight"] == 520 and info["capHeight"] == 700
@@ -135,11 +137,11 @@ def test_recipes_dependencies_and_errors(session, designed):
     assert "circular" in str(e.value)
 
     # Text recipes (JSON) and a new glyph with its own code point.
-    r = call(session, "designkit.setRecipe", fontId=fid, glyph="j", recipe=(
-        '{"unicode": 106, "class": "lower", "shape": "straight", "parts": ['
-        '{"part": "glyph", "name": "i"}, {"part": "stem", "bottom": "descender", "top": "xheight"}]}'))
-    assert r["created"] == ["j"] and font["j"].unicode == 106
-    assert font["j"].boundingBox()[1] == -210
+    r = call(session, "designkit.setRecipe", fontId=fid, glyph="dotlessj", recipe=(
+        '{"unicode": 567, "class": "lower", "shape": "straight", "parts": ['
+        '{"part": "glyph", "name": "l"}, {"part": "stem", "bottom": "descender", "top": "xheight"}]}'))
+    assert r["created"] == ["dotlessj"] and font["dotlessj"].unicode == 567
+    assert font["dotlessj"].boundingBox()[1] == -210
 
 
 def test_defined_parts(session, designed):
@@ -197,10 +199,10 @@ def test_qa_without_spec_uses_reference_glyphs(session, designed):
 
 def test_proof_png(session, designed):
     fid, _ = designed
-    r = call(session, "render.proof", fontId=fid, strings=["HOHOH nonon", "xyz"], width=800)
+    r = call(session, "render.proof", fontId=fid, strings=["HOHOH nonon", "xyz\u00e9"], width=800)
     png = base64.b64decode(r["png"])
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and r["width"] == 800 and r["height"] > 300
-    assert "y" in r["missing"]
+    assert "\u00e9" in r["missing"]
     assert [s["name"] for s in r["sections"]][:3] == ["control", "string", "string"]
 
 

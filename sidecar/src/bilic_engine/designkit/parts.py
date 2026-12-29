@@ -151,6 +151,61 @@ def _bowl(ctx, a):
     return [outer, inner]
 
 
+@part("arc", "Part of an elliptical ring (hooks of f j g J, the curves of s S U and the bowls of B D P R). "
+      "The ellipse is placed like a bowl (x, bottom, top, width); start and end are angles in degrees, "
+      "counter-clockwise from 3 o'clock (90 top, 180 left, 270 bottom, 360 right again), and the stroke runs "
+      "counter-clockwise from start to end. side is the thickness at the left and right, thin at the top and "
+      "bottom. cut shapes both ends: radial (towards the centre), horizontal or vertical",
+      uses_booleans=True,
+      x=P(0, "left edge of the full ellipse"), bottom=P("baseline"), top=P("xheight"), width=P("o_width"),
+      side=P("stem_round"), thin=P("thin"), overshoot=P("overshoot"),
+      start=P(0, "degrees"), end=P(180, "degrees"),
+      cut=P("radial", choices=("radial", "horizontal", "vertical")))
+def _arc(ctx, a):
+    cx, cy = a["x"] + a["width"] / 2, (a["bottom"] + a["top"]) / 2
+    rx, ry = a["width"] / 2, (a["top"] - a["bottom"]) / 2 + a["overshoot"]
+    irx, iry = rx - a["side"], ry - a["thin"]
+    ring = [geo.ellipse(cx, cy, rx, ry, ctx.kappa, clockwise=True)]
+    if irx > 1 and iry > 1:
+        ring.append(geo.ellipse(cx, cy, irx, iry, ctx.kappa, clockwise=False))
+    start, end = a["start"], a["end"]
+    while end <= start:
+        end += 360
+    if end - start >= 359.5:
+        return ring
+    far = 4 * max(rx, ry) + 100
+
+    def at(deg: float, r: float) -> tuple[float, float]:
+        t = math.radians(deg)
+        return cx + r * math.cos(t), cy + r * math.sin(t)
+
+    def end_cut(deg: float) -> list[tuple[float, float]]:
+        """Points from the counter to far outside along the cut at one end (inner point first)."""
+        if a["cut"] == "radial":
+            return [at(deg, far)]
+        t = math.radians(deg)
+        c, s = math.cos(t), math.sin(t)
+        # The cut passes through the middle of the stroke at this angle.
+        mx, my = cx + (rx - a["side"] / 2) * c, cy + (ry - a["thin"] / 2) * s
+        if a["cut"] == "horizontal":
+            sign = 1 if c >= 0 else -1
+            k = (my - cy) / iry if iry > 1 else 1
+            inner_x = cx + sign * irx * math.sqrt(max(0.0, 1 - k * k)) if abs(k) < 1 else cx
+            return [(inner_x, my), (cx + sign * far, my)]
+        sign = 1 if s >= 0 else -1
+        k = (mx - cx) / irx if irx > 1 else 1
+        inner_y = cy + sign * iry * math.sqrt(max(0.0, 1 - k * k)) if abs(k) < 1 else cy
+        return [(mx, inner_y), (mx, cy + sign * far)]
+
+    steps = max(2, math.ceil((end - start) / 20))
+    sweep = [at(start + (end - start) * i / steps, far) for i in range(steps + 1)]
+    wedge: list[tuple[float, float]] = []
+    for p in [(cx, cy)] + end_cut(start) + sweep + end_cut(end)[::-1]:
+        if not wedge or math.dist(p, wedge[-1]) > 0.01:
+            wedge.append(p)
+    return ctx.booleans.intersect(ring, [geo.polygon(_cw(wedge))])
+
+
 @part("ellipse", "Solid ellipse", cx=P(None), cy=P(None), rx=P(None), ry=P(None))
 def _ellipse(ctx, a):
     return [geo.ellipse(a["cx"], a["cy"], a["rx"], a["ry"], ctx.kappa)]

@@ -25,3 +25,22 @@ Not useful:
 - Propose a change the tools can make: a spec value, a recipe parameter, a shared part, spacing.
 - Say what stays: list the glyphs that already work so they can be locked.
 - Do not fix during a critique unless asked; the user chooses what to change.
+
+## Severity
+
+- **high**: breaks the family or the text: wrong weight or height by more than 5 %, missing overshoot, a QA error, a glyph that reads as another letter, a clear dark or light spot in the paragraph.
+- **medium**: visible in words at text size: uneven rhythm, an aperture that differs from its group, a join that clots, a curve with a flat spot.
+- **low**: refinement: small proportion changes, details only visible large.
+
+A stage passes when nothing high or medium is left. QA `info` items (colour, thin) are hints: check them in the proof before calling them problems.
+
+## Structured verdict
+
+The in-app critic answers with one JSON object so the lead designer can act on it:
+
+```json
+{"verdict": "revise", "score": 97.4,
+ "issues": [{"glyph": "s", "severity": "high", "problem": "spine as heavy as the curves (QA thin 88 vs 70)",
+             "fix": "spine thickness thin * 0.95"}],
+ "praise": "n o H O share weight and overshoot well"}
+```

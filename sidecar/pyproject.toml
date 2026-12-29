@@ -4,19 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bilic-engine"
-version = "0.5.0"
+version = "0.6.0"
 description = "BilicFont Editor engine sidecar: a JSON layer over the headless FontForge Python module"
 requires-python = ">=3.12"
 license = { text = "GPL-3.0-or-later" }
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+ai = ["anthropic>=2.25"]  # the in-app AI designer; tests use a scripted model instead
 
 [project.scripts]
 bilic-engine = "bilic_engine.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"bilic_engine.agent" = ["prompts/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

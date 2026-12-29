@@ -14,6 +14,8 @@ import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
 import DesignView from "./components/DesignView";
 import AiDialog from "./components/AiDialog";
+import AiPanel from "./components/AiPanel";
+import { useAgent } from "./agentStore";
 
 function useEngineConnection() {
   const setEngine = useApp((s) => s.setEngine);
@@ -34,7 +36,12 @@ function useEngineConnection() {
       onEngineEvent((e) => {
         const app = useApp.getState();
         const { docs, refreshDoc, updateCells } = app;
-        const fromAi = e.origin === "mcp";
+        // Changes from AI apps (MCP) and the in-app AI designer reload whatever shows them.
+        const fromAi = e.origin === "mcp" || e.origin === "ai";
+        if (e.type.startsWith("agent.")) {
+          useAgent.getState().apply(e);
+          return;
+        }
         if (e.type === "engine.ready") connect();
         if (e.type === "mcp.status") app.setAiRunning(e.running);
         if ((e.type === "font.changed" || e.type === "font.saved") && docs[e.fontId]) {
@@ -141,16 +148,41 @@ function ThemeToggle() {
   );
 }
 
-function AiButton() {
-  const ready = useApp((s) => s.engineStatus === "ready");
+function AiDesignerButton() {
+  const hasDoc = useApp((s) => s.activeId !== null);
+  const open = useApp((s) => s.aiPanel);
+  const setPanel = useApp((s) => s.setAiPanel);
+  const working = useAgent((s) => {
+    const id = useApp.getState().activeId;
+    const state = id ? s.threads[id]?.conversation?.state : undefined;
+    return state === "running" || state === "awaiting";
+  });
+  return (
+    <button
+      className={open ? "on" : ""}
+      onClick={() => setPanel(!open)}
+      disabled={!hasDoc}
+      aria-pressed={open}
+      title="Design this font with Claude, stage by stage"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2.5 13.5l1-3.5 7-7 2.5 2.5-7 7z M9.5 4l2.5 2.5 M2.5 13.5h11" />
+      </svg>
+      AI designer
+      {working ? <span className="live-dot" aria-hidden="true" /> : null}
+    </button>
+  );
+}
+
+function AiButton() {  const ready = useApp((s) => s.engineStatus === "ready");
   const running = useApp((s) => s.aiRunning);
   const setOpen = useApp((s) => s.setAiOpen);
   return (
-    <button onClick={() => setOpen(true)} disabled={!ready} title="Let AI apps such as Claude edit fonts in this window (MCP)">
+    <button onClick={() => setOpen(true)} disabled={!ready} title="Let AI apps such as Claude Code or Claude Desktop edit fonts in this window (MCP)">
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path d="M5.5 2.5v3 M10.5 2.5v3 M3.5 5.5h9v2.5a4.5 4.5 0 0 1-9 0z M8 12.5v2" />
       </svg>
-      {running ? "AI connected" : "Connect AI"}
+      AI apps
       {running ? <span className="live-dot" aria-hidden="true" /> : null}
     </button>
   );
@@ -207,6 +239,7 @@ function Toolbar() {
         </button>
       </div>
       <span className="spacer" />
+      <AiDesignerButton />
       <AiButton />
       <ThemeToggle />
     </header>
@@ -360,13 +393,14 @@ export default function App() {
   const selectedGlyph = useApp((s) => s.selectedGlyph);
   const selectGlyph = useApp((s) => s.selectGlyph);
   const openGlyph = useApp((s) => s.openGlyph);
+  const aiPanel = useApp((s) => s.aiPanel);
 
   return (
     <div className="app">
       <Toolbar />
       <EngineBanner />
       <Tabs />
-      <main className={`workspace${doc ? "" : " empty"}`}>
+      <main className={`workspace${doc ? (aiPanel ? " with-ai" : "") : " empty"}`}>
         {doc ? (
           <>
             {doc.editing ? (
@@ -389,7 +423,7 @@ export default function App() {
                 )}
               </div>
             )}
-            <Inspector doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />
+            {aiPanel ? <AiPanel doc={doc} /> : <Inspector doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />}
           </>
         ) : (
           <Welcome />

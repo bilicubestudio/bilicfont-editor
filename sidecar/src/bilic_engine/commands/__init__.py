@@ -14,5 +14,6 @@ from . import spacing_commands as _spacing_commands  # noqa: F401,E402
 from . import quality_commands as _quality_commands  # noqa: F401,E402
 from . import designkit_commands as _designkit_commands  # noqa: F401,E402
 from . import mcp_commands as _mcp_commands  # noqa: F401,E402
+from . import agent_commands as _agent_commands  # noqa: F401,E402
 
 __all__ = ["REGISTRY", "Command", "EngineError", "Registry", "Session", "command"]

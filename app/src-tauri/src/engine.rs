@@ -73,6 +73,11 @@ impl Engine {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        // The AI designer's key, from the OS keychain. It is never logged or sent to the webview.
+        match crate::keystore::read() {
+            Some(key) => cmd.env("BILIC_ANTHROPIC_API_KEY", key),
+            None => cmd.env_remove("BILIC_ANTHROPIC_API_KEY"),
+        };
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
