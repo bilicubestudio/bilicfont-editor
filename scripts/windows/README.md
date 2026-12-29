@@ -52,6 +52,19 @@ cd /d/bilicfont && ./scripts/windows/build-fontforge.sh
 
 At the end of the build, `smoke_test.py` runs automatically. It creates a font, draws glyphs, runs `removeOverlap`/`addExtrema`/`stroke`, exports an OTF and reopens it. The build succeeded if you see `OK: headless FontForge smoke test passed`.
 
+## Using the module from Python
+
+Use the MSYS2 Python (`C:\msys64\ucrt64\bin\python.exe`), since the module is built against it. Python on Windows does not search `PATH` for an extension's DLLs, so register the DLL folders before importing:
+
+```python
+import os
+os.add_dll_directory(r"D:\bilicfont\build\install-ucrt64\bin")  # libfontforge.dll
+os.add_dll_directory(r"C:\msys64\ucrt64\bin")                    # freetype, glib, python runtime
+import fontforge
+```
+
+`smoke_test.py` does this through the `FONTFORGE_DLL_DIRS` environment variable (folders separated by `;`).
+
 ## CMake configuration
 
 `-DENABLE_GUI=OFF -DENABLE_PYTHON_SCRIPTING=ON -DENABLE_PYTHON_EXTENSION=ON -DBUILD_SHARED_LIBS=ON -DENABLE_DOCS=OFF -DENABLE_LIBREADLINE=OFF`

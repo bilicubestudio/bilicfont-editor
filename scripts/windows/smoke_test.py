@@ -6,9 +6,17 @@ validates and exports an OTF, then reopens it.
     python smoke_test.py <output.otf>
 """
 
+import os
 import sys
 
-import fontforge
+# Python 3.8+ on Windows ignores PATH when resolving an extension module's DLLs,
+# so register libfontforge.dll's folder and the MSYS2 runtime folder explicitly.
+if sys.platform == "win32":
+    for dll_dir in os.environ.get("FONTFORGE_DLL_DIRS", "").split(";"):
+        if dll_dir and os.path.isdir(dll_dir):
+            os.add_dll_directory(dll_dir)
+
+import fontforge  # noqa: E402
 
 
 def main(out_path: str) -> int:

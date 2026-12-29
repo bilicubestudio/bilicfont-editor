@@ -107,9 +107,9 @@ rel = os.path.relpath(sysconfig.get_path("platlib"), sysconfig.get_config_var("p
 print(os.path.join(prefix, rel).replace("\\", "/"))
 PY
 )
-export PATH="$FF_PREFIX/bin:$PATH"
-export PYTHONPATH="$site_dir${PYTHONPATH:+:$PYTHONPATH}"
-PYTHONPATH="$PYTHONPATH" "$python_exe" "$script_dir/smoke_test.py" "$FF_BUILD/smoke-test.otf"
+export PYTHONPATH="$(cygpath -w "$site_dir")"
+export FONTFORGE_DLL_DIRS="$(cygpath -w "$FF_PREFIX/bin");$(cygpath -w "/$msys_lower/bin")"
+"$python_exe" "$script_dir/smoke_test.py" "$FF_BUILD/smoke-test.otf"
 
 log "Done. FontForge headless installed in $FF_PREFIX"
 log "Python module path: $site_dir"
