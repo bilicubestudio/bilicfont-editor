@@ -321,6 +321,8 @@ jobs:
           ls -l dist
       - name: Installers, latest.json and cask
         run: |
+          # actions/checkout replaces the pushed tag with a lightweight one; fetch the annotated tag back
+          git fetch --force origin "refs/tags/v$VERSION:refs/tags/v$VERSION"
           git tag -l --format='%(contents)' "v$VERSION" | sed '/-----BEGIN PGP/,$d' > notes.md
           [ -s notes.md ] || echo "BilicFont Editor $VERSION" > notes.md
           python3 scripts/release/make_release_files.py --version "$VERSION" --artifacts artifacts --out dist \
