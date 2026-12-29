@@ -1,0 +1,81 @@
+// Glyph editor shortcuts. The default preset follows Adobe Illustrator so its users feel at home;
+// bindings a user sets are stored under `bilic.keymap` and override the preset.
+// The full list of tools and keys is in docs/tools-and-shortcuts.md.
+
+export type ToolId = "selection" | "direct" | "pen" | "rectangle" | "ellipse" | "hand" | "zoom";
+
+export type ActionId =
+  | `tool.${ToolId}`
+  | "view.zoomIn"
+  | "view.zoomOut"
+  | "view.fit"
+  | "view.actualSize"
+  | "edit.selectAll";
+
+/** A key combination such as "v", "Shift+c" or "Ctrl+=". Ctrl also matches Cmd on macOS. */
+export type Combo = string;
+
+export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
+  "tool.selection": ["v"],
+  "tool.direct": ["a"],
+  "tool.pen": ["p"],
+  "tool.rectangle": ["m"],
+  "tool.ellipse": ["l"],
+  "tool.hand": ["h"],
+  "tool.zoom": ["z"],
+  // "+" and "-" alone are kept for zoom until the Add and Delete Anchor tools take them.
+  "view.zoomIn": ["Ctrl+=", "Ctrl++", "=", "+"],
+  "view.zoomOut": ["Ctrl+-", "-"],
+  "view.fit": ["Ctrl+0"],
+  "view.actualSize": ["Ctrl+1"],
+  "edit.selectAll": ["Ctrl+a"],
+};
+
+const STORAGE_KEY = "bilic.keymap";
+
+function userBindings(): Partial<Record<ActionId, Combo[]>> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<Record<ActionId, Combo[]>>) : {};
+  } catch {
+    return {};
+  }
+}
+
+let active: Record<ActionId, Combo[]> | null = null;
+
+export function keymap(): Record<ActionId, Combo[]> {
+  active ??= { ...ILLUSTRATOR, ...userBindings() };
+  return active;
+}
+
+/** Normalised combo for a keyboard event, e.g. "Ctrl+Shift+z". */
+export function comboOf(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): Combo {
+  const parts: string[] = [];
+  if (e.ctrlKey || e.metaKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  // Shift is part of the character for symbols ("+" is Shift+=), so only name it for letters and named keys.
+  if (e.shiftKey && (/^[a-z]$/.test(k) || k.length > 1)) parts.push("Shift");
+  parts.push(k);
+  return parts.join("+");
+}
+
+/** The action bound to a keyboard event, if any. */
+export function actionFor(e: Parameters<typeof comboOf>[0]): ActionId | null {
+  const combo = comboOf(e);
+  const map = keymap();
+  for (const id of Object.keys(map) as ActionId[]) if (map[id].includes(combo)) return id;
+  return null;
+}
+
+/** First binding of an action, for tooltips: "V", "Shift+C", "Ctrl+0". */
+export function label(id: ActionId): string {
+  const c = keymap()[id]?.[0];
+  if (!c) return "";
+  return c
+    .split("+")
+    .map((p, i, all) => (i === all.length - 1 && p.length === 1 ? p.toUpperCase() : p))
+    .join("+")
+    .replace(/\+\+$/, "++");
+}

@@ -185,8 +185,11 @@ export function bounds(contours: Contour[]): [number, number, number, number] | 
   return x0 === Infinity ? null : [x0, y0, x1, y1];
 }
 
+/** Anything a contour can be traced onto: a canvas context or a Path2D. */
+export type PathSink = Pick<CanvasRenderingContext2D, "moveTo" | "lineTo" | "bezierCurveTo" | "quadraticCurveTo" | "closePath">;
+
 /** Trace one contour onto a canvas path; `tx` maps font units to canvas pixels. */
-export function traceContour(ctx: CanvasRenderingContext2D, c: Contour, tx: (x: number, y: number) => [number, number]) {
+export function traceContour(ctx: PathSink, c: Contour, tx: (x: number, y: number) => [number, number]) {
   let pts = c.points;
   if (!pts.length) return;
   let start = pts.findIndex(isOn);
@@ -287,4 +290,429 @@ export function penClose(contours: Contour[], pen: PenState): { contours: Contou
   first.smooth = false;
   c.closed = true;
   return { contours: next, pen: { contour: -1, out: null } };
+}
+
+// -- whole contours (Selection tool) -------------------------------------------
+
+/** Contour indices that have at least one selected point. */
+export function selectedContours(sel: Set<PointKey>): Set<number> {
+  return new Set([...sel].map((k) => parseKey(k)[0]));
+}
+
+/** Every point key of the given contours. */
+export function contourKeys(contours: Contour[], indices: Iterable<number>): Set<PointKey> {
+  const out = new Set<PointKey>();
+  for (const ci of indices) contours[ci]?.points.forEach((_, pi) => out.add(key(ci, pi)));
+  return out;
+}
+
+/** Append copies of the given contours; returns the new contours and the indices of the copies. */
+export function duplicateContours(contours: Contour[], indices: Iterable<number>): { contours: Contour[]; copies: number[] } {
+  const next = clone(contours);
+  const copies: number[] = [];
+  for (const ci of [...indices].sort((a, b) => a - b)) {
+    const c = contours[ci];
+    if (!c) continue;
+    next.push({ closed: c.closed, points: c.points.map((p) => ({ ...p })) });
+    copies.push(next.length - 1);
+  }
+  return { contours: next, copies };
+}
+
+// -- constraints ---------------------------------------------------------------
+
+/** Snap (x, y) so the line from (ox, oy) runs at a multiple of 45 degrees, keeping its projected length. */
+export function constrain45(ox: number, oy: number, x: number, y: number): { x: number; y: number } {
+  const dx = x - ox;
+  const dy = y - oy;
+  const step = Math.PI / 4;
+  const a = Math.round(Math.atan2(dy, dx) / step) * step;
+  const len = dx * Math.cos(a) + dy * Math.sin(a);
+  return { x: ox + Math.cos(a) * len, y: oy + Math.sin(a) * len };
+}
+
+// -- shapes (Rectangle and Ellipse tools) ---------------------------------------
+
+/** Box from a drag: Shift makes it square, Alt grows it from the start point as the center. */
+export function shapeBox(sx: number, sy: number, ex: number, ey: number, square: boolean, fromCenter: boolean): [number, number, number, number] {
+  let w = ex - sx;
+  let h = ey - sy;
+  if (square) {
+    const s = Math.max(Math.abs(w), Math.abs(h));
+    w = Math.sign(w || 1) * s;
+    h = Math.sign(h || 1) * s;
+  }
+  const [x0, y0, x1, y1] = fromCenter ? [sx - w, sy - h, sx + w, sy + h] : [sx, sy, sx + w, sy + h];
+  return [round(Math.min(x0, x1)), round(Math.min(y0, y1)), round(Math.max(x0, x1)), round(Math.max(y0, y1))];
+}
+
+/** Closed clockwise rectangle, starting at the bottom-left corner. */
+export function rectangleContour(x0: number, y0: number, x1: number, y1: number): Contour {
+  const corner = (x: number, y: number): OutlinePoint => ({ x, y, type: "line", smooth: false });
+  return { closed: true, points: [corner(x0, y0), corner(x0, y1), corner(x1, y1), corner(x1, y0)] };
+}
+
+const KAPPA = 0.5523; // handle length of a circular quarter arc, as a share of the radius
+
+/** Closed clockwise ellipse with its four on-curve points on the extrema, starting at the left. */
+export function ellipseContour(x0: number, y0: number, x1: number, y1: number): Contour {
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const rx = (x1 - x0) / 2;
+  const ry = (y1 - y0) / 2;
+  const kx = rx * KAPPA;
+  const ky = ry * KAPPA;
+  const on = (x: number, y: number): OutlinePoint => ({ x: round(x), y: round(y), type: "curve", smooth: true });
+  const off = (x: number, y: number): OutlinePoint => ({ x: round(x), y: round(y) });
+  // Clockwise with y up: left -> top -> right -> bottom. Each on-curve point follows the two handles leading into it;
+  // the handles into the first point close the contour at the end of the list.
+  return {
+    closed: true,
+    points: [
+      on(cx - rx, cy),
+      off(cx - rx, cy + ky), off(cx - kx, cy + ry), on(cx, cy + ry),
+      off(cx + kx, cy + ry), off(cx + rx, cy + ky), on(cx + rx, cy),
+      off(cx + rx, cy - ky), off(cx + kx, cy - ry), on(cx, cy - ry),
+      off(cx - kx, cy - ry), off(cx - rx, cy - ky),
+    ],
+  };
+}
+
+// -- nodes: a contour as on-curve points with the handles leading into each -------
+
+interface Node {
+  on: OutlinePoint;
+  handles: OutlinePoint[]; // off-curve points of the segment that ends at `on` (none for a line or an open start)
+  index: number; // index of `on` in the original point list
+}
+
+function toNodes(c: Contour): Node[] {
+  const n = c.points.length;
+  const first = c.points.findIndex(isOn);
+  if (first < 0) return [];
+  const nodes: Node[] = [];
+  let pending: OutlinePoint[] = [];
+  for (let k = 0; k < n; k++) {
+    const i = (first + k) % n;
+    if (!c.closed && i < first) break;
+    const p = c.points[i];
+    if (!isOn(p)) pending.push({ ...p });
+    else {
+      nodes.push({ on: { ...p }, handles: pending, index: i });
+      pending = [];
+    }
+  }
+  if (c.closed && nodes.length) nodes[0].handles = pending; // handles at the end of the list lead back to the start
+  return nodes;
+}
+
+function fromNodes(closed: boolean, nodes: Node[]): Contour {
+  const points: OutlinePoint[] = [];
+  nodes.forEach((nd, k) => {
+    if (k > 0) points.push(...nd.handles);
+    points.push(nd.on);
+  });
+  if (closed && nodes.length) points.push(...nodes[0].handles);
+  return { closed, points };
+}
+
+type Pt = { x: number; y: number };
+const lerp = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+function cubicAt(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: number): Pt {
+  const u = 1 - t;
+  return {
+    x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+    y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+  };
+}
+
+/** Point on the segment ending at node k (k > 0, or any k on a closed contour). Lines and cubics only. */
+function segmentAt(nodes: Node[], k: number, t: number): Pt {
+  const a = nodes[(k - 1 + nodes.length) % nodes.length].on;
+  const b = nodes[k];
+  return b.handles.length === 2 ? cubicAt(a, b.handles[0], b.handles[1], b.on, t) : lerp(a, b.on, t);
+}
+
+const segmentKeys = (c: Contour, nodes: Node[]) => nodes.map((_, k) => k).filter((k) => c.closed || k > 0);
+
+/** Closest point of a contour's line and cubic segments to (x, y), in font units. */
+export function nearestOnContour(c: Contour, x: number, y: number): { node: number; t: number; dist: number } | null {
+  if (c.points.some((p) => p.type === "qcurve")) return null;
+  const nodes = toNodes(c);
+  let best: { node: number; t: number; dist: number } | null = null;
+  for (const k of segmentKeys(c, nodes)) {
+    let bt = 0;
+    let bd = Infinity;
+    for (let i = 0; i <= 48; i++) {
+      const q = segmentAt(nodes, k, i / 48);
+      const d = Math.hypot(q.x - x, q.y - y);
+      if (d < bd) [bd, bt] = [d, i / 48];
+    }
+    // Refine around the best sample.
+    for (let step = 1 / 96; step > 1e-4; step /= 2) {
+      for (const t of [bt - step, bt + step]) {
+        if (t < 0 || t > 1) continue;
+        const q = segmentAt(nodes, k, t);
+        const d = Math.hypot(q.x - x, q.y - y);
+        if (d < bd) [bd, bt] = [d, t];
+      }
+    }
+    if (!best || bd < best.dist) best = { node: k, t: bt, dist: bd };
+  }
+  return best;
+}
+
+/** Add an on-curve point on the segment ending at `node`, at parameter t, without changing the shape. */
+export function addAnchor(contours: Contour[], ci: number, node: number, t: number): { contours: Contour[]; point: number } {
+  const next = clone(contours);
+  const c = next[ci];
+  const nodes = toNodes(c);
+  const prev = nodes[(node - 1 + nodes.length) % nodes.length].on;
+  const b = nodes[node];
+  let inserted: Node;
+  if (b.handles.length === 2) {
+    // De Casteljau split.
+    const [p1, p2] = b.handles;
+    const a1 = lerp(prev, p1, t), m = lerp(p1, p2, t), b2 = lerp(p2, b.on, t);
+    const a2 = lerp(a1, m, t), b1 = lerp(m, b2, t), mid = lerp(a2, b1, t);
+    const r = (p: Pt): OutlinePoint => ({ x: round(p.x), y: round(p.y) });
+    inserted = { on: { x: round(mid.x), y: round(mid.y), type: "curve", smooth: true }, handles: [r(a1), r(a2)], index: -1 };
+    b.handles = [r(b1), r(b2)];
+  } else {
+    const mid = lerp(prev, b.on, t);
+    inserted = { on: { x: round(mid.x), y: round(mid.y), type: "line", smooth: false }, handles: [], index: -1 };
+  }
+  nodes.splice(node, 0, inserted);
+  next[ci] = fromNodes(c.closed, nodes);
+  const point = next[ci].points.indexOf(nodes[node].on);
+  return { contours: next, point };
+}
+
+/** Remove the on-curve point at `pi` and refit the neighbouring segments so the shape stays close. */
+export function removeAnchorKeepShape(contours: Contour[], ci: number, pi: number): Contour[] {
+  const c = contours[ci];
+  const nodes = toNodes(c);
+  const k = nodes.findIndex((nd) => nd.index === pi);
+  const open = !c.closed;
+  if (k < 0 || c.points.some((p) => p.type === "qcurve") || nodes.length <= (open ? 2 : 3) || (open && (k === 0 || k === nodes.length - 1))) {
+    return deleteSelection(contours, new Set([key(ci, pi)]));
+  }
+  const n = nodes.length;
+  const kp = (k - 1 + n) % n;
+  const kn = (k + 1) % n;
+  const p0 = nodes[kp].on;
+  const p3 = nodes[kn].on;
+  const mid = nodes[k];
+  const nextNode = nodes[kn];
+  const straight = mid.handles.length < 2 && nextNode.handles.length < 2;
+  let handles: OutlinePoint[] = [];
+  if (!straight) {
+    // Sample the two segments being merged, parameterised by arc length.
+    const samples: Pt[] = [];
+    for (const seg of [k, kn]) for (let i = 0; i <= 16; i++) if (!(seg === kn && i === 0)) samples.push(segmentAt(nodes, seg, i / 16));
+    const lens = [0];
+    for (let i = 1; i < samples.length; i++) lens.push(lens[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y));
+    const total = lens[lens.length - 1] || 1;
+    // Keep the outer tangents; solve for the two handle lengths by least squares.
+    const dir = (from: Pt, to: Pt): Pt => {
+      const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+      return { x: (to.x - from.x) / d, y: (to.y - from.y) / d };
+    };
+    const d1 = dir(p0, mid.handles.length === 2 ? mid.handles[0] : mid.on);
+    const d2 = dir(p3, nextNode.handles.length === 2 ? nextNode.handles[1] : mid.on);
+    let s11 = 0, s12 = 0, s22 = 0, r1 = 0, r2 = 0;
+    samples.forEach((q, i) => {
+      const t = lens[i] / total;
+      const u = 1 - t;
+      const A1 = 3 * u * u * t, A2 = 3 * u * t * t;
+      const bx = (u * u * u + A1) * p0.x + (A2 + t * t * t) * p3.x;
+      const by = (u * u * u + A1) * p0.y + (A2 + t * t * t) * p3.y;
+      const ex = q.x - bx, ey = q.y - by;
+      const v1x = A1 * d1.x, v1y = A1 * d1.y, v2x = A2 * d2.x, v2y = A2 * d2.y;
+      s11 += v1x * v1x + v1y * v1y; s12 += v1x * v2x + v1y * v2y; s22 += v2x * v2x + v2y * v2y;
+      r1 += v1x * ex + v1y * ey; r2 += v2x * ex + v2y * ey;
+    });
+    const det = s11 * s22 - s12 * s12;
+    const chord = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+    let a = det ? (r1 * s22 - r2 * s12) / det : chord / 3;
+    let b = det ? (s11 * r2 - s12 * r1) / det : chord / 3;
+    if (!(a > 0) || !(b > 0)) a = b = chord / 3;
+    handles = [
+      { x: round(p0.x + d1.x * a), y: round(p0.y + d1.y * a) },
+      { x: round(p3.x + d2.x * b), y: round(p3.y + d2.y * b) },
+    ];
+  }
+  nextNode.handles = handles;
+  nextNode.on = { ...nextNode.on, type: handles.length ? "curve" : "line" };
+  nodes.splice(k, 1);
+  const next = clone(contours);
+  next[ci] = fromNodes(c.closed, nodes);
+  return next;
+}
+
+/** Anchor Point tool, click: make a point a corner by pulling its handles back onto it. */
+export function retractHandles(contours: Contour[], ci: number, pi: number): Contour[] {
+  const c = contours[ci];
+  const nodes = toNodes(c);
+  const k = nodes.findIndex((nd) => nd.index === pi);
+  if (k < 0 || c.points.some((p) => p.type === "qcurve")) return contours;
+  const n = nodes.length;
+  const me = nodes[k];
+  const after = c.closed || k + 1 < n ? nodes[(k + 1) % n] : null;
+  if (me.handles.length === 2) me.handles[1] = { x: me.on.x, y: me.on.y };
+  if (after && after.handles.length === 2) after.handles[0] = { x: me.on.x, y: me.on.y };
+  // A segment whose handles both sit on their anchors is a straight line.
+  nodes.forEach((nd, j) => {
+    if (nd.handles.length !== 2) return;
+    const prev = nodes[(j - 1 + n) % n].on;
+    const [h1, h2] = nd.handles;
+    if (h1.x === prev.x && h1.y === prev.y && h2.x === nd.on.x && h2.y === nd.on.y) {
+      nd.handles = [];
+      nd.on = { ...nd.on, type: "line" };
+    }
+  });
+  me.on = { ...me.on, smooth: false };
+  const next = clone(contours);
+  next[ci] = fromNodes(c.closed, nodes);
+  return next;
+}
+
+/** Anchor Point tool, drag: pull symmetric smooth handles out of a point, toward (hx, hy). */
+export function pullHandles(contours: Contour[], ci: number, pi: number, hx: number, hy: number): Contour[] {
+  const c = contours[ci];
+  const nodes = toNodes(c);
+  const k = nodes.findIndex((nd) => nd.index === pi);
+  if (k < 0 || c.points.some((p) => p.type === "qcurve")) return contours;
+  const n = nodes.length;
+  const me = nodes[k];
+  const before = c.closed || k > 0 ? nodes[(k - 1 + n) % n] : null;
+  const after = c.closed || k + 1 < n ? nodes[(k + 1) % n] : null;
+  const out = { x: round(hx), y: round(hy) };
+  const inn = { x: round(2 * me.on.x - hx), y: round(2 * me.on.y - hy) };
+  if (before) {
+    if (me.handles.length !== 2) me.handles = [{ x: round(before.on.x + (me.on.x - before.on.x) / 3), y: round(before.on.y + (me.on.y - before.on.y) / 3) }, inn];
+    else me.handles[1] = inn;
+    me.on = { ...me.on, type: "curve" };
+  }
+  if (after) {
+    if (after.handles.length !== 2) after.handles = [out, { x: round(after.on.x + (me.on.x - after.on.x) / 3), y: round(after.on.y + (me.on.y - after.on.y) / 3) }];
+    else after.handles[0] = out;
+    after.on = { ...after.on, type: "curve" };
+  }
+  me.on = { ...me.on, smooth: !!(before && after) };
+  const next = clone(contours);
+  next[ci] = fromNodes(c.closed, nodes);
+  return next;
+}
+
+/** Join: close an open contour whose two end points are selected, or connect the ends of two open contours. */
+export function joinEnds(contours: Contour[], sel: Set<PointKey>): Contour[] | null {
+  const ends = [...sel].map(parseKey).filter(([ci, pi]) => {
+    const c = contours[ci];
+    return c && !c.closed && (pi === 0 || pi === c.points.length - 1);
+  });
+  if (ends.length !== 2) return null;
+  const [[ca, pa], [cb, pb]] = ends;
+  const next = clone(contours);
+  if (ca === cb) {
+    if (pa === pb) return null;
+    const c = next[ca];
+    const first = c.points[0];
+    const last = c.points[c.points.length - 1];
+    if (first.x === last.x && first.y === last.y) c.points.pop(); // the ends meet: merge them
+    first.type = "line";
+    c.closed = true;
+    return next;
+  }
+  // Orient so contour A ends at its selected point and contour B starts at its selected point.
+  const reverse = (c: Contour): Contour => {
+    const nodes = toNodes(c).reverse();
+    const out: Node[] = nodes.map((nd, k) => ({
+      on: { ...nd.on, type: k === 0 ? "move" : (nodes[k - 1].handles.length === 2 ? "curve" : "line") },
+      handles: k === 0 ? [] : [...nodes[k - 1].handles].reverse(),
+      index: -1,
+    }));
+    return fromNodes(false, out);
+  };
+  let a = next[ca];
+  let b = next[cb];
+  if (pa === 0) a = reverse(a);
+  if (pb !== 0) b = reverse(b);
+  const joined: Contour = { closed: false, points: [...a.points, ...b.points.map((p, i) => (i === 0 ? { ...p, type: "line" as const } : p))] };
+  return [...next.filter((_, i) => i !== ca && i !== cb), joined];
+}
+
+// -- transforms ------------------------------------------------------------------
+
+/** 2×2 matrix [a, b, c, d] applied around an origin: x' = ox + a·dx + c·dy, y' = oy + b·dx + d·dy. */
+export type Mat = [number, number, number, number];
+
+/** Transform the selection; on-curve points take their handles along. */
+export function transformSelection(contours: Contour[], sel: Set<PointKey>, m: Mat, ox: number, oy: number): Contour[] {
+  const next = clone(contours);
+  const moving = new Set<PointKey>(sel);
+  for (const k of sel) {
+    const [ci, pi] = parseKey(k);
+    const c = next[ci];
+    if (c?.points[pi] && isOn(c.points[pi])) handlesOf(c, pi).forEach((h) => moving.add(key(ci, h)));
+  }
+  for (const k of moving) {
+    const [ci, pi] = parseKey(k);
+    const p = next[ci]?.points[pi];
+    if (!p) continue;
+    const dx = p.x - ox;
+    const dy = p.y - oy;
+    p.x = round(ox + m[0] * dx + m[2] * dy);
+    p.y = round(oy + m[1] * dx + m[3] * dy);
+  }
+  // A mirror (negative determinant) reverses direction; flip whole contours back so outer stays clockwise.
+  if (m[0] * m[3] - m[1] * m[2] < 0) {
+    for (const ci of selectedContours(sel)) {
+      const c = next[ci];
+      if (c && c.closed && c.points.every((_, pi) => moving.has(key(ci, pi)))) next[ci] = reverseContour(c);
+    }
+  }
+  return next;
+}
+
+/** The same contour drawn the other way round. */
+export function reverseContour(c: Contour): Contour {
+  const nodes = toNodes(c);
+  if (!nodes.length) return c;
+  const n = nodes.length;
+  // Walking backwards, the segment into node j comes from node j+1, with that node's handles reversed.
+  const order = c.closed ? [0, ...Array.from({ length: n - 1 }, (_, i) => n - 1 - i)] : Array.from({ length: n }, (_, i) => n - 1 - i);
+  const out: Node[] = order.map((j, k) => {
+    const from = c.closed ? nodes[(j + 1) % n] : nodes[j + 1];
+    const handles = from && (c.closed || k > 0) ? [...from.handles].reverse() : [];
+    const type = !c.closed && k === 0 ? "move" : from && from.handles.length === 2 ? "curve" : from?.handles.length ? from.on.type : "line";
+    return { on: { ...nodes[j].on, type: type as OutlinePoint["type"] }, handles, index: -1 };
+  });
+  return fromNodes(c.closed, out);
+}
+
+export const rotation = (deg: number): Mat => {
+  const r = (deg * Math.PI) / 180;
+  return [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r)];
+};
+export const scaling = (sx: number, sy: number): Mat => [sx, 0, 0, sy];
+/** Mirror across a line through the origin at `deg` degrees (0 = horizontal axis, 90 = vertical axis). */
+export const reflection = (deg: number): Mat => {
+  const r = (2 * deg * Math.PI) / 180;
+  return [Math.cos(r), Math.sin(r), Math.sin(r), -Math.cos(r)];
+};
+
+/** Bounds of the selected points and their handles. */
+export function selectionBounds(contours: Contour[], sel: Set<PointKey>): [number, number, number, number] | null {
+  const pts: OutlinePoint[] = [];
+  for (const k of sel) {
+    const [ci, pi] = parseKey(k);
+    const c = contours[ci];
+    const p = c?.points[pi];
+    if (!p) continue;
+    pts.push(p);
+    if (isOn(p)) handlesOf(c, pi).forEach((h) => pts.push(c.points[h]));
+  }
+  return bounds([{ closed: false, points: pts }]);
 }

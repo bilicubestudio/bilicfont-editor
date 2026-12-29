@@ -62,6 +62,11 @@ export interface History {
   redoLabel: string | null;
 }
 
+/** Pathfinder and clean-up operations of glyph.pathOp. */
+export type PathOp =
+  | "unite" | "minusFront" | "intersect" | "exclude"
+  | "removeOverlap" | "addExtrema" | "simplify" | "correctDirection" | "reverse" | "round";
+
 export interface GlyphData {
   name: string;
   unicode: number | null;
@@ -347,6 +352,8 @@ export const engine = {
   setOutline: (fontId: string, name: string, contours: Contour[], opts: { layer?: string; width?: number; label?: string } = {}) =>
     call<GlyphData>("glyph.setOutline", { fontId, name, contours, ...opts }),
   setWidth: (fontId: string, name: string, width: number) => call<GlyphData>("glyph.setWidth", { fontId, name, width }),
+  pathOp: (fontId: string, name: string, op: PathOp, opts: { contours?: number[]; layer?: string } = {}) =>
+    call<GlyphData & { resultContours: number[] }>("glyph.pathOp", { fontId, name, op, ...opts }),
   addGlyphs: (fontId: string, unicodes: number[]) =>
     call<{ added: string[]; history: History }>("font.addGlyphs", { fontId, unicodes }),
   history: (fontId: string) => call<History>("font.history", { fontId }),

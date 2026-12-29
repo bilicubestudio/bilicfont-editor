@@ -165,6 +165,91 @@ def glyph_set_width(session: Session, fontId: str, name: str, width: float) -> d
     return _glyph_payload(entry, name, DEFAULT_LAYER)
 
 
+PATHFINDER = {"unite", "minusFront", "intersect", "exclude"}
+CLEANUPS = {"removeOverlap", "addExtrema", "simplify", "correctDirection", "reverse", "round"}
+PATH_LABELS = {
+    "unite": "Unite", "minusFront": "Minus front", "intersect": "Intersect", "exclude": "Exclude overlap",
+    "removeOverlap": "Remove overlap", "addExtrema": "Add extrema", "simplify": "Simplify",
+    "correctDirection": "Correct direction", "reverse": "Reverse direction", "round": "Round to integers",
+}
+
+
+def _path_op(ff, op: str, picked: list, quadratic: bool) -> list:
+    """Run one Pathfinder or clean-up operation on a list of contour dicts; returns contour dicts."""
+
+    def layer(contours):
+        return contours_to_layer(ff, contours, quadratic)
+
+    if op == "unite":
+        out = layer(picked)
+        out.removeOverlap()
+    elif op == "intersect":
+        out = layer(picked)
+        out.intersect()
+    elif op == "minusFront":
+        # The front (last) contour is cut out of the rest. FontForge's a.exclude(b) leaves b minus a.
+        base = layer(picked[:-1])
+        base.removeOverlap()
+        out = layer(picked[-1:])
+        out.exclude(base)
+    elif op == "exclude":
+        # Keep what is covered once: the union minus the intersection.
+        union = layer(picked)
+        union.removeOverlap()
+        out = layer(picked)
+        out.intersect()
+        out.exclude(union)
+    else:
+        out = layer(picked)
+        {"removeOverlap": out.removeOverlap, "addExtrema": out.addExtrema, "simplify": out.simplify,
+         "correctDirection": out.correctDirection, "reverse": out.reverseDirection, "round": out.round}[op]()
+    if op in PATHFINDER:
+        out.correctDirection()
+        out.round()
+    return [contour_to_dict(c) for c in out]
+
+
+@command(
+    "glyph.pathOp",
+    "Pathfinder and path clean-ups on some contours of a glyph layer, in one undo step. op: unite, minusFront "
+    "(the last selected contour is cut out of the others), intersect, exclude (keep areas covered once), "
+    "removeOverlap, addExtrema, simplify, correctDirection, reverse, round. contours: indices to work on, "
+    "default all; Pathfinder needs at least two. The results replace them at the end of the contour list",
+    mutates=True,
+    fontId=Param(str), name=Param(str), op=Param(str),
+    contours=Param(list, False, "contour indices, default all"), layer=Param(str, False, "default Fore"),
+)
+def glyph_path_op(session: Session, fontId: str, name: str, op: str, contours: list | None = None,
+                  layer: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
+    glyph = _glyph(entry, name)
+    if op not in PATHFINDER | CLEANUPS:
+        raise EngineError(f"unknown op '{op}'; use {sorted(PATHFINDER | CLEANUPS)}", "invalid_params")
+    current = [contour_to_dict(c) for c in glyph.layers[layer]]
+    indices = sorted({i for i in contours if isinstance(i, int)}) if contours else list(range(len(current)))
+    if any(i < 0 or i >= len(current) for i in indices):
+        raise EngineError("contour index out of range", "invalid_params", {"contours": len(current)})
+    if op in PATHFINDER and len(indices) < 2:
+        raise EngineError("Pathfinder needs at least two contours", "invalid_params")
+    picked = [current[i] for i in indices]
+    if op in PATHFINDER and not all(c.get("closed") for c in picked):
+        raise EngineError("Pathfinder works on closed contours only", "invalid_params")
+    quadratic = bool(glyph.layers[layer].is_quadratic)
+    result = _path_op(session.fontforge, op, picked, quadratic)
+    kept = [c for i, c in enumerate(current) if i not in set(indices)]
+
+    before = _snapshot(glyph, layer)
+    _write(session, entry, name, layer, kept + result)
+    after = _snapshot(entry.font[name], layer)
+    _commit(session, entry, f"{PATH_LABELS[op]} in {name}", [name],
+            lambda: _restore(session, entry, name, before),
+            lambda: _restore(session, entry, name, after))
+    payload = _glyph_payload(entry, name, layer)
+    payload["resultContours"] = list(range(len(kept), len(kept) + len(result)))
+    return payload
+
+
 @command(
     "font.addGlyphs", "Add empty glyphs for Unicode code points; existing ones are skipped", mutates=True,
     fontId=Param(str), unicodes=Param(list, True, "code points as integers"),

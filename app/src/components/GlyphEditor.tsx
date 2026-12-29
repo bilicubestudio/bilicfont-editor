@@ -3,10 +3,15 @@ import { engine, type Contour, type GlyphData, type LayerInfo } from "../engine"
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import {
+  anchorOf,
   bounds,
   clone,
+  constrain45,
+  contourKeys,
   deleteSelection,
   dragHandle,
+  duplicateContours,
+  ellipseContour,
   isOn,
   key,
   makeSmooth,
@@ -15,27 +20,69 @@ import {
   penAdd,
   penClose,
   penDrag,
+  rectangleContour,
+  selectedContours,
+  shapeBox,
   traceContour,
   type PenState,
   type PointKey,
 } from "../editor/geometry";
+import { actionFor, label, type ActionId, type ToolId } from "../editor/keymap";
+import {
+  Circle, Hand, MousePointer2, PenTool, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract,
+  SquaresUnite, ZoomIn, type LucideIcon,
+} from "lucide-react";
+import type { PathOp } from "../engine";
 
-type Tool = "select" | "pen";
+type Tool = ToolId;
 interface View {
   scale: number;
   ox: number;
   oy: number;
 }
 type Drag =
-  | { kind: "move"; sx: number; sy: number; base: Contour[]; moved: boolean }
+  // `revert` is the outline before an Alt+drag duplicate, restored when the mouse doesn't move.
+  | { kind: "move"; sx: number; sy: number; base: Contour[]; moved: boolean; revert?: Contour[] }
   | { kind: "handle"; ci: number; pi: number; base: Contour[]; moved: boolean }
   | { kind: "marquee"; sx: number; sy: number; ex: number; ey: number; additive: boolean }
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   | { kind: "width"; base: number }
-  | { kind: "pen"; sx: number; sy: number; dragging: boolean };
+  | { kind: "pen"; sx: number; sy: number; dragging: boolean }
+  | { kind: "shape"; shape: "rectangle" | "ellipse"; fx: number; fy: number; ex: number; ey: number; square: boolean; center: boolean };
+
+/** Toolbar order and labels; the keys come from the keymap. */
+const TOOLS: { id: Tool; name: string; hint: string; Icon: LucideIcon }[] = [
+  { id: "selection", name: "Selection", hint: "select and move whole contours; Alt+drag duplicates", Icon: MousePointer2 },
+  { id: "direct", name: "Direct Selection", hint: "select and move points and handles", Icon: SplinePointer },
+  { id: "pen", name: "Pen", hint: "click for corners, drag for curves", Icon: PenTool },
+  { id: "rectangle", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
+  { id: "ellipse", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
+  { id: "hand", name: "Hand", hint: "drag to pan; hold Space in any tool", Icon: Hand },
+  { id: "zoom", name: "Zoom", hint: "click to zoom in, Alt+click to zoom out", Icon: ZoomIn },
+];
+
+const PATHFINDER: { op: PathOp; name: string; hint: string; Icon: LucideIcon }[] = [
+  { op: "unite", name: "Unite", hint: "merge the selected contours into one shape", Icon: SquaresUnite },
+  { op: "minusFront", name: "Minus front", hint: "cut the front (last drawn) contour out of the others", Icon: SquaresSubtract },
+  { op: "intersect", name: "Intersect", hint: "keep only the area the selected contours share", Icon: SquaresIntersect },
+  { op: "exclude", name: "Exclude overlap", hint: "keep the areas covered once, cutting out the overlap", Icon: SquaresExclude },
+];
+
+const PATH_MENU: { op: PathOp; name: string }[] = [
+  { op: "removeOverlap", name: "Remove overlap" },
+  { op: "addExtrema", name: "Add extrema" },
+  { op: "simplify", name: "Simplify" },
+  { op: "correctDirection", name: "Correct direction" },
+  { op: "reverse", name: "Reverse direction" },
+  { op: "round", name: "Round to integers" },
+];
 
 const HIT = 7; // px
 const NO_PEN: PenState = { contour: -1, out: null };
+
+// An off-screen canvas for contour hit tests; its identity transform keeps them in CSS pixels.
+let hitCanvasEl: HTMLCanvasElement | null = null;
+const hitCanvas = () => (hitCanvasEl ??= document.createElement("canvas"));
 
 function css(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -59,7 +106,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [contours, setContours] = useState<Contour[]>([]);
   const [width, setWidth] = useState(0);
   const [sel, setSel] = useState<Set<PointKey>>(new Set());
-  const [tool, setTool] = useState<Tool>("select");
+  const [tool, setTool] = useState<Tool>("direct");
+  const [altDown, setAltDown] = useState(false);
   const [pen, setPen] = useState<PenState>(NO_PEN);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
@@ -152,8 +200,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
-  const zoomBy = (k: number) =>
-    setView((v) => (v ? { scale: v.scale * k, ox: size.w / 2 - (size.w / 2 - v.ox) * k, oy: size.h / 2 - (size.h / 2 - v.oy) * k } : v));
+  /** Zoom by `k` around a point on screen (the middle of the canvas by default). */
+  const zoomAt = (k: number, cx = size.w / 2, cy = size.h / 2) =>
+    setView((v) => {
+      if (!v) return v;
+      const scale = Math.min(40, Math.max(0.01, v.scale * k));
+      const r = scale / v.scale;
+      return { scale, ox: cx - (cx - v.ox) * r, oy: cy - (cy - v.oy) * r };
+    });
+  const zoomBy = (k: number) => zoomAt(k);
+  /** 1 font unit = 1 pixel, keeping the middle of the canvas in place. */
+  const actualSize = () => view && zoomAt(1 / view.scale);
 
   // -- committing ---------------------------------------------------------------
   const commit = useCallback(
@@ -214,6 +271,23 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     [contours, view],
   );
 
+  /** Topmost contour under a screen point: on its outline, or inside it when it is closed. */
+  const hitContour = useCallback(
+    (sx: number, sy: number): number | null => {
+      if (!view) return null;
+      const ctx = hitCanvas().getContext("2d")!;
+      ctx.lineWidth = HIT * 2;
+      const tx = (x: number, y: number): [number, number] => [view.ox + x * view.scale, view.oy - y * view.scale];
+      for (let ci = contours.length - 1; ci >= 0; ci--) {
+        const path = new Path2D();
+        traceContour(path, contours[ci], tx);
+        if (ctx.isPointInStroke(path, sx, sy) || (contours[ci].closed && ctx.isPointInPath(path, sx, sy, "nonzero"))) return ci;
+      }
+      return null;
+    },
+    [contours, view],
+  );
+
   const pos = (e: React.MouseEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();
     return { sx: e.clientX - r.left, sy: e.clientY - r.top };
@@ -224,13 +298,53 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (!view) return;
     canvasRef.current?.focus();
     const { sx, sy } = pos(e);
-    if (e.button === 1 || spaceDown) {
+    if (e.button === 1 || spaceDown || (e.button === 0 && tool === "hand")) {
       setDrag({ kind: "pan", sx, sy, ox: view.ox, oy: view.oy });
       return;
     }
     if (e.button !== 0) return;
     const hit = hitPoint(sx, sy);
     const f = toFont(sx, sy);
+
+    if (tool === "zoom") {
+      zoomAt(e.altKey ? 0.5 : 2, sx, sy);
+      return;
+    }
+
+    if (tool === "rectangle" || tool === "ellipse") {
+      setPen(NO_PEN);
+      setDrag({ kind: "shape", shape: tool, fx: f.x, fy: f.y, ex: f.x, ey: f.y, square: e.shiftKey, center: e.altKey });
+      return;
+    }
+
+    if (tool === "selection") {
+      const ci = hit ? hit[0] : hitContour(sx, sy);
+      if (ci != null) {
+        const current = selectedContours(sel);
+        let chosen = new Set(current);
+        if (e.shiftKey) {
+          if (chosen.has(ci)) {
+            chosen.delete(ci);
+            setSel(contourKeys(contours, chosen));
+            return;
+          }
+          chosen.add(ci);
+        } else if (!chosen.has(ci)) {
+          chosen = new Set([ci]);
+        }
+        if (e.altKey) {
+          // Alt+drag moves copies and leaves the originals in place.
+          const d = duplicateContours(contours, chosen);
+          setContours(d.contours);
+          setSel(contourKeys(d.contours, d.copies));
+          setDrag({ kind: "move", sx, sy, base: d.contours, moved: false, revert: contours });
+          return;
+        }
+        setSel(contourKeys(contours, chosen));
+        setDrag({ kind: "move", sx, sy, base: contours, moved: false });
+        return;
+      }
+    }
 
     if (tool === "pen") {
       const active = contours[pen.contour];
@@ -248,7 +362,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           return;
         }
       }
-      const r = penAdd(contours, pen, f.x, f.y);
+      let at = f;
+      if (e.shiftKey && active && !active.closed) {
+        const last = active.points[active.points.length - 1];
+        at = constrain45(last.x, last.y, f.x, f.y);
+      }
+      const r = penAdd(contours, pen, at.x, at.y);
       setContours(r.contours);
       setPen(r.pen);
       setSel(new Set([key(r.pen.contour, r.contours[r.pen.contour].points.length - 1)]));
@@ -301,9 +420,19 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (!drag.moved) setDrag({ ...drag, moved: true });
         break;
       }
-      case "handle":
-        setContours(dragHandle(drag.base, drag.ci, drag.pi, f.x, f.y, e.altKey));
+      case "handle": {
+        let at = f;
+        const rel = e.shiftKey ? anchorOf(drag.base[drag.ci], drag.pi) : null;
+        if (rel) {
+          const a = drag.base[drag.ci].points[rel.anchor];
+          at = constrain45(a.x, a.y, f.x, f.y);
+        }
+        setContours(dragHandle(drag.base, drag.ci, drag.pi, at.x, at.y, e.altKey));
         if (!drag.moved) setDrag({ ...drag, moved: true });
+        break;
+      }
+      case "shape":
+        setDrag({ ...drag, ex: f.x, ey: f.y, square: e.shiftKey, center: e.altKey });
         break;
       case "marquee":
         setDrag({ ...drag, ex: sx, ey: sy });
@@ -313,7 +442,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         break;
       case "pen":
         if (drag.dragging || Math.hypot(sx - drag.sx, sy - drag.sy) > 3) {
-          const r = penDrag(contours, pen, f.x, f.y);
+          const c = contours[pen.contour];
+          const p = c?.points[c.points.length - 1];
+          const at = e.shiftKey && p ? constrain45(p.x, p.y, f.x, f.y) : f;
+          const r = penDrag(contours, pen, at.x, at.y);
           setContours(r.contours);
           setPen(r.pen);
           if (!drag.dragging) setDrag({ ...drag, dragging: true });
@@ -324,8 +456,20 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   const onMouseUp = () => {
     if (!drag || !view) return;
-    if ((drag.kind === "move" || drag.kind === "handle") && drag.moved) {
-      commit(contours, drag.kind === "move" ? "Move points" : "Move handle");
+    if (drag.kind === "move" && !drag.moved && drag.revert) {
+      setContours(drag.revert);
+      setSel(new Set());
+    } else if ((drag.kind === "move" || drag.kind === "handle") && drag.moved) {
+      const label = drag.kind === "handle" ? "Move handle" : drag.revert ? "Duplicate contours" : tool === "selection" ? "Move contours" : "Move points";
+      commit(contours, label);
+    } else if (drag.kind === "shape") {
+      const [x0, y0, x1, y1] = shapeBox(drag.fx, drag.fy, drag.ex, drag.ey, drag.square, drag.center);
+      if (x1 - x0 >= 1 && y1 - y0 >= 1) {
+        const shape = drag.shape === "rectangle" ? rectangleContour(x0, y0, x1, y1) : ellipseContour(x0, y0, x1, y1);
+        const next = [...clone(contours), shape];
+        setSel(contourKeys(next, [next.length - 1]));
+        commit(next, drag.shape === "rectangle" ? "Draw rectangle" : "Draw ellipse");
+      }
     } else if (drag.kind === "pen") {
       commit(contours, "Draw");
     } else if (drag.kind === "width" && width !== drag.base) {
@@ -341,13 +485,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           if (px >= x0 && px <= x1 && py >= y0 && py <= y1) next.add(key(ci, pi));
         }),
       );
-      setSel(next);
+      // The Selection tool takes every contour the marquee touches as a whole.
+      setSel(tool === "selection" ? contourKeys(contours, selectedContours(next)) : next);
     }
     setDrag(null);
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    if (tool !== "select") return;
+    if (tool !== "direct") return;
     const { sx, sy } = pos(e);
     const hit = hitPoint(sx, sy);
     if (hit && isOn(contours[hit[0]].points[hit[1]])) {
@@ -361,19 +506,16 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   // -- keyboard -----------------------------------------------------------------
   const onKeyDown = (e: React.KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
+    if (e.key === "Alt") setAltDown(true);
     if (e.key === " ") {
       setSpaceDown(true);
       e.preventDefault();
       return;
     }
-    if (mod && e.key.toLowerCase() === "a") {
+    const action = actionFor(e);
+    if (action) {
       e.preventDefault();
-      setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi)))));
-      return;
-    }
-    if (mod && e.key === "0") {
-      e.preventDefault();
-      fit();
+      runAction(action);
       return;
     }
     if (mod) return; // leave Ctrl+Z, Ctrl+S, ... to the app shortcuts
@@ -398,14 +540,27 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       else closeGlyph();
       return;
     }
-    if (e.key === "v" || e.key === "V") setTool("select");
-    if (e.key === "p" || e.key === "P") setTool("pen");
-    if (e.key === "=" || e.key === "+") zoomBy(1.25);
-    if (e.key === "-") zoomBy(0.8);
+  };
+
+  const chooseTool = (t: Tool) => {
+    if (t !== "pen") setPen(NO_PEN);
+    setTool(t);
+  };
+
+  const runAction = (action: ActionId) => {
+    if (action.startsWith("tool.")) return chooseTool(action.slice(5) as Tool);
+    switch (action) {
+      case "view.zoomIn": return zoomBy(1.25);
+      case "view.zoomOut": return zoomBy(0.8);
+      case "view.fit": return fit();
+      case "view.actualSize": return actualSize();
+      case "edit.selectAll": return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi)))));
+    }
   };
 
   const onKeyUp = (e: React.KeyboardEvent) => {
     if (e.key === " ") setSpaceDown(false);
+    if (e.key === "Alt") setAltDown(false);
   };
 
   // -- drawing ------------------------------------------------------------------
@@ -558,6 +713,32 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       });
     });
 
+    // Shape being dragged out.
+    if (drag?.kind === "shape") {
+      const [x0, y0, x1, y1] = shapeBox(drag.fx, drag.fy, drag.ex, drag.ey, drag.square, drag.center);
+      const preview = drag.shape === "rectangle" ? rectangleContour(x0, y0, x1, y1) : ellipseContour(x0, y0, x1, y1);
+      ctx.beginPath();
+      traceContour(ctx, preview, tx);
+      ctx.fillStyle = c.fill;
+      ctx.fill("nonzero");
+      ctx.strokeStyle = c.select;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = c.muted;
+      ctx.fillText(`${x1 - x0} × ${y1 - y0}`, X(x1) + 6, Y(y0) - 2);
+    }
+
+    // Bounding box of the contours picked with the Selection tool.
+    if (tool === "selection" && sel.size) {
+      const picked = [...selectedContours(sel)].map((ci) => contours[ci]).filter(Boolean);
+      const bb = bounds(picked);
+      if (bb) {
+        ctx.strokeStyle = c.select;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(X(bb[0])) + 0.5, Math.round(Y(bb[3])) + 0.5, Math.round((bb[2] - bb[0]) * scale), Math.round((bb[3] - bb[1]) * scale));
+      }
+    }
+
     if (drag?.kind === "marquee") {
       ctx.setLineDash([3, 3]);
       ctx.strokeStyle = c.select;
@@ -579,6 +760,25 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     commit(moveSelection(contours, sel, axis === "x" ? d : 0, axis === "y" ? d : 0), "Move point");
   };
 
+  // -- Pathfinder and Path menu (run by the engine) -------------------------------
+  const pickedContours = [...selectedContours(sel)].filter((ci) => contours[ci]).sort((a, b) => a - b);
+  const canPathfind = pickedContours.length >= 2 && pickedContours.every((ci) => contours[ci].closed);
+  const runPathOp = (op: PathOp) => {
+    const target = pickedContours.length ? pickedContours : undefined; // the Path menu works on all when none is picked
+    commitChain.current = commitChain.current.then(async () => {
+      try {
+        const g = await engine.pathOp(fontId, glyphName, op, { contours: target, layer });
+        setData(g);
+        setContours(g.contours);
+        setHistory(fontId, g.history);
+        setPen(NO_PEN);
+        setSel(target ? contourKeys(g.contours, g.resultContours) : new Set());
+      } catch (err) {
+        useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  };
+
   const copyToBackground = () => {
     const back = layers.find((l) => l.background && l.name !== layer)?.name;
     if (!back) return;
@@ -593,7 +793,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     });
   };
 
-  const cursorStyle = drag?.kind === "pan" ? "grabbing" : spaceDown ? "grab" : tool === "pen" ? "crosshair" : "default";
+  const cursorStyle =
+    drag?.kind === "pan" ? "grabbing"
+    : spaceDown || tool === "hand" ? "grab"
+    : tool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
+    : tool === "pen" || tool === "rectangle" || tool === "ellipse" ? "crosshair"
+    : "default";
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   return (
@@ -602,15 +807,23 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         <button className="back" onClick={closeGlyph} title="Back to the font overview (Esc)">All glyphs</button>
         <span className="glyph-title">{glyphName}</span>
         <span className="sep" />
-        <div className="segmented" role="radiogroup" aria-label="Tool">
-          <button role="radio" aria-checked={tool === "select"} className={tool === "select" ? "on" : ""} onClick={() => setTool("select")} title="Select and move points (V)">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2l8.5 6.5-4 .6 2.2 4.4-1.6.8-2.2-4.4L3.5 13z" /></svg>
-            Select
-          </button>
-          <button role="radio" aria-checked={tool === "pen"} className={tool === "pen" ? "on" : ""} onClick={() => setTool("pen")} title="Draw contours: click for corners, drag for curves (P)">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l4.5 7-4.5 6-4.5-6z M8 1.5v6.5 M8 9.5a1 1 0 1 0 0 .01" /></svg>
-            Pen
-          </button>
+        <div className="segmented tools" role="radiogroup" aria-label="Tool">
+          {TOOLS.map((t) => (
+            <button
+              key={t.id}
+              role="radio"
+              aria-checked={tool === t.id}
+              aria-label={t.name}
+              className={tool === t.id ? "on" : ""}
+              onClick={() => {
+                chooseTool(t.id);
+                canvasRef.current?.focus();
+              }}
+              title={`${t.name} (${label(`tool.${t.id}`)}): ${t.hint}`}
+            >
+              <t.Icon size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          ))}
         </div>
         <span className="sep" />
         <label className="bar-field">
@@ -638,9 +851,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         ) : null}
         <span className="spacer" />
         <span className="bar-note coords">{cursor ? `${cursor.x}, ${cursor.y}` : ""}</span>
-        <button onClick={() => zoomBy(0.8)} title="Zoom out (-)" aria-label="Zoom out">−</button>
-        <button onClick={fit} title="Fit glyph (Ctrl+0)">Fit</button>
-        <button onClick={() => zoomBy(1.25)} title="Zoom in (+)" aria-label="Zoom in">+</button>
+        <button onClick={() => zoomBy(0.8)} title={`Zoom out (${label("view.zoomOut")})`} aria-label="Zoom out">−</button>
+        <button onClick={fit} title={`Fit glyph (${label("view.fit")})`}>Fit</button>
+        <button onClick={() => zoomBy(1.25)} title={`Zoom in (${label("view.zoomIn")})`} aria-label="Zoom in">+</button>
       </div>
       <div className="editor-canvas" ref={wrapRef}>
         <canvas
@@ -657,11 +870,40 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           onDoubleClick={onDoubleClick}
           onKeyDown={onKeyDown}
           onKeyUp={onKeyUp}
-          onBlur={() => setSpaceDown(false)}
+          onBlur={() => {
+            setSpaceDown(false);
+            setAltDown(false);
+          }}
           aria-label={`Outline of ${glyphName}`}
         />
-        {data && contours.length === 0 && !data.componentContours.length && tool === "select" ? (
-          <div className="editor-hint">This glyph is empty. Press P and click to draw; drag to make curves.</div>
+        {contours.length ? (
+          <aside className="path-panel" aria-label="Pathfinder and path">
+            <h3>Pathfinder</h3>
+            <div className="path-row">
+              {PATHFINDER.map((p) => (
+                <button
+                  key={p.op}
+                  onClick={() => runPathOp(p.op)}
+                  disabled={!canPathfind}
+                  aria-label={p.name}
+                  title={canPathfind ? `${p.name}: ${p.hint}` : `${p.name}: select two or more closed contours first`}
+                >
+                  <p.Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            <h3>Path</h3>
+            <div className="path-menu">
+              {PATH_MENU.map((p) => (
+                <button key={p.op} onClick={() => runPathOp(p.op)} title={pickedContours.length ? "Selected contours" : "All contours of this layer"}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </aside>
+        ) : null}
+        {data && contours.length === 0 && !data.componentContours.length && (tool === "selection" || tool === "direct") ? (
+          <div className="editor-hint">This glyph is empty. Press P to draw with the pen, M for a rectangle or L for an ellipse.</div>
         ) : null}
       </div>
     </section>

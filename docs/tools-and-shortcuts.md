@@ -1,0 +1,55 @@
+# Glyph editor tools and shortcuts
+
+The glyph editor follows the tools and shortcuts of mainstream vector illustration apps, so people who
+draw in Adobe Illustrator feel at home, and adds what a font editor needs (metrics, extrema, contour
+direction). Illustrator, FontLab, VectorCraft and VectorScribe are references for *behavior* only:
+everything here is written from scratch, and no code, icons or branded names are taken from them.
+
+Shortcuts live in a keymap (`app/src/editor/keymap.ts`). The default preset is **Illustrator**; a
+user's own bindings override it and are kept in local storage under `bilic.keymap`.
+
+## Tools
+
+| Tool | Key | Behavior | Milestone |
+|---|---|---|---|
+| Selection | `V` | Click a contour (its outline or its inside) to select the whole contour; Shift adds or removes; drag to move; Alt+drag duplicates; a marquee selects every contour it touches. | M8 ✅ |
+| Direct Selection | `A` | Select and move points and handles; Shift adds; double-click an anchor makes it smooth; Alt+drag a handle breaks a smooth point. | M8 ✅ |
+| Pen | `P` | Click for corners, drag for curves, click the first point to close. Shift keeps lines and handles at 45° steps. | M2, M8 ✅ |
+| Rectangle | `M` | Drag a rectangle. Shift makes a square, Alt draws from the center. Clockwise, like every outer contour. | M8 ✅ |
+| Ellipse | `L` | Drag an ellipse. Shift makes a circle, Alt draws from the center. On-curve points sit on the extrema. | M8 ✅ |
+| Hand | `H` | Drag to pan. Holding `Space` gives the hand in any tool. | M8 ✅ |
+| Zoom | `Z` | Click to zoom in, Alt+click to zoom out. | M8 ✅ |
+| Add Anchor | `+` | Click a segment to add a point without changing its shape. | M8 |
+| Delete Anchor | `-` | Click a point to remove it; the curve is refitted to keep its shape. | M8 / M9 |
+| Anchor Point | `Shift+C` | Click to make a point a corner, drag to pull smooth handles out. | M8 |
+| Free Transform | `E` | Box with handles: scale, rotate, skew; Shift keeps proportions, Alt works from the center. | M8 |
+| Rotate / Reflect / Scale | `R` / `O` / `S` | Transform around a reference point; Alt+click sets the point and opens exact values. | M8 |
+| Knife | `C` | Drag across contours to cut them. | M9 |
+| Eraser | `Shift+E` | Drag over a contour to erase that part of the shape. | M9 |
+| Point Reduce Brush | `Shift+B` | Brush over points to remove them while keeping the shape (curve fitting, adjustable tolerance; corners and extrema stay). | M9 |
+| Measure | `I` | Drag to read distance and angle; across a stem it reads the stem thickness. | M9 |
+| Pencil | `N` | Freehand drawing, smoothed into clean Béziers. | M10 |
+| Shape Builder | `Shift+M` | Drag across areas to merge them; Alt+drag removes them. | M10 |
+
+## Commands
+
+| Command | Key | Milestone |
+|---|---|---|
+| Select all | `Ctrl+A` | M2 ✅ |
+| Delete selection | `Delete`, `Backspace` | M2 ✅ |
+| Nudge 1 unit / 10 units | arrows / Shift+arrows | M2 ✅ |
+| Zoom in / out | `Ctrl+=` / `Ctrl+-` (also `+` / `-` while those tools are not built) | M8 ✅ |
+| Fit glyph | `Ctrl+0` | M2 ✅ |
+| Actual size (1 unit = 1 pixel) | `Ctrl+1` | M8 ✅ |
+| Join two end points | `Ctrl+J` | M8 |
+| Pathfinder: Unite, Minus Front, Intersect, Exclude | panel | M8 ✅ |
+| Remove overlap, Add extrema, Simplify, Correct direction, Reverse, Round | Path menu | M8 ✅ |
+| Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
+
+## Modifiers while dragging
+
+| Key | Effect |
+|---|---|
+| Shift | Constrain moves to horizontal or vertical, lines and handles to 45° steps, shapes to squares and circles. |
+| Alt | Selection: duplicate while dragging. Direct Selection: move one handle of a smooth point on its own. Shapes: draw from the center. |
+| Space | Pan with the hand while held. |

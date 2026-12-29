@@ -26,6 +26,7 @@ The installers bundle the following components. Their full license texts ship wi
 | Anthropic Python SDK and its dependencies (httpx2, httpcore2, pydantic, pydantic-core, anyio, jiter, h11, idna, sniffio, typing-extensions, truststore, docstring-parser, opentelemetry-api, ...) | AI designer | MIT, BSD-3-Clause, Apache-2.0, PSF |
 | [Tauri](https://tauri.app) and its Rust dependencies | app shell | MIT or Apache-2.0 |
 | React, zustand and the other npm packages of the UI | user interface | MIT |
+| [Lucide](https://lucide.dev) (`lucide-react`) | tool and panel icons | ISC |
 | Microsoft Edge WebView2 (Windows), WKWebView (macOS), WebKitGTK (Linux) | web view, provided by the operating system | their vendors' terms |
 
 The exact set of bundled native libraries differs per platform; the `licenses/` folder of each installer reflects what that installer contains.
