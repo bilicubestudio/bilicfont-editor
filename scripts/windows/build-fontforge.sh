@@ -57,7 +57,7 @@ if (( deps )); then
   pacman -S --noconfirm --needed \
     diffutils findutils make patch tar pkgconf git \
     $PMPREFIX-{gcc,cmake,ninja,ccache,pkgconf,gettext,libiconv,gmp} \
-    $PMPREFIX-{python,python-pip,python-setuptools} \
+    $PMPREFIX-{python,python-pip,python-setuptools,python-pytest} \
     $PMPREFIX-{libspiro,libuninameslist} \
     $PMPREFIX-{zlib,libpng,giflib,libtiff,libjpeg-turbo,libxml2,potrace} \
     $PMPREFIX-{freetype,fontconfig,glib2,harfbuzz,woff2}
