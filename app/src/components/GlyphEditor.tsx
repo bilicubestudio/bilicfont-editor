@@ -31,6 +31,7 @@ import {
   scaling,
   selectedContours,
   outlineBounds,
+  reducePoints,
   simplifyPolyline,
   selectionBounds,
   shapeBox,
@@ -48,6 +49,7 @@ import {
   Circle, CircleMinus, CirclePlus, FlipHorizontal2, FlipVertical2, Hand, MousePointer2, PenTool, RotateCw, Scale3d,
   Scaling, Spline, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, ZoomIn,
   Slice,
+  Brush,
   Eraser,
   type LucideIcon,
 } from "lucide-react";
@@ -73,6 +75,8 @@ type Drag =
   | { kind: "pen"; sx: number; sy: number; dragging: boolean }
   // Knife and Eraser: the path dragged so far, in font units.
   | { kind: "trail"; points: Pt[] }
+  // Point Reduce Brush: the outline before the stroke and the points brushed so far.
+  | { kind: "reduce"; base: Contour[]; picked: Set<PointKey>; sx: number; sy: number }
   | { kind: "shape"; shape: "rectangle" | "ellipse"; fx: number; fy: number; ex: number; ey: number; square: boolean; center: boolean };
 
 type Pt = { x: number; y: number };
@@ -90,6 +94,7 @@ const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: Lucide
   { id: "addAnchor", group: "pen", name: "Add Anchor Point", hint: "click a segment to add a point without changing the shape", Icon: CirclePlus },
   { id: "deleteAnchor", group: "pen", name: "Delete Anchor Point", hint: "click a point to remove it; the curve is refitted", Icon: CircleMinus },
   { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone", Icon: Spline },
+  { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
   { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
   { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
   { id: "knife", group: "cut", name: "Knife", hint: "drag across shapes to cut them; Alt for a straight cut, Alt+Shift snaps to 45°", Icon: Slice },
@@ -111,6 +116,14 @@ const PATHFINDER_ICONS: Partial<Record<PathOp, LucideIcon>> = {
 
 const HIT = 7; // px
 const ERASER_SIZES = [5, 10, 20, 30, 40, 60, 80, 120, 160, 240]; // font units
+const REDUCE_SIZES = [8, 12, 16, 24, 32, 48, 64, 96, 128]; // screen pixels
+
+/** The next size up or down in a list of steps. */
+function stepSize(sizes: number[], now: number, dir: 1 | -1): number {
+  const i = sizes.findIndex((s) => s >= now);
+  const at = i < 0 ? sizes.length - 1 : i;
+  return sizes[Math.max(0, Math.min(sizes.length - 1, at + dir))];
+}
 const NO_PEN: PenState = { contour: -1, out: null };
 
 // An off-screen canvas for contour hit tests; its identity transform keeps them in CSS pixels.
@@ -146,6 +159,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   const [eraserSize, setEraserSize] = useState(40);
+  const [reduceSize, setReduceSize] = useState(32);
+  const [reduceTol, setReduceTol] = useState(2);
   const commitChain = useRef<Promise<unknown>>(Promise.resolve());
 
   // -- loading ------------------------------------------------------------------
@@ -380,6 +395,15 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
 
+    if (tool === "pointReduce") {
+      setPen(NO_PEN);
+      setSel(new Set());
+      const picked = brushPoints(contours, sx, sy, sx, sy, new Set());
+      setDrag({ kind: "reduce", base: contours, picked, sx, sy });
+      setContours(reducePoints(contours, picked, reduceTol));
+      return;
+    }
+
     if (tool === "knife" || tool === "eraser") {
       setPen(NO_PEN);
       setDrag({ kind: "trail", points: [f] });
@@ -582,6 +606,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (!drag.moved) setDrag({ ...drag, moved: true });
         break;
       }
+      case "reduce": {
+        const picked = brushPoints(drag.base, drag.sx, drag.sy, sx, sy, drag.picked);
+        setDrag({ ...drag, picked, sx, sy });
+        if (picked.size !== drag.picked.size) setContours(reducePoints(drag.base, picked, reduceTol));
+        break;
+      }
       case "trail": {
         const start = drag.points[0];
         const straight = tool === "knife" ? e.altKey : e.shiftKey;
@@ -638,6 +668,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setSel(contourKeys(next, [next.length - 1]));
         commit(next, drag.shape === "rectangle" ? "Draw rectangle" : "Draw ellipse");
       }
+    } else if (drag.kind === "reduce") {
+      if (contours !== drag.base) commit(contours, "Reduce points");
     } else if (drag.kind === "trail") {
       runCut(drag.points);
     } else if (drag.kind === "pen") {
@@ -689,9 +721,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     if (mod) return; // leave Ctrl+Z, Ctrl+S, ... to the app shortcuts
-    if (tool === "eraser" && (e.key === "[" || e.key === "]")) {
+    if ((tool === "eraser" || tool === "pointReduce") && (e.key === "[" || e.key === "]")) {
       e.preventDefault();
-      stepEraser(e.key === "]" ? 1 : -1);
+      const dir = e.key === "]" ? 1 : -1;
+      if (tool === "eraser") setEraserSize(stepSize(ERASER_SIZES, eraserSize, dir));
+      else setReduceSize(stepSize(REDUCE_SIZES, reduceSize, dir));
       return;
     }
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
@@ -970,11 +1004,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.lineCap = "butt";
       ctx.lineJoin = "miter";
     }
-    if (tool === "eraser" && cursor && !spaceDown) {
+    if ((tool === "eraser" || tool === "pointReduce") && cursor && !spaceDown) {
       ctx.strokeStyle = c.select;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(X(cursor.x), Y(cursor.y), Math.max(2, (eraserSize * scale) / 2), 0, Math.PI * 2);
+      const r = tool === "eraser" ? (eraserSize * scale) / 2 : reduceSize / 2;
+      ctx.arc(X(cursor.x), Y(cursor.y), Math.max(2, r), 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -1040,10 +1075,25 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       }
     });
   };
-  const stepEraser = (dir: 1 | -1) => {
-    const i = ERASER_SIZES.findIndex((s) => s >= eraserSize);
-    const at = i < 0 ? ERASER_SIZES.length - 1 : i;
-    setEraserSize(ERASER_SIZES[Math.max(0, Math.min(ERASER_SIZES.length - 1, at + dir))]);
+  /** On-curve points of `base` the Point Reduce brush swept over, moving from (ax, ay) to (sx, sy) on screen, added to `picked`. */
+  const brushPoints = (base: Contour[], ax: number, ay: number, sx: number, sy: number, picked: Set<PointKey>): Set<PointKey> => {
+    if (!view) return picked;
+    const r = reduceSize / 2;
+    let next = picked;
+    base.forEach((c, ci) =>
+      c.points.forEach((p, pi) => {
+        const k = key(ci, pi);
+        if (!isOn(p) || picked.has(k)) return;
+        const [px, py] = [view.ox + p.x * view.scale, view.oy - p.y * view.scale];
+        const [dx, dy] = [sx - ax, sy - ay];
+        const len2 = dx * dx + dy * dy;
+        const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+        if (Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) > r) return;
+        if (next === picked) next = new Set(picked);
+        next.add(k);
+      }),
+    );
+    return next;
   };
 
   // -- Transform panel: exact numbers for the selection -------------------------------
@@ -1106,7 +1156,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     : spaceDown || tool === "hand" ? "grab"
     : tool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
     : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" || tool === "knife" ? "crosshair"
-    : tool === "eraser" ? "none"
+    : tool === "eraser" || tool === "pointReduce" ? "none"
     : tool === "freeTransform" ? freeTransformCursor()
     : tool === "rotate" || tool === "reflect" || tool === "scale" ? (selBox ? "crosshair" : "default")
     : "default";
@@ -1133,6 +1183,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         ) : null}
         <span className="sep" />
         <NumberField label="Width" value={width} onCommit={commitWidth} />
+        {tool === "pointReduce" ? (
+          <NumberField
+            label="Tolerance"
+            value={reduceTol}
+            onCommit={(v) => setReduceTol(Math.max(0.1, Math.min(100, v)))}
+            title="How far, in font units, the outline may move when the brush removes points"
+          />
+        ) : null}
         {singlePoint ? (
           <>
             <NumberField label="X" value={singlePoint.x} onCommit={(v) => setPointCoord("x", v)} />

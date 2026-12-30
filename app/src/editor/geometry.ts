@@ -489,6 +489,65 @@ export function addAnchor(contours: Contour[], ci: number, node: number, t: numb
   return { contours: next, point };
 }
 
+/**
+ * Handles for one cubic from p0 to p3 that follows `samples` (ordered from p0 to p3), keeping the tangent
+ * directions d1 (out of p0) and d2 (out of p3): the two handle lengths by least squares, parameterised by arc length.
+ */
+function fitHandles(samples: Pt[], p0: Pt, p3: Pt, d1: Pt, d2: Pt): OutlinePoint[] {
+  const lens = [0];
+  for (let i = 1; i < samples.length; i++) lens.push(lens[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y));
+  const total = lens[lens.length - 1] || 1;
+  const ts = lens.map((l) => l / total);
+  const chord = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+  let a = chord / 3, b = chord / 3;
+  // Least squares for the handle lengths, then move each sample's parameter to its nearest curve point and repeat.
+  for (let iter = 0; iter < 8; iter++) {
+    let s11 = 0, s12 = 0, s22 = 0, r1 = 0, r2 = 0;
+    samples.forEach((q, i) => {
+      const t = ts[i];
+      const u = 1 - t;
+      const A1 = 3 * u * u * t, A2 = 3 * u * t * t;
+      const bx = (u * u * u + A1) * p0.x + (A2 + t * t * t) * p3.x;
+      const by = (u * u * u + A1) * p0.y + (A2 + t * t * t) * p3.y;
+      const ex = q.x - bx, ey = q.y - by;
+      const v1x = A1 * d1.x, v1y = A1 * d1.y, v2x = A2 * d2.x, v2y = A2 * d2.y;
+      s11 += v1x * v1x + v1y * v1y; s12 += v1x * v2x + v1y * v2y; s22 += v2x * v2x + v2y * v2y;
+      r1 += v1x * ex + v1y * ey; r2 += v2x * ex + v2y * ey;
+    });
+    const det = s11 * s22 - s12 * s12;
+    a = det ? (r1 * s22 - r2 * s12) / det : chord / 3;
+    b = det ? (s11 * r2 - s12 * r1) / det : chord / 3;
+    if (!(a > 0) || !(b > 0)) {
+      a = b = chord / 3;
+      break;
+    }
+    const p1 = { x: p0.x + d1.x * a, y: p0.y + d1.y * a };
+    const p2 = { x: p3.x + d2.x * b, y: p3.y + d2.y * b };
+    samples.forEach((q, i) => {
+      if (i === 0 || i === samples.length - 1) return;
+      const t = ts[i], u = 1 - t;
+      const B = cubicAt(p0, p1, p2, p3, t);
+      // First and second derivatives of the cubic.
+      const D1 = {
+        x: 3 * (u * u * (p1.x - p0.x) + 2 * u * t * (p2.x - p1.x) + t * t * (p3.x - p2.x)),
+        y: 3 * (u * u * (p1.y - p0.y) + 2 * u * t * (p2.y - p1.y) + t * t * (p3.y - p2.y)),
+      };
+      const D2 = {
+        x: 6 * (u * (p2.x - 2 * p1.x + p0.x) + t * (p3.x - 2 * p2.x + p1.x)),
+        y: 6 * (u * (p2.y - 2 * p1.y + p0.y) + t * (p3.y - 2 * p2.y + p1.y)),
+      };
+      const dx = B.x - q.x, dy = B.y - q.y;
+      const num = dx * D1.x + dy * D1.y;
+      const den = D1.x * D1.x + D1.y * D1.y + dx * D2.x + dy * D2.y;
+      if (Math.abs(den) > 1e-12) ts[i] = Math.max(0, Math.min(1, t - num / den));
+    });
+  }
+  return [
+    { x: round(p0.x + d1.x * a), y: round(p0.y + d1.y * a) },
+    { x: round(p3.x + d2.x * b), y: round(p3.y + d2.y * b) },
+  ];
+}
+
 /** Remove the on-curve point at `pi` and refit the neighbouring segments so the shape stays close. */
 export function removeAnchorKeepShape(contours: Contour[], ci: number, pi: number): Contour[] {
   const c = contours[ci];
@@ -508,40 +567,13 @@ export function removeAnchorKeepShape(contours: Contour[], ci: number, pi: numbe
   const straight = mid.handles.length < 2 && nextNode.handles.length < 2;
   let handles: OutlinePoint[] = [];
   if (!straight) {
-    // Sample the two segments being merged, parameterised by arc length.
+    // Sample the two segments being merged.
     const samples: Pt[] = [];
     for (const seg of [k, kn]) for (let i = 0; i <= 16; i++) if (!(seg === kn && i === 0)) samples.push(segmentAt(nodes, seg, i / 16));
-    const lens = [0];
-    for (let i = 1; i < samples.length; i++) lens.push(lens[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y));
-    const total = lens[lens.length - 1] || 1;
-    // Keep the outer tangents; solve for the two handle lengths by least squares.
-    const dir = (from: Pt, to: Pt): Pt => {
-      const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-      return { x: (to.x - from.x) / d, y: (to.y - from.y) / d };
-    };
-    const d1 = dir(p0, mid.handles.length === 2 ? mid.handles[0] : mid.on);
-    const d2 = dir(p3, nextNode.handles.length === 2 ? nextNode.handles[1] : mid.on);
-    let s11 = 0, s12 = 0, s22 = 0, r1 = 0, r2 = 0;
-    samples.forEach((q, i) => {
-      const t = lens[i] / total;
-      const u = 1 - t;
-      const A1 = 3 * u * u * t, A2 = 3 * u * t * t;
-      const bx = (u * u * u + A1) * p0.x + (A2 + t * t * t) * p3.x;
-      const by = (u * u * u + A1) * p0.y + (A2 + t * t * t) * p3.y;
-      const ex = q.x - bx, ey = q.y - by;
-      const v1x = A1 * d1.x, v1y = A1 * d1.y, v2x = A2 * d2.x, v2y = A2 * d2.y;
-      s11 += v1x * v1x + v1y * v1y; s12 += v1x * v2x + v1y * v2y; s22 += v2x * v2x + v2y * v2y;
-      r1 += v1x * ex + v1y * ey; r2 += v2x * ex + v2y * ey;
-    });
-    const det = s11 * s22 - s12 * s12;
-    const chord = Math.hypot(p3.x - p0.x, p3.y - p0.y);
-    let a = det ? (r1 * s22 - r2 * s12) / det : chord / 3;
-    let b = det ? (s11 * r2 - s12 * r1) / det : chord / 3;
-    if (!(a > 0) || !(b > 0)) a = b = chord / 3;
-    handles = [
-      { x: round(p0.x + d1.x * a), y: round(p0.y + d1.y * a) },
-      { x: round(p3.x + d2.x * b), y: round(p3.y + d2.y * b) },
-    ];
+    // Keep the outer tangents.
+    const d1 = unitDir(p0, mid.handles.length === 2 ? mid.handles[0] : mid.on) ?? { x: 1, y: 0 };
+    const d2 = unitDir(p3, nextNode.handles.length === 2 ? nextNode.handles[1] : mid.on) ?? { x: 1, y: 0 };
+    handles = fitHandles(samples, p0, p3, d1, d2);
   }
   nextNode.handles = handles;
   nextNode.on = { ...nextNode.on, type: handles.length ? "curve" : "line" };
@@ -785,4 +817,125 @@ export function simplifyPolyline<T extends Pt>(pts: T[], tol: number): T[] {
   }
   if (far <= tol) return [a, b];
   return [...simplifyPolyline(pts.slice(0, at + 1), tol).slice(0, -1), ...simplifyPolyline(pts.slice(at), tol)];
+}
+
+// -- Point Reduce Brush ---------------------------------------------------------------
+
+const ptKey = (p: Pt) => `${p.x},${p.y}`;
+const CORNER_DEG = 10; // tangents that turn more than this make a corner, which stays
+const AXIS_DEG = 2; // a curve point with a horizontal or vertical tangent is an extremum, which stays
+
+function unitDir(from: Pt, to: Pt): Pt | null {
+  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  return d < 1e-9 ? null : { x: (to.x - from.x) / d, y: (to.y - from.y) / d };
+}
+
+/** Whether node k may go: not an open end, not a corner, not an extremum. */
+function reducible(c: Contour, nodes: Node[], k: number): boolean {
+  const n = nodes.length;
+  if (c.closed ? n <= 3 : n <= 2 || k === 0 || k === n - 1) return false;
+  const nd = nodes[k];
+  const prev = nodes[(k - 1 + n) % n];
+  const next = nodes[(k + 1) % n];
+  const inDir = unitDir(nd.handles.length === 2 ? nd.handles[1] : prev.on, nd.on);
+  const outDir = unitDir(nd.on, next.handles.length === 2 ? next.handles[0] : next.on);
+  if (!inDir || !outDir) return false;
+  const turn = (Math.acos(Math.max(-1, Math.min(1, inDir.x * outDir.x + inDir.y * outDir.y))) * 180) / Math.PI;
+  if (turn > CORNER_DEG) return false;
+  const curved = nd.handles.length === 2 || next.handles.length === 2;
+  const axis = (Math.atan2(Math.abs(outDir.y), Math.abs(outDir.x)) * 180) / Math.PI;
+  return !(curved && (axis < AXIS_DEG || axis > 90 - AXIS_DEG));
+}
+
+/** The outline as a polyline, with the polyline index of every on-curve point. */
+function flattenNodes(c: Contour, steps = 16): { poly: Pt[]; at: Map<string, number> } {
+  const nodes = toNodes(c);
+  const poly: Pt[] = [nodes[0].on];
+  const at = new Map([[ptKey(nodes[0].on), 0]]);
+  const segs = c.closed ? [...nodes.keys()].slice(1).concat(0) : [...nodes.keys()].slice(1);
+  for (const k of segs) {
+    for (let i = 1; i <= steps; i++) poly.push(segmentAt(nodes, k, i / steps));
+    if (!at.has(ptKey(nodes[k].on)) || k !== 0) at.set(ptKey(nodes[k].on), poly.length - 1);
+  }
+  return { poly, at };
+}
+
+function distToPolyline(p: Pt, line: Pt[]): number {
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+  }
+  return best;
+}
+
+/** The stretch of the original outline from on-curve point p0 to p3, following the drawing direction. */
+function originalArc(orig: { poly: Pt[]; at: Map<string, number> }, p0: Pt, p3: Pt): Pt[] | null {
+  const i0 = orig.at.get(ptKey(p0));
+  let i3 = orig.at.get(ptKey(p3));
+  if (i0 == null || i3 == null) return null;
+  const n = orig.poly.length - 1; // a closed outline repeats its first point at the end
+  if (i3 <= i0) i3 += n;
+  const arc: Pt[] = [];
+  for (let i = i0; i <= i3; i++) arc.push(orig.poly[i % n]);
+  return arc;
+}
+
+/**
+ * Point Reduce Brush: remove the brushed on-curve points that the outline does not need. Each removal refits the
+ * neighbouring curve and is kept only while the outline stays within `tol` font units of the original. Corners,
+ * extrema and open ends always stay.
+ */
+export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol: number): Contour[] {
+  const byContour = new Map<number, Set<string>>();
+  for (const k of candidates) {
+    const [ci, pi] = parseKey(k);
+    const p = contours[ci]?.points[pi];
+    if (!p || !isOn(p)) continue;
+    if (!byContour.has(ci)) byContour.set(ci, new Set());
+    byContour.get(ci)!.add(ptKey(p));
+  }
+  if (!byContour.size) return contours;
+  const next = contours.slice();
+  for (const [ci, wanted] of byContour) {
+    const orig = contours[ci];
+    if (orig.points.some((p) => p.type === "qcurve")) continue;
+    const original = flattenNodes(orig);
+    let cur = orig;
+    for (let removed = true; removed; ) {
+      removed = false;
+      const nodes = toNodes(cur);
+      for (let k = 0; k < nodes.length; k++) {
+        if (!wanted.has(ptKey(nodes[k].on)) || !reducible(cur, nodes, k)) continue;
+        const n = nodes.length;
+        const [p0, p3] = [nodes[(k - 1 + n) % n].on, nodes[(k + 1) % n].on];
+        const trial = removeAnchorKeepShape([cur], 0, nodes[k].index)[0];
+        const arc = originalArc(original, p0, p3);
+        if (!arc) continue;
+        const tn = toNodes(trial);
+        const j = tn.findIndex((nd) => nd.on.x === p3.x && nd.on.y === p3.y);
+        if (j < 0) continue;
+        if (tn[j].handles.length === 2) {
+          // Fit the merged curve to the original outline, so repeated removals don't drift.
+          const d1 = unitDir(p0, tn[j].handles[0]);
+          const d2 = unitDir(p3, tn[j].handles[1]);
+          if (d1 && d2) tn[j].handles = fitHandles(arc, p0, p3, d1, d2);
+        }
+        const fitted = fromNodes(trial.closed, tn);
+        const fresh: Pt[] = [];
+        for (let i = 0; i <= 32; i++) fresh.push(segmentAt(tn, j, i / 32));
+        const err = Math.max(...arc.map((p) => distToPolyline(p, fresh)), ...fresh.map((p) => distToPolyline(p, arc)));
+        if (err <= tol) {
+          cur = fitted;
+          removed = true;
+          break;
+        }
+      }
+    }
+    next[ci] = cur;
+  }
+  return next;
 }

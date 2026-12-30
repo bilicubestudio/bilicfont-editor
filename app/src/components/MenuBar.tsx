@@ -18,6 +18,7 @@ const TOOL_NAMES: [ToolId, string][] = [
   ["addAnchor", "Add Anchor Point"],
   ["deleteAnchor", "Delete Anchor Point"],
   ["anchorPoint", "Anchor Point"],
+  ["pointReduce", "Point Reduce Brush"],
   ["rectangle", "Rectangle"],
   ["ellipse", "Ellipse"],
   ["knife", "Knife"],

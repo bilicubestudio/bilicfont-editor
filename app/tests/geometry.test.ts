@@ -173,3 +173,32 @@ test("simplifyPolyline drops points that add nothing", async () => {
   assert.deepEqual(simplifyPolyline(wobbly, 1), [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 40 }]);
   assert.deepEqual(simplifyPolyline([{ x: 1, y: 2 }], 1), [{ x: 1, y: 2 }]);
 });
+
+test("reducePoints removes extra smooth points and keeps the shape", async () => {
+  const { reducePoints } = await import("../src/editor/geometry.ts");
+  // Split the quarters of an ellipse into uneven pieces: 16 points that draw the same 4-point shape.
+  let c = [ellipse()];
+  for (let k = 4; k >= 1; k--) c = addAnchor(c, 0, k % 4, 0.5).contours;
+  for (let k = 8; k >= 1; k--) c = addAnchor(c, 0, k % 8, 0.5).contours;
+  const before = c[0].points.filter(isOn).length;
+  assert.equal(before, 16);
+  const out = reducePoints(c, contourKeys(c, [0]), 2);
+  assert.equal(out[0].points.filter(isOn).length, 4); // the extrema stay
+  assert.ok(shapeDistance(out[0], ellipse()) < 2);
+});
+
+test("reducePoints keeps corners, drops points on straight lines, respects the tolerance", async () => {
+  const { reducePoints } = await import("../src/editor/geometry.ts");
+  const box = rectangleContour(0, 0, 100, 100);
+  // Extra points along one straight side, as a Knife cut leaves them.
+  const ons = box.points.slice();
+  ons.splice(1, 0, { x: 0, y: 25, type: "line" }, { x: 0, y: 50, type: "line" }, { x: 0, y: 75, type: "line" });
+  const lined: Contour = { closed: true, points: ons };
+  const out = reducePoints([lined], contourKeys([lined], [0]), 1);
+  assert.deepEqual(out[0].points.map((p) => [p.x, p.y]), box.points.map((p) => [p.x, p.y]));
+  // A real bump is a shape change, not an extra point.
+  const bump: Contour = { closed: true, points: [...box.points.slice(0, 1), { x: -10, y: 50, type: "line" }, ...box.points.slice(1)] };
+  assert.equal(reducePoints([bump], contourKeys([bump], [0]), 1)[0].points.length, 5);
+  // Only brushed points are candidates.
+  assert.equal(reducePoints([lined], new Set([key(0, 2)]), 1)[0].points.length, 6);
+});
