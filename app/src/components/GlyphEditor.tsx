@@ -7,7 +7,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { inkMask, traceMask } from "../editor/trace";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
-import { engine, type GlyphAnchor, type GlyphComponent, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
+import { engine, type GlyphAnchor, type GlyphBackground, type GlyphComponent, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import {
@@ -186,9 +186,8 @@ const NO_PEN: PenState = { contour: -1, out: null };
 let hitCanvasEl: HTMLCanvasElement | null = null;
 const hitCanvas = () => (hitCanvasEl ??= document.createElement("canvas"));
 
-/** A picture behind a glyph to draw over or trace: bottom-left corner and height in font units. Kept for the session. */
-type Background = { src: string; x: number; y: number; height: number; opacity: number; threshold: number };
-const backgrounds = new Map<string, Background>();
+/** Images read for backgrounds, by file: glyph updates don't read the same file again. */
+const imageCache = new Map<string, string>();
 
 function css(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -224,22 +223,37 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [offsetJoin, setOffsetJoin] = useState<StrokeJoin>("round");
   const [cornerSize, setCornerSize] = useState(20);
   // Components and anchors: the selected one, and how far the one being dragged has moved so far.
-  // Background image for tracing: kept per glyph for the session (not saved in the font).
-  const bgKey = `${fontId}/${glyphName}`;
-  const [bg, setBgState] = useState<Background | null>(() => backgrounds.get(bgKey) ?? null);
+  // Background image for tracing: its reference and placement are saved with the glyph; the image is read from its file.
+  const bg = data?.background ?? null;
+  const bgFile = bg?.file ?? null;
   const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null);
-  const setBg = (next: Background | null) => {
-    if (next) backgrounds.set(bgKey, next);
-    else backgrounds.delete(bgKey);
-    setBgState(next);
+  const setBg = (next: GlyphBackground | null) => {
+    const plain = next && { path: next.path, x: next.x, y: next.y, height: next.height, opacity: next.opacity, threshold: next.threshold };
+    runGlyphOp(() => engine.setBackground(fontId, glyphName, plain));
   };
-  useEffect(() => setBgState(backgrounds.get(bgKey) ?? null), [bgKey]);
   useEffect(() => {
-    if (!bg?.src) return setBgImg(null);
-    const img = new Image();
-    img.onload = () => setBgImg(img);
-    img.src = bg.src;
-  }, [bg?.src]);
+    setBgImg(null);
+    if (!bgFile) return;
+    let live = true;
+    const show = (src: string) => {
+      const img = new Image();
+      img.onload = () => live && setBgImg(img);
+      img.src = src;
+    };
+    const cached = imageCache.get(bgFile);
+    if (cached) show(cached);
+    else
+      engine.readImage(bgFile).then(
+        ({ dataUrl }) => {
+          imageCache.set(bgFile, dataUrl);
+          show(dataUrl);
+        },
+        (err) => useApp.setState({ error: err instanceof Error ? err.message : String(err) }),
+      );
+    return () => {
+      live = false;
+    };
+  }, [bgFile]);
   const [selComp, setSelComp] = useState<number | null>(null);
   const [selAnchor, setSelAnchor] = useState<number | null>(null);
   const [shift, setShift] = useState<{ dx: number; dy: number } | null>(null);
@@ -1735,7 +1749,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   };
 
   // -- Background image and auto-trace ------------------------------------------
-  const placeImage = async () => {
+  /** Pick an image file; `keep` keeps the current placement (to find a moved image again). */
+  const placeImage = async (keep = false) => {
     const path = await openDialog({
       multiple: false,
       directory: false,
@@ -1744,12 +1759,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (!path || Array.isArray(path)) return;
     try {
       const { dataUrl: src, name } = await engine.readImage(path);
+      imageCache.set(path, src);
       const img = new Image();
       img.onload = () => {
+        if (keep && bg) return setBg({ ...bg, path });
         // Fill the height from descender to ascender, centred on the advance width.
         const height = ascent + descent;
         const w = (img.width / img.height) * height;
-        setBg({ src, x: Math.round((width - w) / 2), y: -descent, height, opacity: bg?.opacity ?? 0.35, threshold: bg?.threshold ?? 128 });
+        setBg({ path, x: Math.round((width - w) / 2), y: -descent, height, opacity: bg?.opacity ?? 0.35, threshold: bg?.threshold ?? 128 });
       };
       img.onerror = () => useApp.setState({ error: `Couldn't read ${name} as an image` });
       img.src = src;
@@ -2449,13 +2466,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 </div>
                 <div className="path-menu">
                   <button onClick={traceImage} disabled={!bgImg} title="Trace the dark areas of the image into outlines">Auto-trace</button>
-                  <button onClick={placeImage} title="Place another image">Replace image</button>
+                  {!bg.file ? (
+                    <button onClick={() => placeImage(true)} title={`Not found: ${bg.path}. Pick the image again; its place and size stay`}>
+                      Find missing image
+                    </button>
+                  ) : null}
+                  <button onClick={() => placeImage()} title="Place another image">Replace image</button>
                   <button onClick={() => setBg(null)} title="Remove the image">Remove image</button>
                 </div>
               </>
             ) : (
               <div className="path-menu">
-                <button onClick={placeImage} title="Place a picture behind the glyph to draw over or trace. It isn't saved in the font">
+                <button onClick={() => placeImage()} title="Place a picture behind the glyph to draw over or trace. The font keeps a link to the file, not the image">
                   Place image
                 </button>
               </div>

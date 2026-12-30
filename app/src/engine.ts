@@ -63,6 +63,7 @@ export interface History {
 }
 
 /** Pathfinder and clean-up operations of glyph.pathOp. */
+export type GlyphBackground = { path: string; x: number; y: number; height: number; opacity: number; threshold: number };
 export type GlyphComponent = { glyph: string; transform: number[] };
 export type GlyphAnchor = { name: string; type: string; x: number; y: number };
 export type StrokeJoin = "round" | "miter" | "bevel";
@@ -91,6 +92,8 @@ export interface GlyphData {
   componentContours: Contour[];
   /** The contours of each component, in the order of `components`. */
   componentParts: Contour[][];
+  /** The image behind the glyph for tracing; file is where it was found now, null when it is missing. */
+  background: (GlyphBackground & { file: string | null }) | null;
   components: GlyphComponent[];
   anchors: GlyphAnchor[];
   guides: Record<GuideScope, Guide[]>;
@@ -383,6 +386,8 @@ export const engine = {
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.offset", { fontId, name, distance, join, contours, layer }),
   outlineStroke: (fontId: string, name: string, width: number, join: StrokeJoin, contours?: number[], layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.outlineStroke", { fontId, name, width, join, contours, layer }),
+  setBackground: (fontId: string, name: string, background: GlyphBackground | null) =>
+    call<GlyphData>("glyph.setBackground", { fontId, name, background }),
   readImage: (path: string) => call<{ dataUrl: string; name: string }>("image.read", { path }),
   setComponents: (fontId: string, name: string, components: GlyphComponent[]) =>
     call<GlyphData>("glyph.setComponents", { fontId, name, components }),

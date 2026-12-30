@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 from typing import Any, Callable
 
@@ -95,6 +96,7 @@ def _glyph_payload(entry: OpenFont, name: str, layer: str) -> dict[str, Any]:
     font = entry.font
     data["componentParts"] = [decomposed_contours(font[n], tuple(m)) if n in font else [] for n, m, *_ in glyph.references]
     data["guides"] = {"glyph": _glyph_guides(glyph), "font": _font_guides(entry.font)}
+    data["background"] = _background_info(entry, glyph)
     data["history"] = entry.history()
     return data
 
@@ -170,6 +172,93 @@ def _set_glyph_guides(glyph, guides: list[dict[str, Any]]) -> None:
         blob = "<bilic-guides>" + json.dumps(guides, separators=(",", ":")) + "</bilic-guides>"
         comment = f"{comment}\n{blob}" if comment else blob
     glyph.comment = comment
+
+
+# -- background image ----------------------------------------------------------
+# A picture behind a glyph, to trace: only a reference to the image file and where it sits are kept (in the glyph
+# comment, like the guides), so the font stays small. The path is also kept relative to the font's folder, so a
+# folder moved with its images still finds them.
+
+_IMAGE = re.compile(r"<bilic-image>(.*?)</bilic-image>", re.S)
+_IMAGE_KEYS = {"x": float, "y": float, "height": float, "opacity": float, "threshold": float}
+
+
+def _font_dir(entry: OpenFont) -> str | None:
+    path = entry.save_path or entry.source_path
+    return os.path.dirname(os.path.abspath(path)) if path else None
+
+
+def _glyph_background(glyph) -> dict[str, Any] | None:
+    m = _IMAGE.search(glyph.comment or "")
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(1))
+        return data if isinstance(data, dict) and isinstance(data.get("path"), str) else None
+    except ValueError:
+        return None
+
+
+def _set_glyph_background(glyph, data: dict[str, Any] | None) -> None:
+    comment = _IMAGE.sub("", glyph.comment or "").rstrip()
+    if data:
+        blob = "<bilic-image>" + json.dumps(data, separators=(",", ":")) + "</bilic-image>"
+        comment = f"{comment}\n{blob}" if comment else blob
+    glyph.comment = comment
+
+
+def _background_info(entry: OpenFont, glyph) -> dict[str, Any] | None:
+    """The stored background with the file it resolves to now (None when the file can't be found)."""
+    data = _glyph_background(glyph)
+    if not data:
+        return None
+    folder = _font_dir(entry)
+    found = None
+    for cand in ([os.path.join(folder, data["relative"])] if folder and data.get("relative") else []) + [data["path"]]:
+        if os.path.isfile(cand):
+            found = os.path.normpath(cand)
+            break
+    out = {k: data.get(k) for k in ("path", *_IMAGE_KEYS)}
+    out["file"] = found
+    return out
+
+
+@command(
+    "glyph.setBackground",
+    "Place an image file behind a glyph to trace, or move it: background {path, x, y, height, opacity, threshold} "
+    "(bottom-left corner and height in font units, opacity 0 to 1, threshold 0 to 255 for auto-trace), or null to "
+    "remove it. Only the reference is saved with the font, not the image. One undo step",
+    mutates=True,
+    fontId=Param(str), name=Param(str), background=Param(dict, False, "null removes the image"),
+)
+def glyph_set_background(session: Session, fontId: str, name: str,
+                         background: dict | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    glyph = _glyph(entry, name)
+    new = None
+    if background is not None:
+        path = background.get("path")
+        if not isinstance(path, str) or not path:
+            raise EngineError("background.path must be the image file", "invalid_params")
+        new = {"path": os.path.abspath(path)}
+        for k, kind in _IMAGE_KEYS.items():
+            v = background.get(k)
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+                raise EngineError(f"background.{k} must be a number", "invalid_params")
+            new[k] = _clean(float(v))
+        if new["height"] <= 0:
+            raise EngineError("background.height must be greater than 0", "invalid_params")
+        folder = _font_dir(entry)
+        if folder:
+            try:
+                new["relative"] = os.path.relpath(new["path"], folder).replace(os.sep, "/")
+            except ValueError:  # another drive on Windows
+                pass
+    old = _glyph_background(glyph)
+    apply = lambda value: lambda: _set_glyph_background(entry.font[name], value)  # noqa: E731
+    apply(new)()
+    _commit(session, entry, f"Background image in {name}", [name], apply(old), apply(new))
+    return _glyph_payload(entry, name, DEFAULT_LAYER)
 
 
 # -- reading -------------------------------------------------------------------

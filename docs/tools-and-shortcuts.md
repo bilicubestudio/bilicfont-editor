@@ -41,7 +41,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Ink trap | Side panel, Corners | Cut a notch into the selected inner corners (where the outline turns into the shape): open Size along each side, Depth into the shape. Outer corners are skipped. | M11 ✅ |
 | Components | Side panel, Components | Add another glyph as a component by name; an accent with a mark anchor attaches to the matching base anchor (e.g. top). Click or drag a component on the canvas to select and move it, set X/Y exactly, Delete removes it, Decompose turns it into editable contours. | M11 ✅ |
 | Anchors | Side panel, Anchors | Add base anchors (on letters) or mark anchors (on accents); drag them on the canvas or set X/Y. Each name gets a class in a mark-to-base lookup, so marks position in the exported font too. | M11 ✅ |
-| Background image | Side panel, Background image | Place a PNG, JPEG, GIF, WebP, BMP or SVG behind the glyph to draw over; it fills the height from descender to ascender, and X, Y, H and opacity adjust it. Kept per glyph for the session, not saved in the font. | M11 ✅ |
+| Background image | Side panel, Background image | Place a PNG, JPEG, GIF, WebP, BMP or SVG behind the glyph to draw over; it fills the height from descender to ascender, and X, Y, H and opacity adjust it. Saved with the glyph as a link to the file (also relative to the font's folder) plus its place and size, not the image itself; Find missing image relinks a moved file. | M11 ✅, saved M12 |
 | Auto-trace | Side panel, Background image | Trace the image's dark areas (darker than Threshold) into outlines: curves with points on corners and extremes, counters wound the other way, specks dropped. One undo step. | M11 ✅ |
 
 ## Commands
