@@ -3,7 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Contour } from "../src/engine.ts";
 import {
-  addAnchor, bounds, contourKeys, ellipseContour, isOn, joinEnds, key, nearestOnContour, pullHandles, rectangleContour,
+  setPointPosition,
+  makeCorner,
+    addAnchor, bounds, contourKeys, ellipseContour, isOn, joinEnds, key, nearestOnContour, pullHandles, rectangleContour,
   reflection, removeAnchorKeepShape, retractHandles, reverseContour, rotation, traceContour, transformSelection,
 } from "../src/editor/geometry.ts";
 
@@ -215,4 +217,29 @@ test("lineCrossings finds where a measuring line crosses the outline", async () 
   const across = lineCrossings([ellipse()], { x: -10, y: 300 }, { x: 410, y: 300 });
   assert.deepEqual(across.map((h) => Math.round(h.x)), [0, 400]);
   assert.deepEqual(lineCrossings([outer], { x: 200, y: 0 }, { x: 300, y: 0 }), []);
+});
+
+test("setPointPosition moves an on-curve point with its handles, and a handle keeps a smooth point smooth", () => {
+  const e = ellipseContour(0, 0, 200, 100); // point 0 is the left extreme (0, 50), smooth, handles at 1 and the last index
+  const p0 = e.points.findIndex((p) => p.type !== undefined);
+  const moved = setPointPosition([e], 0, p0, 10, 60)[0];
+  assert.deepEqual([moved.points[p0].x, moved.points[p0].y], [10, 60]);
+  const hs = e.points.map((p, i) => (p.type === undefined ? i : -1)).filter((i) => i >= 0);
+  const near = hs.filter((i) => Math.hypot(e.points[i].x - e.points[p0].x, e.points[i].y - e.points[p0].y) < 60);
+  for (const h of near) assert.deepEqual([moved.points[h].x - e.points[h].x, moved.points[h].y - e.points[h].y], [10, 10]);
+
+  // Moving one handle of the smooth left point swings the other to stay in line through the point.
+  const [h1, h2] = near;
+  const swung = setPointPosition([e], 0, h1, 0, e.points[h1].y + (e.points[h1].y > 50 ? 20 : -20))[0];
+  const a = swung.points[p0], u = swung.points[h1], v = swung.points[h2];
+  const cross = (u.x - a.x) * (v.y - a.y) - (u.y - a.y) * (v.x - a.x);
+  assert.ok(Math.abs(cross) < 60, `handles not collinear: ${cross}`);
+});
+
+test("makeCorner marks a point as a corner without moving anything", () => {
+  const e = ellipseContour(0, 0, 200, 100);
+  const p0 = e.points.findIndex((p) => p.type !== undefined);
+  const c = makeCorner([e], 0, p0)[0];
+  assert.equal(c.points[p0].smooth, false);
+  assert.deepEqual(c.points.map((p) => [p.x, p.y]), e.points.map((p) => [p.x, p.y]));
 });

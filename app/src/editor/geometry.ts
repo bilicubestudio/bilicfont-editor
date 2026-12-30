@@ -116,6 +116,21 @@ export function makeSmooth(contours: Contour[], ci: number, pi: number): Contour
   return next;
 }
 
+/** Put one point at (x, y): an on-curve point takes its handles along; a handle keeps a smooth point smooth. */
+export function setPointPosition(contours: Contour[], ci: number, pi: number, x: number, y: number): Contour[] {
+  const p = contours[ci]?.points[pi];
+  if (!p) return contours;
+  if (isOn(p)) return moveSelection(contours, new Set([key(ci, pi)]), x - p.x, y - p.y);
+  return dragHandle(contours, ci, pi, x, y, false);
+}
+
+/** Mark an on-curve point as a corner, so its handles move independently from now on. */
+export function makeCorner(contours: Contour[], ci: number, pi: number): Contour[] {
+  const next = clone(contours);
+  next[ci].points[pi].smooth = false;
+  return next;
+}
+
 /** Fix segment types after points were removed: cubic segments need 0 or 2 handles. */
 export function normalize(c: Contour): Contour | null {
   const quadratic = c.points.some((p) => p.type === "qcurve");

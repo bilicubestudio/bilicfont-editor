@@ -18,6 +18,9 @@ import {
   joinEnds,
   key,
   makeSmooth,
+  makeCorner,
+  setPointPosition,
+  handlesOf,
   moveSelection,
   nearestOnContour,
   parseKey,
@@ -392,6 +395,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   // -- transforms ---------------------------------------------------------------
   const selBox: Box | null = sel.size ? selectionBounds(contours, sel) : null;
   const alignCount = sel.size ? alignObjectCount(contours, sel) : 0;
+  // The one selected point, for the Point section of the panel.
+  const onePoint = (() => {
+    if (sel.size !== 1) return null;
+    const [ci, pi] = parseKey([...sel][0]);
+    const p = contours[ci]?.points[pi];
+    return p ? { ci, pi, p, handles: isOn(p) ? handlesOf(contours[ci], pi).length : 0 } : null;
+  })();
   const toScreenPt = (p: Pt): Pt => (view ? { x: view.ox + p.x * view.scale, y: view.oy - p.y * view.scale } : p);
   // The Rotate, Reflect and Scale tools work around this point; Alt+click moves it, a new selection resets it.
   const [refPoint, setRefPoint] = useState<Pt | null>(null);
@@ -1276,16 +1286,6 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     }
   });
 
-  // -- point fields -------------------------------------------------------------
-  const single = sel.size === 1 ? parseKey([...sel][0]) : null;
-  const singlePoint = single ? contours[single[0]]?.points[single[1]] : null;
-  const setPointCoord = (axis: "x" | "y", value: number) => {
-    if (!single || !singlePoint || Number.isNaN(value)) return;
-    const d = value - singlePoint[axis];
-    if (d === 0) return;
-    commit(moveSelection(contours, sel, axis === "x" ? d : 0, axis === "y" ? d : 0), "Move point");
-  };
-
   // -- Pathfinder and Path menu (run by the engine) -------------------------------
   const pickedContours = [...selectedContours(sel)].filter((ci) => contours[ci]).sort((a, b) => a - b);
   const canPathfind = pickedContours.length >= 2 && pickedContours.every((ci) => contours[ci].closed);
@@ -1409,6 +1409,16 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const k = value / size;
     transformBy(field === "w" ? scaling(k, 1) : scaling(1, k), x0, y0, "Scale");
   };
+  const setPointField = (field: "x" | "y", v: number) => {
+    if (!onePoint) return;
+    const { ci, pi, p } = onePoint;
+    commit(setPointPosition(contours, ci, pi, field === "x" ? v : p.x, field === "y" ? v : p.y), isOn(p) ? "Move point" : "Move handle");
+  };
+  const setPointSmooth = (smooth: boolean) => {
+    if (!onePoint || !!onePoint.p.smooth === smooth) return;
+    const { ci, pi } = onePoint;
+    commit(smooth ? makeSmooth(contours, ci, pi) : makeCorner(contours, ci, pi), smooth ? "Make point smooth" : "Make point corner");
+  };
   const alignTo = (edge: AlignEdge, name: string) =>
     commit(alignSelection(contours, sel, edge, [0, 0, width, capHeight || ascent]), name);
   const distribute = (axis: "x" | "y") =>
@@ -1508,12 +1518,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             title="How far, in font units, the outline may move when the brush removes points"
           />
         ) : null}
-        {singlePoint ? (
-          <>
-            <NumberField label="X" value={singlePoint.x} onCommit={(v) => setPointCoord("x", v)} />
-            <NumberField label="Y" value={singlePoint.y} onCommit={(v) => setPointCoord("y", v)} />
-          </>
-        ) : sel.size > 1 ? (
+        {sel.size > 1 ? (
           <span className="bar-note">{sel.size} points</span>
         ) : null}
         <span className="spacer" />
@@ -1567,7 +1572,25 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         />
         {contours.length ? (
           <aside className="path-panel" aria-label="Transform, Pathfinder and path">
-            {selBox ? (
+            {onePoint ? (
+              <>
+                <h3>{isOn(onePoint.p) ? "Point" : "Handle"}</h3>
+                <div className="transform-grid">
+                  <NumberField label="X" value={Math.round(onePoint.p.x)} onCommit={(v) => setPointField("x", v)} title="Horizontal position" />
+                  <NumberField label="Y" value={Math.round(onePoint.p.y)} onCommit={(v) => setPointField("y", v)} title="Vertical position" />
+                </div>
+                {onePoint.handles ? (
+                  <div className="segmented point-kind" role="group" aria-label="Point type">
+                    <button className={onePoint.p.smooth ? "" : "on"} aria-pressed={!onePoint.p.smooth} onClick={() => setPointSmooth(false)} title="Corner: the handles move on their own">
+                      Corner
+                    </button>
+                    <button className={onePoint.p.smooth ? "on" : ""} aria-pressed={!!onePoint.p.smooth} onClick={() => setPointSmooth(true)} title="Smooth: the handles stay in line">
+                      Smooth
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            ) : selBox ? (
               <>
                 <h3>Transform</h3>
                 <div className="transform-grid">

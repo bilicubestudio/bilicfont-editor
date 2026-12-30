@@ -43,6 +43,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Actual size (1 unit = 1 pixel) | `Ctrl+1` | M8 ✅ |
 | Join two end points | `Ctrl+J` | M8 ✅ |
 | Transform panel: X, Y, W, H, rotate, flip | panel | M8 ✅ |
+| Point panel (one point selected): exact X and Y, Corner or Smooth. An on-curve point takes its handles along; a handle keeps a smooth point smooth | panel | M9 ✅ |
 | Pathfinder: Unite, Minus Front, Intersect, Exclude | panel | M8 ✅ |
 | Align left, center, right, top, middle, bottom; Distribute horizontally and vertically (even gaps, three or more objects). Whole contours move as one object, other selected points on their own; a single object aligns to the advance width and the baseline to cap height | panel | M9 ✅ |
 | Remove overlap, Add extrema, Simplify, Correct direction, Reverse, Round | Path menu | M8 ✅ |
