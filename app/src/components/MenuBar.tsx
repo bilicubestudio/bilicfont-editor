@@ -51,6 +51,8 @@ function useMenus(): Menu[] {
   const aiPanel = useApp((s) => s.aiPanel);
   const editorOpen = useEditorBus((s) => s.handler !== null);
   const snap = useEditorBus((s) => s.snap);
+  const grid = useEditorBus((s) => s.grid);
+  const toggleGrid = useEditorBus((s) => s.toggleGrid);
   const toggleSnap = useEditorBus((s) => s.toggleSnap);
   const tunni = useEditorBus((s) => s.tunni);
   const toggleTunni = useEditorBus((s) => s.toggleTunni);
@@ -110,6 +112,7 @@ function useMenus(): Menu[] {
         { label: "Fit glyph", shortcut: label("view.fit"), run: act("view.fit"), disabled: !editorOpen },
         { label: "Actual size", shortcut: label("view.actualSize"), run: act("view.actualSize"), disabled: !editorOpen },
         { label: "Snapping", shortcut: label("view.snap"), run: toggleSnap, checked: snap },
+        { label: "Snap to grid", shortcut: label("view.grid"), run: toggleGrid, checked: grid },
         { label: "Tunni lines", shortcut: label("view.tunni"), run: toggleTunni, checked: tunni },
         { label: "Curvature comb", shortcut: label("view.comb"), run: toggleComb, checked: comb },
         "sep",

@@ -34,6 +34,11 @@ interface EditorBus {
   /** Snap dragged points to guides, metrics and other points; kept across glyphs and sessions. */
   snap: boolean;
   toggleSnap: () => void;
+  /** Snap to a grid of `gridStep` font units, drawn on the canvas; kept across glyphs and sessions. */
+  grid: boolean;
+  gridStep: number;
+  toggleGrid: () => void;
+  setGridStep: (step: number) => void;
   /** Show Tunni lines on curve segments, with a grip to drag both handles at once. */
   tunni: boolean;
   toggleTunni: () => void;
@@ -45,6 +50,8 @@ interface EditorBus {
 const SNAP_KEY = "bilic.snap";
 const TUNNI_KEY = "bilic.tunni";
 const COMB_KEY = "bilic.comb";
+const GRID_KEY = "bilic.grid";
+const GRID_STEP_KEY = "bilic.gridStep";
 
 export const useEditorBus = create<EditorBus>((set, get) => ({
   handler: null,
@@ -54,6 +61,18 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   snap: localStorage.getItem(SNAP_KEY) !== "off",
   tunni: localStorage.getItem(TUNNI_KEY) === "on",
   comb: localStorage.getItem(COMB_KEY) === "on",
+  grid: localStorage.getItem(GRID_KEY) === "on",
+  gridStep: Math.max(1, Number(localStorage.getItem(GRID_STEP_KEY)) || 10),
+  toggleGrid: () => {
+    const grid = !get().grid;
+    localStorage.setItem(GRID_KEY, grid ? "on" : "off");
+    set({ grid });
+  },
+  setGridStep: (step) => {
+    const gridStep = Math.max(1, Math.min(1000, Math.round(step)));
+    localStorage.setItem(GRID_STEP_KEY, String(gridStep));
+    set({ gridStep });
+  },
   toggleComb: () => {
     const comb = !get().comb;
     localStorage.setItem(COMB_KEY, comb ? "on" : "off");

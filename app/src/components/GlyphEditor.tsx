@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { snapPoint, snapTargets } from "../editor/snap";
+import { constrainMove, snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, curvatureComb, cubicSegments, dragTunni, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { inkTraps, roundCorners } from "../editor/corners";
 import { continueStroke, fitPencil } from "../editor/pencil";
@@ -266,6 +266,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const builderRemove = useRef(false); // Alt held when the Shape Builder drag started
   const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
   const snapOn = useEditorBus((s) => s.snap);
+  const gridOn = useEditorBus((s) => s.grid);
+  const gridStep = useEditorBus((s) => s.gridStep);
   const tunniOn = useEditorBus((s) => s.tunni);
   const combOn = useEditorBus((s) => s.comb);
   const [combScale, setCombScale] = useState(() => Number(localStorage.getItem("bilic.combScale")) || 1);
@@ -839,14 +841,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "move": {
         let dx = (sx - drag.sx) / view.scale;
         let dy = (drag.sy - sy) / view.scale;
-        const locked = e.shiftKey ? (Math.abs(dx) > Math.abs(dy) ? "y" : "x") : null;
-        if (locked === "y") dy = 0;
-        if (locked === "x") dx = 0;
+        // Shift keeps the move at a multiple of 45°; it then isn't snapped, which would bend it off that line.
+        if (e.shiftKey) ({ dx, dy } = constrainMove(dx, dy));
         const grab = drag.grab === undefined ? grabPoint(drag.base, toFont(drag.sx, drag.sy)) : drag.grab;
-        if (grab) {
+        if (grab && !e.shiftKey) {
           const s = snapAt({ x: grab.x + dx, y: grab.y + dy }, sel, drag.base);
-          if (locked !== "x") dx = s.x - grab.x;
-          if (locked !== "y") dy = s.y - grab.y;
+          dx = s.x - grab.x;
+          dy = s.y - grab.y;
         }
         setContours(moveSelection(drag.base, sel, Math.round(dx), Math.round(dy)));
         if (!drag.moved || drag.grab === undefined) setDrag({ ...drag, moved: true, grab });
@@ -1114,6 +1115,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.zoomOut": return zoomBy(0.8);
       case "view.fit": return fit();
       case "view.snap": return useEditorBus.getState().toggleSnap();
+      case "view.grid": return useEditorBus.getState().toggleGrid();
       case "view.tunni": return useEditorBus.getState().toggleTunni();
       case "view.comb": return useEditorBus.getState().toggleComb();
       case "path.balance":
@@ -1178,6 +1180,31 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (bg && bgImg && bgImg.height) {
       ctx.globalAlpha = bg.opacity;
       ctx.drawImage(bgImg, X(bg.x), Y(bg.y + bg.height), (bgImg.width / bgImg.height) * bg.height * scale, bg.height * scale);
+      ctx.globalAlpha = 1;
+    }
+    // Grid: faint lines once they are at least 6 px apart; every fifth line a little stronger.
+    if (gridOn && gridStep * scale >= 6) {
+      const x0 = Math.ceil((0 - ox) / scale / gridStep), x1 = Math.floor((size.w - ox) / scale / gridStep);
+      const y0 = Math.ceil((oy - size.h) / scale / gridStep), y1 = Math.floor(oy / scale / gridStep);
+      for (const major of [false, true]) {
+        ctx.strokeStyle = c.hair;
+        ctx.globalAlpha = major ? 0.55 : 0.25;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = x0; i <= x1; i++) {
+          if ((i % 5 === 0) !== major) continue;
+          const x = Math.round(X(i * gridStep)) + 0.5;
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, size.h);
+        }
+        for (let j = y0; j <= y1; j++) {
+          if ((j % 5 === 0) !== major) continue;
+          const y = Math.round(Y(j * gridStep)) + 0.5;
+          ctx.moveTo(0, y);
+          ctx.lineTo(size.w, y);
+        }
+        ctx.stroke();
+      }
       ctx.globalAlpha = 1;
     }
     ctx.font = "10.5px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
@@ -1917,14 +1944,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   // -- Snapping ------------------------------------------------------------------------------
   /** `p` pulled onto a guide, metric line, sidebearing or still point within 6 px; shows the snap line. */
   const snapAt = (p: Pt, moving: Set<PointKey>, base: Contour[]): Pt => {
-    if (!snapOn || !view) {
+    if ((!snapOn && !gridOn) || !view) {
       setSnapLine(null);
       return p;
     }
     const metrics = [0, ascent, -descent, ...(xHeight ? [xHeight] : []), ...(capHeight ? [capHeight] : [])];
-    const targets = snapTargets({ contours: base, moving, guides: [...guides.glyph, ...guides.font], metrics, width });
-    const s = snapPoint(p, targets, 6, view.scale);
+    const targets = snapOn
+      ? snapTargets({ contours: base, moving, guides: [...guides.glyph, ...guides.font], metrics, width })
+      : { xs: [], ys: [] };
+    let s = snapPoint(p, targets, 6, view.scale);
     setSnapLine(s.snapX == null && s.snapY == null ? null : { x: s.snapX, y: s.snapY });
+    if (gridOn) s = snapToGrid(s, gridStep);
     return { x: s.x, y: s.y };
   };
   /** The selected on-curve point nearest to `f`: the point a move drags and snaps. */
@@ -2155,6 +2185,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         ) : null}
         <span className="sep" />
         <NumberField label="Width" value={width} onCommit={commitWidth} />
+        {gridOn ? (
+          <NumberField
+            label="Grid"
+            value={gridStep}
+            onCommit={(v) => useEditorBus.getState().setGridStep(v)}
+            title="Grid spacing in font units; points snap to it while Snap to grid is on (View menu)"
+          />
+        ) : null}
         {combOn ? (
           <NumberField
             label="Comb"

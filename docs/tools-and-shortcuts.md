@@ -63,6 +63,8 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Remove overlap, Add extrema, Simplify, Correct direction, Reverse, Round | Path menu | M8 ✅ |
 | Guides: drag out of the top ruler (horizontal) or the left ruler (vertical); hold Alt as you let go for a font guide (dashed, in every glyph). Drag a guide with the selection tools to move it, back onto a ruler to delete it | rulers | M9 ✅ |
 | Snapping: dragged points, handles, pen clicks and new shapes snap within 6 px to guides, metric lines, sidebearings and the other points; a dotted line shows what was hit | `Ctrl+U` (View menu) | M9 ✅ |
+| Snap to grid: points, handles, pen clicks and new shapes land on a grid (spacing in font units, the Grid field in the top bar, default 10); guides, metrics and points still win when they are within reach | `Ctrl+'` (View menu) | M12 ✅ |
+| Move at 45°: Shift while dragging points keeps the move horizontal, vertical or diagonal | `Shift` + drag | M12 ✅ |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
 
 ## Modifiers while dragging

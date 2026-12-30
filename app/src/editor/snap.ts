@@ -30,6 +30,29 @@ export function snapPoint(p: { x: number; y: number }, targets: SnapTargets, tol
 }
 
 /**
+ * Each axis that didn't snap to a target goes to the nearest grid line, `step` font units apart; targets win
+ * because they are what the designer is aiming at. Grid lines aren't drawn as snap lines.
+ */
+export function snapToGrid(s: Snapped, step: number): Snapped {
+  if (!(step > 0)) return s;
+  const g = (v: number) => {
+    const r = Math.round(v / step) * step;
+    return Object.is(r, -0) ? 0 : r;
+  };
+  return { ...s, x: s.snapX == null ? g(s.x) : s.x, y: s.snapY == null ? g(s.y) : s.y };
+}
+
+/** A move limited to the nearest multiple of 45°, keeping its length along that direction (Shift while moving). */
+export function constrainMove(dx: number, dy: number): { dx: number; dy: number } {
+  if (!dx && !dy) return { dx, dy };
+  const step = Math.PI / 4;
+  const a = Math.round(Math.atan2(dy, dx) / step) * step;
+  const len = dx * Math.cos(a) + dy * Math.sin(a);
+  const c = (v: number) => (Math.abs(v) < 1e-9 ? 0 : v);
+  return { dx: c(Math.cos(a) * len), dy: c(Math.sin(a) * len) };
+}
+
+/**
  * Everything a point may snap to: horizontal and vertical guides (angled ones are left out), the metric lines,
  * both sidebearings, and the on-curve points that are not being moved.
  */
