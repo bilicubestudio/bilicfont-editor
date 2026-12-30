@@ -399,6 +399,18 @@ export const engine = {
     call<GlyphData>("glyph.setAnchors", { fontId, name, anchors }),
   erase: (fontId: string, name: string, path: [number, number][], width: number, layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.erase", { fontId, name, path, width, layer }),
+  createGlyph: (fontId: string, name: string, unicode?: number | null) =>
+    call<{ name: string; history: History }>("glyph.create", { fontId, name, unicode: unicode ?? undefined }),
+  renameGlyph: (fontId: string, name: string, newName: string) =>
+    call<{ name: string; changed: boolean; history: History }>("glyph.rename", { fontId, name, newName }),
+  setUnicode: (fontId: string, name: string, unicode: number | null, takeOver = false) =>
+    call<{ name: string; unicode: number | null; changed: boolean; history: History }>("glyph.setUnicode", {
+      fontId, name, unicode: unicode ?? undefined, takeOver,
+    }),
+  duplicateGlyph: (fontId: string, name: string, newName?: string) =>
+    call<{ name: string; history: History }>("glyph.duplicate", { fontId, name, newName }),
+  deleteGlyphs: (fontId: string, names: string[], decompose = false) =>
+    call<{ deleted: string[]; decomposed: string[]; history: History }>("glyph.delete", { fontId, names, decompose }),
   addGlyphs: (fontId: string, unicodes: number[]) =>
     call<{ added: string[]; history: History }>("font.addGlyphs", { fontId, unicodes }),
   history: (fontId: string) => call<History>("font.history", { fontId }),

@@ -67,6 +67,19 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Move at 45°: Shift while dragging points keeps the move horizontal, vertical or diagonal | `Shift` + drag | M12 ✅ |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
 
+## Managing glyphs
+
+The Glyph menu acts on the glyph being edited, or on the one selected in the glyph grid.
+
+| Command | Key | What it does | Milestone |
+|---|---|---|---|
+| New glyph… | | A glyph with any valid name (`a.alt`, `f_i`, `uni0259`: letters, digits, `.` and `_`, not starting with a digit) and, if you like, a Unicode value typed as hex (`00E9`, `U+00E9`) or as the character itself. Leave Unicode empty for alternates and ligatures. | M13 ✅ |
+| Rename… | `F2` | Components that use the glyph, kerning pairs and OpenType features follow the new name; the Unicode value stays. Name and Unicode can also be changed in the Glyph panel. | M13 ✅ |
+| Duplicate | `Ctrl+D` in the grid | A copy named `name.001`, `name.002`, … with every layer, its components, anchors and width, without a Unicode value. | M13 ✅ |
+| Delete | `Delete` in the grid | One undo step brings it back, kerning included. A glyph used as a component elsewhere asks first: decompose those components into outlines, then delete, or cancel. | M13 ✅ |
+
+A Unicode value another glyph already has asks before moving it over; the other glyph is left without one. Engine commands for AI apps and the AI designer: `glyph.create`, `glyph.rename`, `glyph.setUnicode`, `glyph.duplicate`, `glyph.delete`.
+
 ## Modifiers while dragging
 
 | Key | Effect |
@@ -86,7 +99,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 
 ## Layout
 
-Tools sit in a vertical sidebar left of the glyph canvas. The menu bar (File, Edit, View, Tools, Path, Window, Help) lists every command with its shortcut.
+Tools sit in a vertical sidebar left of the glyph canvas. The menu bar (File, Edit, View, Tools, Path, Glyph, Window, Help) lists every command with its shortcut.
 
 Panels sit in a dock on the right edge of the workspace, beside the canvas rather than over it. Panels are grouped as tabs (by default Transform | Align | Pathfinder, Path | Offset | Corners, Components | Anchors, Background, Glyph, Font | Metrics). Font, Metrics and Glyph are always there; the editing panels join while a glyph is open. A panel that has nothing to act on stays in place and says what to select. In the dock:
 

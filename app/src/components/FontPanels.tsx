@@ -1,6 +1,7 @@
 // The font-level panels of the dock: the font, its metrics, and the selected glyph.
 import { useEffect, useState, type ReactNode } from "react";
 import { renameFamily } from "../actions";
+import { formatUnicode, nameProblem, parseUnicode, renameGlyph, setGlyphUnicode } from "../glyphOps";
 import { engine, type MetricsChange } from "../engine";
 import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
@@ -21,10 +22,6 @@ function Row({ k, v, className }: { k: string; v: ReactNode; className?: string 
       <span className="v">{v}</span>
     </div>
   );
-}
-
-function hex(u: number) {
-  return `U+${u.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
 function useMetricSetter(doc: OpenDoc) {
@@ -81,11 +78,54 @@ export function MetricsPanel({ doc }: { doc: OpenDoc }) {
 export function GlyphInfoPanel({ doc, selectedGlyph }: { doc: OpenDoc; selectedGlyph: string | null }) {
   const glyph = selectedGlyph ? doc.grid?.glyphs.find((g) => g.name === selectedGlyph) : null;
   const openGlyph = useApp((st) => st.openGlyph);
+  const run = useApp((st) => st.run);
+  const [name, setName] = useState(glyph?.name ?? "");
+  const [code, setCode] = useState(formatUnicode(glyph?.unicode));
+  useEffect(() => setName(glyph?.name ?? ""), [glyph?.name]);
+  useEffect(() => setCode(formatUnicode(glyph?.unicode)), [glyph?.name, glyph?.unicode]);
   if (!glyph) return <p className="dock-hint">Select a glyph to see its details. Double-click it to edit.</p>;
+  const taken = (n: string) => n !== glyph.name && !!doc.grid?.glyphs.some((g) => g.name === n);
+  const nameIssue = name.trim() === glyph.name ? null : nameProblem(name.trim(), taken);
+  const unicode = parseUnicode(code);
+  const commitName = () => {
+    const n = name.trim();
+    if (n === glyph.name) return;
+    if (nameIssue) {
+      setName(glyph.name);
+      useApp.setState({ error: nameIssue });
+      return;
+    }
+    run("Renaming", () => renameGlyph(glyph.name, n));
+  };
+  const commitCode = () => {
+    if (unicode === undefined) {
+      setCode(formatUnicode(glyph.unicode));
+      useApp.setState({ error: "Unicode: type a hex value such as 00E9, or the character itself." });
+      return;
+    }
+    if (unicode === glyph.unicode) return setCode(formatUnicode(glyph.unicode));
+    run("Setting Unicode", () => setGlyphUnicode(glyph.name, unicode)).then((ok) => !ok && setCode(formatUnicode(glyph.unicode)));
+  };
+  const enterBlurs = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+    if (e.key === "Escape") {
+      setName(glyph.name);
+      setCode(formatUnicode(glyph.unicode));
+      (e.target as HTMLInputElement).blur();
+    }
+  };
   return (
     <div className="dock-rows">
-      <Row k="Name" v={glyph.name} />
-      <Row k="Unicode" v={glyph.unicode == null ? "None" : hex(glyph.unicode)} />
+      <label className="field">
+        <span>Name</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={enterBlurs} spellCheck={false}
+          aria-invalid={!!nameIssue} title={nameIssue ?? "Glyph name; components, kerning and features follow a rename"} />
+      </label>
+      <label className="field">
+        <span>Unicode{unicode != null ? ` ${String.fromCodePoint(unicode)}` : ""}</span>
+        <input value={code} onChange={(e) => setCode(e.target.value)} onBlur={commitCode} onKeyDown={enterBlurs} spellCheck={false}
+          placeholder="None" aria-invalid={unicode === undefined} title="Hex such as 00E9, or the character itself; empty for none" />
+      </label>
       <Row k="Advance width" v={glyph.width} />
       <Row k="Components" v={glyph.hasComponents ? "Yes" : "No"} />
       {doc.editing ? null : (

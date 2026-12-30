@@ -16,6 +16,8 @@ export type FontView = "glyphs" | "metrics" | "preview" | "features" | "validati
 
 const NO_HISTORY: History = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
 
+export type GlyphDialog = { mode: "new" } | { mode: "rename"; name: string };
+
 interface AppState {
   engineStatus: "starting" | "ready" | "down";
   engineMessage: string | null;
@@ -35,6 +37,9 @@ interface AppState {
   removeDoc: (fontId: string) => void;
   setActive: (fontId: string) => void;
   selectGlyph: (name: string | null) => void;
+  /** The New glyph / Rename glyph dialog, when open. */
+  glyphDialog: GlyphDialog | null;
+  setGlyphDialog: (dialog: GlyphDialog | null) => void;
   run: <T>(label: string, task: () => Promise<T>) => Promise<T | undefined>;
   clearError: () => void;
   openGlyph: (name: string) => void;
@@ -68,6 +73,8 @@ export const useApp = create<AppState>((set, get) => ({
   order: [],
   activeId: null,
   selectedGlyph: null,
+  glyphDialog: null,
+  setGlyphDialog: (glyphDialog) => set({ glyphDialog }),
   busy: null,
   error: null,
   revisions: {},
@@ -110,7 +117,11 @@ export const useApp = create<AppState>((set, get) => ({
     set((s) => {
       const current = s.docs[fontId];
       if (!current) return s;
-      return { docs: { ...s.docs, [fontId]: { ...current, summary, grid: grid ?? current.grid } } };
+      // A glyph renamed or deleted (also by undo or an AI app) is no longer open or selected.
+      const has = (n: string | null) => !grid || !n || grid.glyphs.some((g) => g.name === n);
+      const editing = has(current.editing) ? current.editing : null;
+      const selectedGlyph = s.activeId === fontId && !has(s.selectedGlyph) ? null : s.selectedGlyph;
+      return { selectedGlyph, docs: { ...s.docs, [fontId]: { ...current, summary, grid: grid ?? current.grid, editing } } };
     });
   },
 

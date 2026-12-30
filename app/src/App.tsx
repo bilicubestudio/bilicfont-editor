@@ -13,6 +13,8 @@ import FeaturesView from "./components/FeaturesView";
 import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
 import SaveWorkspaceDialog from "./dock/SaveWorkspaceDialog";
+import GlyphDialog from "./components/GlyphDialog";
+import { deleteGlyph, duplicateGlyph, openRenameGlyph } from "./glyphOps";
 import DesignView from "./components/DesignView";
 import AiDialog from "./components/AiDialog";
 import AiPanel from "./components/AiPanel";
@@ -84,9 +86,31 @@ function useEngineConnection() {
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+      // Glyph keys: F2 renames the open or selected glyph; in the glyph grid Delete deletes and Ctrl+D duplicates.
+      const { activeId, docs, glyphDialog } = useApp.getState();
+      const doc = activeId ? docs[activeId] : null;
+      const inDialog = !!(e.target instanceof Element && e.target.closest("dialog")) || !!glyphDialog;
+      if (doc && !inField && !inDialog && !e.altKey) {
+        const plain = !(e.ctrlKey || e.metaKey || e.shiftKey);
+        if (e.key === "F2" && plain) {
+          e.preventDefault();
+          openRenameGlyph();
+          return;
+        }
+        if (!doc.editing && doc.view === "glyphs" && (e.key === "Delete" || e.key === "Backspace") && plain) {
+          e.preventDefault();
+          deleteGlyph();
+          return;
+        }
+        if (!doc.editing && doc.view === "glyphs" && key === "d" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
+          e.preventDefault();
+          duplicateGlyph();
+          return;
+        }
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
       const view = VIEWS.find((v) => v.key === key);
       if (view && !e.shiftKey) {
         e.preventDefault();
@@ -506,6 +530,7 @@ export default function App() {
       <StatusBar />
       <ExportDialog />
       <SaveWorkspaceDialog />
+      <GlyphDialog />
       <AiDialog />
       <UpdateDialog />
     </div>

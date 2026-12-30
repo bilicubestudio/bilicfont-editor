@@ -235,6 +235,7 @@ input {
 .panel-body { padding: 8px 10px 12px; border-bottom: 1px solid var(--rule); }
 .field { display: grid; gap: 3px; margin-bottom: 8px; }
 .field span { color: var(--muted); }
+.field input[aria-invalid="true"] { border-color: var(--error-ink); }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 3px 0; }
 .row .k { color: var(--muted); }
 .row .v { text-align: right; overflow-wrap: anywhere; }

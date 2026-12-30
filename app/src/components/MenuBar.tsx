@@ -7,6 +7,7 @@ import { useApp, type FontView } from "../store";
 import { useUpdater } from "../updater";
 import { label, type ActionId, type ToolId } from "../editor/keymap";
 import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
+import { deleteGlyph, duplicateGlyph, openNewGlyph, openRenameGlyph } from "../glyphOps";
 
 type Item =
   | { label: string; shortcut?: string; run: () => unknown; disabled?: boolean; checked?: boolean }
@@ -68,6 +69,8 @@ function useMenus(): Menu[] {
   const canPathfind = useEditorBus((s) => s.canPathfind);
   const hasContours = useEditorBus((s) => s.hasContours);
   const appVersion = useUpdater((s) => s.appVersion);
+  const selectedGlyph = useApp((s) => s.selectedGlyph);
+  const glyphTarget = doc ? (doc.editing ?? selectedGlyph) : null;
   const history = doc?.history;
   const hasDoc = !!doc;
   const act = (id: ActionId) => () => sendEditorCommand({ kind: "action", id });
@@ -160,6 +163,15 @@ function useMenus(): Menu[] {
           run: () => sendEditorCommand({ kind: "pathOp", op }),
           disabled: !hasContours,
         })),
+      ],
+    },
+    {
+      title: "Glyph",
+      items: [
+        { label: "New glyph…", run: openNewGlyph, disabled: !hasDoc },
+        { label: glyphTarget ? `Rename ${glyphTarget}…` : "Rename glyph…", shortcut: "F2", run: () => openRenameGlyph(), disabled: !glyphTarget },
+        { label: "Duplicate", shortcut: doc?.editing ? undefined : "Ctrl+D", run: () => duplicateGlyph(), disabled: !glyphTarget },
+        { label: "Delete", shortcut: doc?.editing ? undefined : "Del", run: () => deleteGlyph(), disabled: !glyphTarget },
       ],
     },
     {
