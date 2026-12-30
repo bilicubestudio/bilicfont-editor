@@ -88,9 +88,11 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 
 Tools sit in a vertical sidebar left of the glyph canvas. The menu bar (File, Edit, View, Tools, Path, Window, Help) lists every command with its shortcut.
 
-Panels sit in a dock on the right edge of the workspace, beside the canvas rather than over it. Font, Metrics and Glyph are always there; Transform, Align, Pathfinder, Offset, Corners, Path, Components, Anchors and Background image join them while a glyph is open. A panel that has nothing to act on stays in place and says what to select. In the dock:
+Panels sit in a dock on the right edge of the workspace, beside the canvas rather than over it. Panels are grouped as tabs (by default Transform | Align | Pathfinder, Path | Offset | Corners, Components | Anchors, Background, Glyph, Font | Metrics). Font, Metrics and Glyph are always there; the editing panels join while a glyph is open. A panel that has nothing to act on stays in place and says what to select. In the dock:
 
-- Click a panel's title to fold it; drag the title to move the panel up or down; × closes it.
-- The » button at the top collapses the dock to a strip of icons; clicking an icon opens that panel beside the strip, and Escape or a click elsewhere closes it again. « brings the full dock back.
+- Click a tab to show that panel; the chevron folds the group; × closes the panel on show.
+- Drag a tab onto another group's tabs to join that group, or between groups to make it a group of its own; a blue line or outline shows where it will land.
+- Drag the empty part of a group's tab row to move the whole group up or down.
+- The » button at the top collapses the dock to a strip of icons, grouped as in the dock; clicking an icon opens its group beside the strip, with the tabs to switch. Escape or a click elsewhere closes it; « brings the full dock back.
 - The Window menu lists every panel (ticked when it is in the dock) to close or bring back, plus Panels as icons and Reset panels.
-- The layout is remembered between sessions. Selecting a component or anchor on the canvas unfolds its panel.
+- The layout is remembered between sessions. Selecting a component or anchor on the canvas brings its tab forward.

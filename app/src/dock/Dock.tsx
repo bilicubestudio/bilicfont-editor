@@ -1,6 +1,7 @@
-// The panel dock on the right of the workspace. Open, it stacks the panels (fold by the title, drag the title to
-// reorder, × to close); as icons, it is a narrow strip and a click opens one panel beside it. Closed panels come
-// back from the Window menu.
+// The panel dock on the right of the workspace. Panels sit in groups shown as tabs; groups stack top to bottom.
+// Drag a tab onto another group's tabs to join it, or between groups to stand alone; drag the empty part of a
+// group's tab row to move the whole group. As icons the dock is a narrow strip and a click opens that panel's
+// group beside it. Closed panels come back from the Window menu.
 import {
   Anchor,
   AlignStartVertical,
@@ -25,7 +26,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { FontPanel, GlyphInfoPanel, MetricsPanel } from "../components/FontPanels";
 import type { OpenDoc } from "../store";
 import { useDock } from "./dockStore";
-import { PANEL_TITLES, visiblePanels, type PanelId } from "./layout";
+import { PANEL_TITLES, visibleGroups, type DropTarget, type PanelId, type ShownGroup } from "./layout";
 
 export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   font: Type,
@@ -56,44 +57,125 @@ function PanelBody({ id, doc, selectedGlyph }: { id: PanelId; doc: OpenDoc; sele
   return content ? <div className="dock-body">{content}</div> : <div className="dock-body" ref={slotRef} />;
 }
 
-type DragState = { id: PanelId; startY: number; moved: boolean; before: PanelId | null | undefined };
+type DragState = {
+  kind: "tab" | "group";
+  id: PanelId;
+  startX: number;
+  startY: number;
+  moved: boolean;
+  target: DropTarget | null;
+};
+
+/** Where a drag at (x, y) would land, from the groups drawn in `list`. */
+function dropAt(list: HTMLElement, d: DragState, x: number, y: number): DropTarget {
+  for (const el of list.querySelectorAll<HTMLElement>("[data-group]")) {
+    const r = el.getBoundingClientRect();
+    const head = el.querySelector<HTMLElement>(".dock-head")!.getBoundingClientRect();
+    if (d.kind === "tab" && y >= head.top && y <= head.bottom) {
+      let before: PanelId | null = null;
+      for (const tab of el.querySelectorAll<HTMLElement>("[data-tab]")) {
+        const tr = tab.getBoundingClientRect();
+        if (tab.dataset.tab !== d.id && x < tr.left + tr.width / 2) {
+          before = tab.dataset.tab as PanelId;
+          break;
+        }
+      }
+      return { join: el.dataset.group as PanelId, before };
+    }
+    if (y < r.top + r.height / 2) return { gap: el.dataset.group as PanelId };
+  }
+  return { gap: null };
+}
+
+function GroupHead(props: {
+  group: ShownGroup;
+  counts: Partial<Record<PanelId, number>>;
+  drag: DragState | null;
+  onTab: (id: PanelId) => void;
+  onClose: () => void;
+  closeLabel: string;
+  onFold?: () => void;
+  onStartDrag?: (kind: DragState["kind"], id: PanelId, e: React.PointerEvent) => void;
+}) {
+  const { group, counts, drag, onTab, onClose, closeLabel, onFold, onStartDrag } = props;
+  const target = drag?.moved ? drag.target : null;
+  const joining = target && "join" in target && group.panels.includes(target.join);
+  const Chevron = group.folded ? ChevronRight : ChevronDown;
+  return (
+    <header
+      className={`dock-head${joining ? " drop-join" : ""}`}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+        onStartDrag?.("group", group.panels[0], e);
+      }}
+      title={onStartDrag ? "Drag to move this group" : undefined}
+    >
+      {onFold ? (
+        <button className="dock-fold" onMouseDown={keepFocus} onClick={onFold} aria-expanded={!group.folded} aria-label={group.folded ? "Unfold" : "Fold"} title={group.folded ? "Unfold" : "Fold"}>
+          <Chevron size={14} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      ) : null}
+      <div className="dock-tabs" role="tablist">
+        {group.panels.map((id) => {
+          const before = joining && target && "join" in target && target.before === id;
+          return (
+            <button
+              key={id}
+              role="tab"
+              data-tab={id}
+              aria-selected={group.active === id}
+              className={`dock-tab${group.active === id ? " on" : ""}${before ? " drop-tab" : ""}${drag?.moved && drag.id === id ? " lifted" : ""}`}
+              onMouseDown={keepFocus}
+              onPointerDown={(e) => e.button === 0 && onStartDrag?.("tab", id, e)}
+              onClick={() => !drag?.moved && onTab(id)}
+              title={onStartDrag ? `${PANEL_TITLES[id]}: drag onto another group or between groups` : PANEL_TITLES[id]}
+            >
+              {PANEL_TITLES[id]}
+              {counts[id] ? <span className="dock-count">{counts[id]}</span> : null}
+            </button>
+          );
+        })}
+        {joining && target && "join" in target && target.before === null ? <span className="drop-tab-end" /> : null}
+      </div>
+      <button className="dock-close" onMouseDown={keepFocus} onClick={onClose} title={closeLabel} aria-label={closeLabel}>
+        <X size={14} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+    </header>
+  );
+}
 
 export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGlyph: string | null }) {
-  const order = useDock((s) => s.order);
+  const groups = useDock((s) => s.groups);
+  const active = useDock((s) => s.active);
   const hidden = useDock((s) => s.hidden);
   const folded = useDock((s) => s.folded);
   const icons = useDock((s) => s.icons);
   const flyout = useDock((s) => s.flyout);
   const counts = useDock((s) => s.counts);
-  const { move, setHidden, setFolded, setIcons, setFlyout } = useDock.getState();
-  const shown = visiblePanels({ order, hidden, folded, icons }, !!doc.editing);
+  const st = useDock.getState();
+  const shown = visibleGroups({ groups, active, hidden, folded, icons }, !!doc.editing);
 
   const listRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
   dragRef.current = drag;
 
-  // Dragging a title: past 4 px it becomes a move; the gap it would land in shows as a line.
+  // A drag becomes a move past 4 px; the place it would land is marked while it lasts.
   useEffect(() => {
     if (!drag) return;
     const onMove = (e: PointerEvent) => {
       const d = dragRef.current;
-      if (!d) return;
-      if (!d.moved && Math.abs(e.clientY - d.startY) < 4) return;
-      let before: PanelId | null = null;
-      for (const el of listRef.current?.querySelectorAll<HTMLElement>("[data-panel]") ?? []) {
-        const r = el.getBoundingClientRect();
-        if (e.clientY < r.top + r.height / 2) {
-          before = el.dataset.panel as PanelId;
-          break;
-        }
-      }
-      setDrag({ ...d, moved: true, before });
+      if (!d || !listRef.current) return;
+      if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
+      setDrag({ ...d, moved: true, target: dropAt(listRef.current, d, e.clientX, e.clientY) });
     };
     const onUp = () => {
       const d = dragRef.current;
-      if (d?.moved && d.before !== undefined) move(d.id, d.before);
-      // Let the click that follows a drag pass without folding the panel.
+      if (d?.moved && d.target) {
+        if (d.kind === "tab") st.movePanel(d.id, d.target);
+        else if ("gap" in d.target) st.moveGroup(d.id, d.target.gap);
+      }
+      // Let the click that follows a drag pass without switching tabs.
       setTimeout(() => setDrag(null), 0);
     };
     window.addEventListener("pointermove", onMove);
@@ -102,104 +184,104 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [drag?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drag?.id, drag?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The flyout closes on Escape or a click outside the dock.
   const dockRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!flyout) return;
     const onDown = (e: MouseEvent) => {
-      if (!dockRef.current?.contains(e.target as Node)) setFlyout(null);
+      if (!dockRef.current?.contains(e.target as Node)) st.setFlyout(null);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFlyout(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && st.setFlyout(null);
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("keydown", onKey);
     };
-  }, [flyout, setFlyout]);
+  }, [flyout, st]);
+
+  const startDrag = (kind: DragState["kind"], id: PanelId, e: React.PointerEvent) =>
+    setDrag({ kind, id, startX: e.clientX, startY: e.clientY, moved: false, target: null });
 
   if (icons) {
-    const open = flyout && shown.includes(flyout) ? flyout : null;
+    const openGroup = flyout ? shown.find((g) => g.panels.includes(flyout)) : undefined;
     return (
       <aside className="dock icons" ref={dockRef} aria-label="Panels">
-        <button className="dock-mode" onMouseDown={keepFocus} onClick={() => setIcons(false)} title="Show panels" aria-label="Show panels">
+        <button className="dock-mode" onMouseDown={keepFocus} onClick={() => st.setIcons(false)} title="Show panels" aria-label="Show panels">
           <ChevronsLeft size={16} strokeWidth={1.5} aria-hidden="true" />
         </button>
-        {shown.map((id) => {
-          const Icon = PANEL_ICONS[id];
-          return (
-            <button
-              key={id}
-              className={`dock-icon${open === id ? " on" : ""}`}
-              onMouseDown={keepFocus}
-              onClick={() => setFlyout(open === id ? null : id)}
-              title={PANEL_TITLES[id]}
-              aria-label={PANEL_TITLES[id]}
-              aria-expanded={open === id}
-            >
-              <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-          );
-        })}
-        {open ? (
-          <section className="dock-flyout" aria-label={PANEL_TITLES[open]}>
-            <header className="dock-head">
-              <span className="dock-title">{PANEL_TITLES[open]}</span>
-              <button className="dock-close" onMouseDown={keepFocus} onClick={() => setFlyout(null)} title="Close" aria-label="Close">
-                <X size={14} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </header>
-            <PanelBody id={open} doc={doc} selectedGlyph={selectedGlyph} />
+        {shown.map((g) => (
+          <div className="dock-icon-group" key={g.panels[0]}>
+            {g.panels.map((id) => {
+              const Icon = PANEL_ICONS[id];
+              const on = flyout === id;
+              return (
+                <button
+                  key={id}
+                  className={`dock-icon${on ? " on" : ""}`}
+                  onMouseDown={keepFocus}
+                  onClick={() => st.setFlyout(on ? null : id)}
+                  title={PANEL_TITLES[id]}
+                  aria-label={PANEL_TITLES[id]}
+                  aria-expanded={on}
+                >
+                  <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        {openGroup && flyout ? (
+          <section className="dock-flyout" aria-label={PANEL_TITLES[flyout]}>
+            <GroupHead
+              group={{ ...openGroup, active: flyout, folded: false }}
+              counts={counts}
+              drag={null}
+              onTab={(id) => st.choose(id)}
+              onClose={() => st.setFlyout(null)}
+              closeLabel="Close"
+            />
+            <PanelBody id={flyout} doc={doc} selectedGlyph={selectedGlyph} />
           </section>
         ) : null}
       </aside>
     );
   }
 
+  const target = drag?.moved ? drag.target : null;
   return (
     <aside className="dock" ref={dockRef} aria-label="Panels">
       <div className="dock-top">
-        <button className="dock-mode" onMouseDown={keepFocus} onClick={() => setIcons(true)} title="Collapse to icons" aria-label="Collapse panels to icons">
+        <button className="dock-mode" onMouseDown={keepFocus} onClick={() => st.setIcons(true)} title="Collapse to icons" aria-label="Collapse panels to icons">
           <ChevronsRight size={16} strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
       <div className={`dock-list${drag?.moved ? " dragging" : ""}`} ref={listRef}>
-        {shown.map((id) => {
-          const isFolded = folded.includes(id);
-          const Chevron = isFolded ? ChevronRight : ChevronDown;
-          const count = counts[id];
-          const dropHere = drag?.moved && drag.before === id && drag.id !== id;
+        {shown.map((g) => {
+          const gapHere = target && "gap" in target && target.gap === g.panels[0];
+          const lifted = drag?.moved && drag.kind === "group" && g.panels.includes(drag.id);
           return (
-            <section key={id} data-panel={id} className={`dock-panel${drag?.moved && drag.id === id ? " lifted" : ""}${dropHere ? " drop-before" : ""}`}>
-              <header
-                className="dock-head"
-                onPointerDown={(e) => {
-                  if (e.button !== 0 || (e.target as HTMLElement).closest(".dock-close")) return;
-                  setDrag({ id, startY: e.clientY, moved: false, before: undefined });
+            <section key={g.panels[0]} data-group={g.panels[0]} className={`dock-group${gapHere ? " drop-before" : ""}${lifted ? " lifted" : ""}`}>
+              <GroupHead
+                group={g}
+                counts={counts}
+                drag={drag}
+                onTab={(id) => {
+                  st.choose(id);
+                  if (g.folded) st.setFolded(id, false);
                 }}
-              >
-                <button
-                  className="dock-fold"
-                  onMouseDown={keepFocus}
-                  onClick={() => !dragRef.current?.moved && setFolded(id, !isFolded)}
-                  aria-expanded={!isFolded}
-                  title="Fold or unfold; drag to move the panel"
-                >
-                  <Chevron size={14} strokeWidth={1.75} aria-hidden="true" />
-                  <span className="dock-title">{PANEL_TITLES[id]}</span>
-                  {count ? <span className="dock-count">{count}</span> : null}
-                </button>
-                <button className="dock-close" onMouseDown={keepFocus} onClick={() => setHidden(id, true)} title="Close panel (Window menu brings it back)" aria-label={`Close ${PANEL_TITLES[id]}`}>
-                  <X size={14} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              </header>
-              {isFolded ? null : <PanelBody id={id} doc={doc} selectedGlyph={selectedGlyph} />}
+                onClose={() => st.setHidden(g.active, true)}
+                closeLabel={`Close ${PANEL_TITLES[g.active]} (Window menu brings it back)`}
+                onFold={() => st.setFolded(g.active, !g.folded)}
+                onStartDrag={startDrag}
+              />
+              {g.folded ? null : <PanelBody id={g.active} doc={doc} selectedGlyph={selectedGlyph} />}
             </section>
           );
         })}
-        <div className={`dock-end${drag?.moved && drag.before === null ? " drop-before" : ""}`} />
+        <div className={`dock-end${target && "gap" in target && target.gap === null ? " drop-before" : ""}`} />
       </div>
     </aside>
   );
