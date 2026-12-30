@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { snapPoint, snapTargets } from "../editor/snap";
 import { balanceHandles, cubicSegments, dragTunni, harmonize, tunniLine, type Cubic } from "../editor/curves";
+import { inkTraps, roundCorners } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
@@ -212,6 +213,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [brushSize, setBrushSize] = useState(60);
   const [offsetDistance, setOffsetDistance] = useState(10);
   const [offsetJoin, setOffsetJoin] = useState<StrokeJoin>("round");
+  const [cornerSize, setCornerSize] = useState(20);
+  const [trapDepth, setTrapDepth] = useState(15);
   // Shape Builder: the regions of the shapes it works on, fetched from the engine while the tool is active.
   const [builder, setBuilder] = useState<{ picked: number[]; regions: Contour[][] } | null>(null);
   const builderRemove = useRef(false); // Alt held when the Shape Builder drag started
@@ -1510,6 +1513,21 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     });
   };
 
+  /** Round corners or cut ink traps at the selected corner points. */
+  const runCorners = (trap: boolean) => {
+    const r = trap ? inkTraps(contours, sel, cornerSize, trapDepth) : roundCorners(contours, sel, cornerSize);
+    if (!r.changed) {
+      useApp.setState({
+        error: trap
+          ? "Select inner corner points (where the outline turns into the shape) to cut ink traps."
+          : "Select corner points to round. Smooth points are left as they are.",
+      });
+      return;
+    }
+    setSel(new Set());
+    commit(r.contours, trap ? "Ink trap" : "Round corners");
+  };
+
   // -- Clipboard: SVG both ways, so shapes travel between glyphs and to and from vector apps ----
   const pickedForCopy = () => [...selectedContours(sel)].filter((ci) => contours[ci]).sort((a, b) => a - b);
   const copyText = (): string | null => {
@@ -2024,6 +2042,29 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               </button>
               <button onClick={() => runOffset(true)} disabled={!contours.length} title="Turn the paths into filled outlines, Distance wide">
                 Outline stroke
+              </button>
+            </div>
+            <h3>Corners</h3>
+            <div className="offset-row">
+              <NumberField
+                label="Size"
+                value={cornerSize}
+                onCommit={(v) => setCornerSize(Math.max(1, Math.min(500, Math.round(v))))}
+                title="Font units along each side of the corner: the radius of a rounded corner, the opening of an ink trap"
+              />
+              <NumberField
+                label="Depth"
+                value={trapDepth}
+                onCommit={(v) => setTrapDepth(Math.max(1, Math.min(500, Math.round(v))))}
+                title="How far an ink trap cuts into the shape, in font units"
+              />
+            </div>
+            <div className="path-menu">
+              <button onClick={() => runCorners(false)} disabled={!sel.size} title="Round the selected corner points">
+                Round corners
+              </button>
+              <button onClick={() => runCorners(true)} disabled={!sel.size} title="Cut a notch into the selected inner corners">
+                Ink trap
               </button>
             </div>
             <h3>Path</h3>

@@ -36,6 +36,8 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Tunni lines | View menu | On every curve segment, a dashed line joins the two handle tips; drag its round grip with a selection tool to lengthen or shorten both handles together, at equal tension. | M11 ✅ |
 | Balance handles | Path menu | Give both handles of each curve segment touched by the selection the same tension (how far each reaches toward the point where the handle lines meet). | M11 ✅ |
 | Harmonize | Path menu | Slide each selected smooth point along its handles until the curvature is the same on both sides, for a seamless join. The handles stay where they are. | M11 ✅ |
+| Round corners | Side panel, Corners | Round the selected corner points: the corner is cut Size font units along each side and replaced by an arc tangent to both, at any angle; a curved side is split. Smooth points stay. | M11 ✅ |
+| Ink trap | Side panel, Corners | Cut a notch into the selected inner corners (where the outline turns into the shape): open Size along each side, Depth into the shape. Outer corners are skipped. | M11 ✅ |
 
 ## Commands
 
