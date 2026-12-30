@@ -5,6 +5,7 @@ import { inkTraps, roundCorners } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { inkMask, traceMask } from "../editor/trace";
+import { flipped, readShape, withShape, type Shape } from "../editor/componentTransform";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
 import { engine, type GlyphAnchor, type GlyphBackground, type GlyphComponent, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
@@ -1713,6 +1714,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     withComponents((list) => list.map((c, k) => (k === i ? { ...c, transform: [...c.transform.slice(0, 4), c.transform[4] + dx, c.transform[5] + dy] } : c)));
   const placeComponent = (i: number, axis: "x" | "y", v: number) =>
     withComponents((list) => list.map((c, k) => (k === i ? { ...c, transform: c.transform.map((t, n) => (n === (axis === "x" ? 4 : 5) ? Math.round(v) : t)) } : c)));
+  /** The middle of a component's outline as placed: scaling, turning and flipping keep it where it is. */
+  const componentCentre = (i: number) => {
+    const b = outlineBounds(data?.componentParts[i] ?? []);
+    const t = data?.components[i]?.transform ?? [1, 0, 0, 1, 0, 0];
+    return b ? { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2 } : { x: t[4], y: t[5] };
+  };
+  const reshapeComponent = (i: number, change: Partial<Shape>) =>
+    withComponents((list) =>
+      list.map((c, k) => (k === i ? { ...c, transform: withShape(c.transform, { ...readShape(c.transform), ...change }, componentCentre(i)) } : c)),
+    );
+  const flipComponent = (i: number, axis: "x" | "y") =>
+    withComponents((list) => list.map((c, k) => (k === i ? { ...c, transform: flipped(c.transform, axis, componentCentre(i)) } : c)));
   const removeComponent = (i: number) => {
     setSelComp(null);
     withComponents((list) => list.filter((_, k) => k !== i));
@@ -2393,6 +2406,34 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                   <NumberField label="X" value={Math.round(data.components[selComp].transform[4])} onCommit={(v) => placeComponent(selComp, "x", v)} title="Horizontal offset of the component" />
                   <NumberField label="Y" value={Math.round(data.components[selComp].transform[5])} onCommit={(v) => placeComponent(selComp, "y", v)} title="Vertical offset of the component" />
                 </div>
+                {(() => {
+                  const s = readShape(data.components[selComp].transform);
+                  const pct = (v: number) => Math.round(v * 1000) / 10;
+                  return (
+                    <>
+                      <div className="transform-grid">
+                        <NumberField label="W%" value={pct(s.scaleX)} onCommit={(v) => v !== 0 && reshapeComponent(selComp, { scaleX: v / 100 })} title="Horizontal scale, percent" />
+                        <NumberField label="H%" value={pct(s.scaleY)} onCommit={(v) => v !== 0 && reshapeComponent(selComp, { scaleY: v / 100 })} title="Vertical scale, percent; negative when flipped" />
+                      </div>
+                      <div className="path-row transform-row">
+                        <NumberField label="Rotate" value={Math.round(s.rotate * 10) / 10} onCommit={(v) => reshapeComponent(selComp, { rotate: v })} title="Rotation in degrees, counter-clockwise" />
+                        <button onClick={() => flipComponent(selComp, "x")} aria-label="Flip component horizontally" title="Flip horizontally">
+                          <FlipHorizontal2 size={18} strokeWidth={1.5} aria-hidden="true" />
+                        </button>
+                        <button onClick={() => flipComponent(selComp, "y")} aria-label="Flip component vertically" title="Flip vertically">
+                          <FlipVertical2 size={18} strokeWidth={1.5} aria-hidden="true" />
+                        </button>
+                      </div>
+                      {s.scaleX !== 1 || s.scaleY !== 1 || s.rotate !== 0 ? (
+                        <div className="path-menu">
+                          <button onClick={() => reshapeComponent(selComp, { scaleX: 1, scaleY: 1, rotate: 0 })} title="Back to the original size and angle, in place">
+                            Reset scale and angle
+                          </button>
+                        </div>
+                      ) : null}
+                    </>
+                  );
+                })()}
                 <div className="path-menu">
                   <button onClick={() => decompose(selComp)} title="Turn this component into ordinary contours you can edit">Decompose</button>
                   <button onClick={() => removeComponent(selComp)} title="Remove this component (Delete)">Remove</button>
