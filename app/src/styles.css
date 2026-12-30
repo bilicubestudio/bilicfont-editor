@@ -622,3 +622,4 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .path-panel .bar-field .num { width: 52px; }
 .path-panel .transform-row { align-items: center; margin-bottom: 6px; }
 .path-panel .transform-row .bar-field { flex: 1; }
+.path-panel .align-row { margin-top: -2px; margin-bottom: 6px; }

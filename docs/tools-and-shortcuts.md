@@ -44,6 +44,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Join two end points | `Ctrl+J` | M8 ✅ |
 | Transform panel: X, Y, W, H, rotate, flip | panel | M8 ✅ |
 | Pathfinder: Unite, Minus Front, Intersect, Exclude | panel | M8 ✅ |
+| Align left, center, right, top, middle, bottom; Distribute horizontally and vertically (even gaps, three or more objects). Whole contours move as one object, other selected points on their own; a single object aligns to the advance width and the baseline to cap height | panel | M9 ✅ |
 | Remove overlap, Add extrema, Simplify, Correct direction, Reverse, Round | Path menu | M8 ✅ |
 | Guides: drag out of the top ruler (horizontal) or the left ruler (vertical); hold Alt as you let go for a font guide (dashed, in every glyph). Drag a guide with the selection tools to move it, back onto a ruler to delete it | rulers | M9 ✅ |
 | Snapping: dragged points, handles, pen clicks and new shapes snap within 6 px to guides, metric lines, sidebearings and the other points; a dotted line shows what was hit | `Ctrl+U` (View menu) | M9 ✅ |

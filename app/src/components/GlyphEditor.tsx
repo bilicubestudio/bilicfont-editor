@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { snapPoint, snapTargets } from "../editor/snap";
+import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
 import { engine, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
@@ -54,6 +55,8 @@ import {
   Ruler,
   Brush,
   Eraser,
+  AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
+  AlignHorizontalSpaceAround, AlignVerticalSpaceAround,
   type LucideIcon,
 } from "lucide-react";
 import type { PathOp } from "../engine";
@@ -121,6 +124,15 @@ const PATHFINDER_ICONS: Partial<Record<PathOp, LucideIcon>> = {
   intersect: SquaresIntersect,
   exclude: SquaresExclude,
 };
+
+const ALIGN_BUTTONS: { edge: AlignEdge; name: string; Icon: LucideIcon }[] = [
+  { edge: "left", name: "Align left", Icon: AlignStartVertical },
+  { edge: "hcenter", name: "Align centers horizontally", Icon: AlignCenterVertical },
+  { edge: "right", name: "Align right", Icon: AlignEndVertical },
+  { edge: "top", name: "Align top", Icon: AlignStartHorizontal },
+  { edge: "vcenter", name: "Align centers vertically", Icon: AlignCenterHorizontal },
+  { edge: "bottom", name: "Align bottom", Icon: AlignEndHorizontal },
+];
 
 const HIT = 7; // px
 const RULER = 18; // px, the rulers along the top and left of the canvas
@@ -379,6 +391,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   // -- transforms ---------------------------------------------------------------
   const selBox: Box | null = sel.size ? selectionBounds(contours, sel) : null;
+  const alignCount = sel.size ? alignObjectCount(contours, sel) : 0;
   const toScreenPt = (p: Pt): Pt => (view ? { x: view.ox + p.x * view.scale, y: view.oy - p.y * view.scale } : p);
   // The Rotate, Reflect and Scale tools work around this point; Alt+click moves it, a new selection resets it.
   const [refPoint, setRefPoint] = useState<Pt | null>(null);
@@ -1396,6 +1409,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const k = value / size;
     transformBy(field === "w" ? scaling(k, 1) : scaling(1, k), x0, y0, "Scale");
   };
+  const alignTo = (edge: AlignEdge, name: string) =>
+    commit(alignSelection(contours, sel, edge, [0, 0, width, capHeight || ascent]), name);
+  const distribute = (axis: "x" | "y") =>
+    commit(distributeSelection(contours, sel, axis), axis === "x" ? "Distribute horizontally" : "Distribute vertically");
   const flip = (axisDeg: number) => {
     if (!selBox) return;
     const o = boxCenter(selBox);
@@ -1566,6 +1583,37 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                   </button>
                   <button onClick={() => flip(0)} aria-label="Flip vertical" title="Flip vertical">
                     <FlipVertical2 size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                </div>
+                <h3>Align</h3>
+                <div className="path-row">
+                  {ALIGN_BUTTONS.map(({ edge, name, Icon }) => (
+                    <button
+                      key={edge}
+                      onClick={() => alignTo(edge, name)}
+                      aria-label={name}
+                      title={alignCount > 1 ? `${name}, to the selection` : `${name}, to the glyph's width and cap height`}
+                    >
+                      <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+                <div className="path-row align-row">
+                  <button
+                    onClick={() => distribute("x")}
+                    disabled={alignCount < 3}
+                    aria-label="Distribute horizontally"
+                    title={alignCount < 3 ? "Distribute horizontally: select three or more shapes or points" : "Distribute horizontally: even gaps"}
+                  >
+                    <AlignHorizontalSpaceAround size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                  <button
+                    onClick={() => distribute("y")}
+                    disabled={alignCount < 3}
+                    aria-label="Distribute vertically"
+                    title={alignCount < 3 ? "Distribute vertically: select three or more shapes or points" : "Distribute vertically: even gaps"}
+                  >
+                    <AlignVerticalSpaceAround size={18} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </div>
               </>
