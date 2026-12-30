@@ -939,3 +939,65 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
   }
   return next;
 }
+
+// -- Measure ------------------------------------------------------------------------------
+
+/** A contour flattened into a polyline (closed contours end where they start); handles every curve type. */
+function flattenOutline(c: Contour, steps = 32): Pt[] {
+  const out: Pt[] = [];
+  let at: Pt = { x: 0, y: 0 };
+  let start: Pt | null = null;
+  const push = (p: Pt) => {
+    out.push(p);
+    at = p;
+  };
+  traceContour(
+    {
+      moveTo: (x, y) => {
+        start = { x, y };
+        push(start);
+      },
+      lineTo: (x, y) => push({ x, y }),
+      bezierCurveTo: (x1, y1, x2, y2, x, y) => {
+        const p0 = at;
+        for (let i = 1; i <= steps; i++) push(cubicAt(p0, { x: x1, y: y1 }, { x: x2, y: y2 }, { x, y }, i / steps));
+      },
+      quadraticCurveTo: (x1, y1, x, y) => {
+        const p0 = at;
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps, u = 1 - t;
+          push({ x: u * u * p0.x + 2 * u * t * x1 + t * t * x, y: u * u * p0.y + 2 * u * t * y1 + t * t * y });
+        }
+      },
+      closePath: () => {
+        if (start && (at.x !== start.x || at.y !== start.y)) push(start);
+      },
+    },
+    c,
+    (x, y) => [x, y],
+  );
+  return out;
+}
+
+/** Where the line from a to b crosses the outline, ordered from a; t is the position along the line (0..1). */
+export function lineCrossings(contours: Contour[], a: Pt, b: Pt): { t: number; x: number; y: number }[] {
+  const hits: { t: number; x: number; y: number }[] = [];
+  const rx = b.x - a.x, ry = b.y - a.y;
+  for (const c of contours) {
+    const poly = flattenOutline(c);
+    for (let i = 1; i < poly.length; i++) {
+      const p = poly[i - 1], q = poly[i];
+      const sx = q.x - p.x, sy = q.y - p.y;
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((p.x - a.x) * sy - (p.y - a.y) * sx) / den;
+      const u = ((p.x - a.x) * ry - (p.y - a.y) * rx) / den;
+      // Half-open on the outline edge so a crossing exactly at a polyline vertex counts once.
+      if (t < 0 || t > 1 || u < 0 || u >= 1) continue;
+      hits.push({ t, x: a.x + rx * t, y: a.y + ry * t });
+    }
+  }
+  hits.sort((h, k) => h.t - k.t);
+  // Merge near-duplicates (a line through a corner touches two edges).
+  return hits.filter((h, i) => i === 0 || Math.hypot(h.x - hits[i - 1].x, h.y - hits[i - 1].y) > 1e-6);
+}

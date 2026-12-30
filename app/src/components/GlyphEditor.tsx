@@ -31,6 +31,7 @@ import {
   scaling,
   selectedContours,
   outlineBounds,
+  lineCrossings,
   reducePoints,
   simplifyPolyline,
   selectionBounds,
@@ -49,6 +50,7 @@ import {
   Circle, CircleMinus, CirclePlus, FlipHorizontal2, FlipVertical2, Hand, MousePointer2, PenTool, RotateCw, Scale3d,
   Scaling, Spline, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, ZoomIn,
   Slice,
+  Ruler,
   Brush,
   Eraser,
   type LucideIcon,
@@ -75,6 +77,7 @@ type Drag =
   | { kind: "pen"; sx: number; sy: number; dragging: boolean }
   // Knife and Eraser: the path dragged so far, in font units.
   | { kind: "trail"; points: Pt[] }
+  | { kind: "measure" }
   // Point Reduce Brush: the outline before the stroke and the points brushed so far.
   | { kind: "reduce"; base: Contour[]; picked: Set<PointKey>; sx: number; sy: number }
   | { kind: "shape"; shape: "rectangle" | "ellipse"; fx: number; fy: number; ex: number; ey: number; square: boolean; center: boolean };
@@ -103,6 +106,7 @@ const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: Lucide
   { id: "rotate", group: "transform", name: "Rotate", hint: "drag to rotate around the reference point; Shift snaps to 45°, Alt+click moves the point", Icon: RotateCw },
   { id: "reflect", group: "transform", name: "Reflect", hint: "drag to mirror across an axis through the reference point; Shift snaps to 45°, Alt+click moves the point", Icon: FlipHorizontal2 },
   { id: "scale", group: "transform", name: "Scale", hint: "drag to scale from the reference point; Shift keeps proportions, Alt+click moves the point", Icon: Scale3d },
+  { id: "measure", group: "view", name: "Measure", hint: "drag to read distance and angle; every crossing with the outline is marked, so a line across a stem reads its thickness. Shift snaps to 45°", Icon: Ruler },
   { id: "hand", group: "view", name: "Hand", hint: "drag to pan; hold Space in any tool", Icon: Hand },
   { id: "zoom", group: "view", name: "Zoom", hint: "click to zoom in, Alt+click to zoom out", Icon: ZoomIn },
 ];
@@ -159,6 +163,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   const [eraserSize, setEraserSize] = useState(40);
+  const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
   const [reduceSize, setReduceSize] = useState(32);
   const [reduceTol, setReduceTol] = useState(2);
   const commitChain = useRef<Promise<unknown>>(Promise.resolve());
@@ -184,6 +189,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     [fontId, glyphName, layer, setHistory],
   );
 
+  // A measurement stays on screen until the next one, Esc, or another tool.
+  useEffect(() => setMeasure(null), [tool, glyphName]);
   useEffect(() => {
     engine.layers(fontId).then(setLayers).catch(() => setLayers([]));
   }, [fontId]);
@@ -392,6 +399,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (tool === "rectangle" || tool === "ellipse") {
       setPen(NO_PEN);
       setDrag({ kind: "shape", shape: tool, fx: f.x, fy: f.y, ex: f.x, ey: f.y, square: e.shiftKey, center: e.altKey });
+      return;
+    }
+
+    if (tool === "measure") {
+      setMeasure({ a: f, b: f });
+      setDrag({ kind: "measure" });
       return;
     }
 
@@ -606,6 +619,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (!drag.moved) setDrag({ ...drag, moved: true });
         break;
       }
+      case "measure":
+        if (measure) setMeasure({ a: measure.a, b: e.shiftKey ? constrain45(measure.a.x, measure.a.y, f.x, f.y) : f });
+        break;
       case "reduce": {
         const picked = brushPoints(drag.base, drag.sx, drag.sy, sx, sy, drag.picked);
         setDrag({ ...drag, picked, sx, sy });
@@ -668,6 +684,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setSel(contourKeys(next, [next.length - 1]));
         commit(next, drag.shape === "rectangle" ? "Draw rectangle" : "Draw ellipse");
       }
+    } else if (drag.kind === "measure") {
+      if (measure && Math.hypot(measure.b.x - measure.a.x, measure.b.y - measure.a.y) * view.scale < 2) setMeasure(null);
     } else if (drag.kind === "reduce") {
       if (contours !== drag.base) commit(contours, "Reduce points");
     } else if (drag.kind === "trail") {
@@ -744,7 +762,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     if (e.key === "Escape") {
-      if (pen.contour >= 0) setPen(NO_PEN);
+      if (measure) setMeasure(null);
+      else if (pen.contour >= 0) setPen(NO_PEN);
       else if (sel.size) setSel(new Set());
       else closeGlyph();
       return;
@@ -1013,6 +1032,62 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.stroke();
     }
 
+    // Measure: the line, a tick at every crossing with the outline, the length between crossings, and a readout.
+    if (measure) {
+      const { a, b } = measure;
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const [ax, ay, bx, by] = [X(a.x), Y(a.y), X(b.x), Y(b.y)];
+      const sl = Math.hypot(bx - ax, by - ay) || 1;
+      const [nx, ny] = [-(by - ay) / sl, (bx - ax) / sl]; // screen normal
+      const fmt = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? `${Math.round(v)}` : v.toFixed(1));
+      const tag = (text: string, x: number, y: number) => {
+        const w = ctx.measureText(text).width + 8;
+        ctx.fillStyle = c.canvas;
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(Math.round(x - w / 2), Math.round(y - 8), w, 15);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = c.select;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, Math.round(x), Math.round(y));
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+      };
+      ctx.strokeStyle = c.select;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      const hits = len > 0 ? lineCrossings([...contours, ...(data?.componentContours ?? [])], a, b) : [];
+      ctx.beginPath();
+      for (const h of hits) {
+        const [hx, hy] = [X(h.x), Y(h.y)];
+        ctx.moveTo(hx - nx * 5, hy - ny * 5);
+        ctx.lineTo(hx + nx * 5, hy + ny * 5);
+      }
+      ctx.stroke();
+      for (let i = 1; i < hits.length; i++) {
+        const [p, q] = [hits[i - 1], hits[i]];
+        const gap = (q.t - p.t) * len;
+        if ((q.t - p.t) * sl < 18) continue; // no room for a label
+        tag(fmt(gap), (X(p.x) + X(q.x)) / 2 + nx * 12, (Y(p.y) + Y(q.y)) / 2 + ny * 12);
+      }
+      if (len > 0) {
+        const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+        const lines = [`Distance ${fmt(len)}`, `Angle ${fmt(angle)}°`, `dx ${fmt(b.x - a.x)}  dy ${fmt(b.y - a.y)}`];
+        const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 12;
+        const bx0 = Math.min(bx + 12, size.w - w - 4);
+        const by0 = Math.min(by + 12, size.h - 50);
+        ctx.fillStyle = c.canvas;
+        ctx.fillRect(Math.round(bx0), Math.round(by0), Math.round(w), 46);
+        ctx.strokeStyle = c.hair;
+        ctx.strokeRect(Math.round(bx0) + 0.5, Math.round(by0) + 0.5, Math.round(w), 46);
+        ctx.fillStyle = c.ink;
+        lines.forEach((s, i) => ctx.fillText(s, Math.round(bx0) + 6, Math.round(by0) + 15 + i * 14));
+      }
+    }
+
     if (drag?.kind === "marquee") {
       ctx.setLineDash([3, 3]);
       ctx.strokeStyle = c.select;
@@ -1155,7 +1230,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     drag?.kind === "pan" ? "grabbing"
     : spaceDown || tool === "hand" ? "grab"
     : tool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
-    : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" || tool === "knife" ? "crosshair"
+    : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" || tool === "knife" || tool === "measure" ? "crosshair"
     : tool === "eraser" || tool === "pointReduce" ? "none"
     : tool === "freeTransform" ? freeTransformCursor()
     : tool === "rotate" || tool === "reflect" || tool === "scale" ? (selBox ? "crosshair" : "default")

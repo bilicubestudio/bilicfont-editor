@@ -27,6 +27,7 @@ const TOOL_NAMES: [ToolId, string][] = [
   ["rotate", "Rotate"],
   ["reflect", "Reflect"],
   ["scale", "Scale"],
+  ["measure", "Measure"],
   ["hand", "Hand"],
   ["zoom", "Zoom"],
 ];

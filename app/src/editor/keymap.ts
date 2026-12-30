@@ -18,6 +18,7 @@ export type ToolId =
   | "rotate"
   | "reflect"
   | "scale"
+  | "measure"
   | "hand"
   | "zoom";
 
@@ -50,6 +51,7 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "tool.rotate": ["r"],
   "tool.reflect": ["o"],
   "tool.scale": ["s"],
+  "tool.measure": ["i"],
   "tool.hand": ["h"],
   "tool.zoom": ["z"],
   "view.zoomIn": ["Ctrl+=", "Ctrl++"],

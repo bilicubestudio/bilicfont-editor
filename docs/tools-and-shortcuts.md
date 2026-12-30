@@ -27,7 +27,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Knife | `C` | Drag across shapes to cut them into closed pieces; Alt for a straight cut, Alt+Shift snaps to 45°. | M9 ✅ |
 | Eraser | `Shift+E` | Drag over a shape to erase that part; `[` and `]` change the brush size, Shift for a straight line. | M9 ✅ |
 | Point Reduce Brush | `Shift+B` | Brush over points to remove the ones the shape doesn't need, with a live preview. The curves are refitted to the original outline within the Tolerance set in the bar above the canvas (font units); corners, extrema and open ends stay. `[` and `]` change the brush size. | M9 ✅ |
-| Measure | `I` | Drag to read distance and angle; across a stem it reads the stem thickness. | M9 |
+| Measure | `I` | Drag to read distance, angle, dx and dy. Every crossing with the outline is marked and the length between crossings is shown, so a line across a stem reads its thickness. Shift snaps to 45°; the measurement stays until the next one, Esc or another tool. | M9 ✅ |
 | Pencil | `N` | Freehand drawing, smoothed into clean Béziers. | M10 |
 | Shape Builder | `Shift+M` | Drag across areas to merge them; Alt+drag removes them. | M10 |
 

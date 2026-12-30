@@ -202,3 +202,17 @@ test("reducePoints keeps corners, drops points on straight lines, respects the t
   // Only brushed points are candidates.
   assert.equal(reducePoints([lined], new Set([key(0, 2)]), 1)[0].points.length, 6);
 });
+
+test("lineCrossings finds where a measuring line crosses the outline", async () => {
+  const { lineCrossings } = await import("../src/editor/geometry.ts");
+  // An "o"-like shape: outer 0..100, counter 30..70.
+  const outer = rectangleContour(0, 0, 100, 100);
+  const counter = reverseContour(rectangleContour(30, 30, 70, 70));
+  const hits = lineCrossings([outer, counter], { x: -50, y: 50 }, { x: 150, y: 50 });
+  assert.deepEqual(hits.map((h) => Math.round(h.x)), [0, 30, 70, 100]); // stems of 30, a counter of 40
+  assert.ok(hits.every((h, i) => i === 0 || h.t > hits[i - 1].t));
+  // Curves count too: an ellipse 0..400 crossed through its middle.
+  const across = lineCrossings([ellipse()], { x: -10, y: 300 }, { x: 410, y: 300 });
+  assert.deepEqual(across.map((h) => Math.round(h.x)), [0, 400]);
+  assert.deepEqual(lineCrossings([outer], { x: 200, y: 0 }, { x: 300, y: 0 }), []);
+});
