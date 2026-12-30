@@ -627,3 +627,9 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .path-panel .align-row { margin-top: -2px; margin-bottom: 6px; }
 .path-panel .point-kind { margin-bottom: 8px; }
 .path-panel .point-kind button { flex: 1; }
+.comp-list { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; }
+.comp-list button { width: 100%; text-align: left; border-color: transparent; background: none; padding: 2px 4px; }
+.comp-list button.on { background: var(--select-bg, rgba(40, 110, 230, 0.12)); }
+.comp-list .faint { color: var(--faint); margin-left: 4px; }
+.add-row { display: flex; gap: 4px; margin: 2px 0 6px; }
+.add-row input { flex: 1; min-width: 0; }

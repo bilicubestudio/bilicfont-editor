@@ -39,6 +39,8 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Harmonize | Path menu | Slide each selected smooth point along its handles until the curvature is the same on both sides, for a seamless join. The handles stay where they are. | M11 ✅ |
 | Round corners | Side panel, Corners | Round the selected corner points: the corner is cut Size font units along each side and replaced by an arc tangent to both, at any angle; a curved side is split. Smooth points stay. | M11 ✅ |
 | Ink trap | Side panel, Corners | Cut a notch into the selected inner corners (where the outline turns into the shape): open Size along each side, Depth into the shape. Outer corners are skipped. | M11 ✅ |
+| Components | Side panel, Components | Add another glyph as a component by name; an accent with a mark anchor attaches to the matching base anchor (e.g. top). Click or drag a component on the canvas to select and move it, set X/Y exactly, Delete removes it, Decompose turns it into editable contours. | M11 ✅ |
+| Anchors | Side panel, Anchors | Add base anchors (on letters) or mark anchors (on accents); drag them on the canvas or set X/Y. Each name gets a class in a mark-to-base lookup, so marks position in the exported font too. | M11 ✅ |
 
 ## Commands
 

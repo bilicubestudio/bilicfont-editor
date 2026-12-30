@@ -11,6 +11,7 @@ from .session import Session
 from . import font_commands as _font_commands  # noqa: F401,E402
 from . import glyph_commands as _glyph_commands  # noqa: F401,E402
 from . import svg_commands as _svg_commands  # noqa: F401,E402
+from . import component_commands as _component_commands  # noqa: F401,E402
 from . import spacing_commands as _spacing_commands  # noqa: F401,E402
 from . import quality_commands as _quality_commands  # noqa: F401,E402
 from . import designkit_commands as _designkit_commands  # noqa: F401,E402

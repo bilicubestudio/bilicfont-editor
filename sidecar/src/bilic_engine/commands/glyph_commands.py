@@ -92,6 +92,8 @@ def _glyph_payload(entry: OpenFont, name: str, layer: str) -> dict[str, Any]:
         n: [contour_to_dict(c) for c in glyph.layers[n]] for n in _layer_names(entry.font) if n != layer
     }
     data["componentContours"] = _component_contours(glyph)
+    font = entry.font
+    data["componentParts"] = [decomposed_contours(font[n], tuple(m)) if n in font else [] for n, m, *_ in glyph.references]
     data["guides"] = {"glyph": _glyph_guides(glyph), "font": _font_guides(entry.font)}
     data["history"] = entry.history()
     return data

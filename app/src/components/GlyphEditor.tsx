@@ -5,7 +5,7 @@ import { inkTraps, roundCorners } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
-import { engine, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
+import { engine, type GlyphAnchor, type GlyphComponent, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import {
@@ -93,6 +93,9 @@ type Drag =
   // Knife and Eraser: the path dragged so far, in font units.
   | { kind: "trail"; points: Pt[] }
   | { kind: "measure" }
+  // A component or an anchor of the glyph, dragged with a selection tool; `from` is where the drag started.
+  | { kind: "component"; index: number; from: Pt; moved: boolean }
+  | { kind: "glyphAnchor"; index: number; from: Pt; moved: boolean }
   // A Tunni line grip: both handles of one curve segment change together.
   | { kind: "tunni"; ci: number; seg: Cubic; base: Contour[]; moved: boolean }
   // A guide being dragged: `index` -1 is a new one pulled from a ruler; `at` is where it is now.
@@ -214,6 +217,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [offsetDistance, setOffsetDistance] = useState(10);
   const [offsetJoin, setOffsetJoin] = useState<StrokeJoin>("round");
   const [cornerSize, setCornerSize] = useState(20);
+  // Components and anchors: the selected one, and how far the one being dragged has moved so far.
+  const [selComp, setSelComp] = useState<number | null>(null);
+  const [selAnchor, setSelAnchor] = useState<number | null>(null);
+  const [shift, setShift] = useState<{ dx: number; dy: number } | null>(null);
+  const [newComponent, setNewComponent] = useState("");
+  const [newAnchor, setNewAnchor] = useState({ name: "top", type: "base" });
   const [trapDepth, setTrapDepth] = useState(15);
   // Shape Builder: the regions of the shapes it works on, fetched from the engine while the tool is active.
   const [builder, setBuilder] = useState<{ picked: number[]; regions: Contour[][] } | null>(null);
@@ -442,6 +451,28 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     [contours, view],
   );
 
+  /** The anchor under a screen point. */
+  const anchorAt = (sx: number, sy: number): number | null => {
+    if (!view || !data) return null;
+    for (let ai = data.anchors.length - 1; ai >= 0; ai--) {
+      const a = data.anchors[ai];
+      if (Math.hypot(view.ox + a.x * view.scale - sx, view.oy - a.y * view.scale - sy) <= HIT) return ai;
+    }
+    return null;
+  };
+  /** The component under a screen point, the last one first. */
+  const componentAt = (sx: number, sy: number): number | null => {
+    if (!view || !data) return null;
+    const ctx = hitCanvas().getContext("2d")!;
+    const tx = (x: number, y: number): [number, number] => [view.ox + x * view.scale, view.oy - y * view.scale];
+    for (let pi = data.componentParts.length - 1; pi >= 0; pi--) {
+      const path = new Path2D();
+      data.componentParts[pi].forEach((ct) => traceContour(path, ct, tx));
+      if (ctx.isPointInPath(path, sx, sy, "nonzero")) return pi;
+    }
+    return null;
+  };
+
   /** The Tunni line grip under a screen point. */
   const tunniAt = (sx: number, sy: number): { ci: number; seg: Cubic } | null => {
     if (!view) return null;
@@ -536,6 +567,29 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setDrag({ kind: "tunni", ci: t.ci, seg: t.seg, base: contours, moved: false });
         return;
       }
+    }
+    // Grab an anchor, or a component when no contour of the glyph's own is under the pointer.
+    if ((tool === "selection" || tool === "direct") && !hit) {
+      const ai = anchorAt(sx, sy);
+      if (ai !== null) {
+        setSelAnchor(ai);
+        setSelComp(null);
+        setSel(new Set());
+        setDrag({ kind: "glyphAnchor", index: ai, from: f, moved: false });
+        return;
+      }
+      if (hitContour(sx, sy) === null) {
+        const pi = componentAt(sx, sy);
+        if (pi !== null) {
+          setSelComp(pi);
+          setSelAnchor(null);
+          setSel(new Set());
+          setDrag({ kind: "component", index: pi, from: f, moved: false });
+          return;
+        }
+      }
+      setSelComp(null);
+      setSelAnchor(null);
     }
     // Grab a guide with the selection tools, when no point is under the pointer.
     if ((tool === "selection" || tool === "direct") && !hit) {
@@ -761,6 +815,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (!drag.moved || drag.grab === undefined) setDrag({ ...drag, moved: true, grab });
         break;
       }
+      case "component":
+      case "glyphAnchor": {
+        setShift({ dx: Math.round(f.x - drag.from.x), dy: Math.round(f.y - drag.from.y) });
+        if (!drag.moved) setDrag({ ...drag, moved: true });
+        break;
+      }
       case "tunni": {
         setContours(dragTunni(drag.base, drag.ci, drag.seg, f.x, f.y));
         if (!drag.moved) setDrag({ ...drag, moved: true });
@@ -874,6 +934,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     } else if ((drag.kind === "move" || drag.kind === "handle") && drag.moved) {
       const label = drag.kind === "handle" ? "Move handle" : drag.revert ? "Duplicate contours" : tool === "selection" ? "Move contours" : "Move points";
       commit(contours, label);
+    } else if ((drag.kind === "component" || drag.kind === "glyphAnchor") && drag.moved && shift && data) {
+      if (drag.kind === "component") {
+        moveComponent(drag.index, shift.dx, shift.dy);
+      } else {
+        const a = data.anchors[drag.index];
+        if (a) changeAnchor(drag.index, { ...a, x: Math.round(a.x + shift.dx), y: Math.round(a.y + shift.dy) });
+      }
+      setShift(null);
     } else if (drag.kind === "tunni" && drag.moved) {
       commit(contours, "Move Tunni line");
     } else if (drag.kind === "anchor") {
@@ -970,6 +1038,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
       commit(moveSelection(contours, sel, arrows[e.key][0] * step, arrows[e.key][1] * step), "Nudge points");
+      return;
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && !sel.size && data && (selComp !== null || selAnchor !== null)) {
+      e.preventDefault();
+      if (selComp !== null && data.components[selComp]) removeComponent(selComp);
+      else if (selAnchor !== null && data.anchors[selAnchor]) removeAnchor(selAnchor);
       return;
     }
     if ((e.key === "Delete" || e.key === "Backspace") && sel.size) {
@@ -1098,12 +1172,21 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.strokeStyle = c.ref;
       ctx.stroke();
     }
-    if (data?.componentContours.length) {
+    // Components, each on its own so one can be selected and dragged.
+    (data?.componentParts ?? []).forEach((part, pi) => {
+      const moving = drag?.kind === "component" && drag.index === pi && shift;
+      const ptx = moving ? (x: number, y: number) => tx(x + shift.dx, y + shift.dy) : tx;
       ctx.beginPath();
-      data.componentContours.forEach((ct) => traceContour(ctx, ct, tx));
+      part.forEach((ct) => traceContour(ctx, ct, ptx));
       ctx.fillStyle = c.ref;
       ctx.fill("nonzero");
-    }
+      if (selComp === pi) {
+        ctx.strokeStyle = c.select;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+    });
 
     // The outline.
     ctx.beginPath();
@@ -1142,6 +1225,30 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       else ctx.lineTo(X(cursor.x), Y(cursor.y));
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // Anchors: a small diamond with the name beside it.
+    if (data?.anchors.length && (tool === "selection" || tool === "direct" || selAnchor !== null)) {
+      ctx.font = "11px system-ui, sans-serif";
+      data.anchors.forEach((a, ai) => {
+        const moving = drag?.kind === "glyphAnchor" && drag.index === ai && shift;
+        const ax = X(a.x + (moving ? shift.dx : 0));
+        const ay = Y(a.y + (moving ? shift.dy : 0));
+        ctx.beginPath();
+        ctx.moveTo(ax, ay - 5);
+        ctx.lineTo(ax + 5, ay);
+        ctx.lineTo(ax, ay + 5);
+        ctx.lineTo(ax - 5, ay);
+        ctx.closePath();
+        ctx.fillStyle = selAnchor === ai ? c.select : c.canvas;
+        ctx.fill();
+        ctx.strokeStyle = c.guide;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = c.guide;
+        ctx.fillText(a.type === "mark" ? `_${a.name}` : a.name, ax + 8, ay - 6);
+      });
+      ctx.lineWidth = 1;
     }
 
     // Curvature comb: teeth outward from each curve, as long as its curvature; their tips joined by a line.
@@ -1543,6 +1650,61 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         useApp.setState({ error: err instanceof Error ? err.message : String(err) });
       }
     });
+  };
+
+  // -- Components and anchors (run by the engine) ----------------------------------
+  const runGlyphOp = (op: () => Promise<GlyphData>, after?: (g: GlyphData) => void) => {
+    commitChain.current = commitChain.current.then(async () => {
+      try {
+        const g = await op();
+        setData(g);
+        setContours(g.contours);
+        setHistory(fontId, g.history);
+        after?.(g);
+      } catch (err) {
+        useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  };
+  const withComponents = (change: (list: GlyphComponent[]) => GlyphComponent[]) =>
+    data && runGlyphOp(() => engine.setComponents(fontId, glyphName, change(data.components.map((c) => ({ ...c, transform: [...c.transform] })))));
+  const moveComponent = (i: number, dx: number, dy: number) =>
+    withComponents((list) => list.map((c, k) => (k === i ? { ...c, transform: [...c.transform.slice(0, 4), c.transform[4] + dx, c.transform[5] + dy] } : c)));
+  const placeComponent = (i: number, axis: "x" | "y", v: number) =>
+    withComponents((list) => list.map((c, k) => (k === i ? { ...c, transform: c.transform.map((t, n) => (n === (axis === "x" ? 4 : 5) ? Math.round(v) : t)) } : c)));
+  const removeComponent = (i: number) => {
+    setSelComp(null);
+    withComponents((list) => list.filter((_, k) => k !== i));
+  };
+  const addComponent = () => {
+    const name = newComponent.trim();
+    if (!name) return;
+    runGlyphOp(() => engine.addComponent(fontId, glyphName, name), (g) => {
+      setSelComp(g.components.length - 1);
+      setSelAnchor(null);
+      setNewComponent("");
+    });
+  };
+  const decompose = (i: number | null) => {
+    setSelComp(null);
+    runGlyphOp(() => engine.decompose(fontId, glyphName, i === null ? undefined : [i]));
+  };
+  const withAnchors = (change: (list: GlyphAnchor[]) => GlyphAnchor[]) =>
+    data && runGlyphOp(() => engine.setAnchors(fontId, glyphName, change(data.anchors.map((a) => ({ ...a })))));
+  const changeAnchor = (i: number, a: GlyphAnchor) => withAnchors((list) => list.map((x, k) => (k === i ? a : x)));
+  const removeAnchor = (i: number) => {
+    setSelAnchor(null);
+    withAnchors((list) => list.filter((_, k) => k !== i));
+  };
+  const addGlyphAnchor = () => {
+    const name = newAnchor.name.trim();
+    if (!name || !data) return;
+    // A base anchor goes above the glyph, a mark anchor at its foot, both centred on the advance width.
+    const top = Math.max(capHeight || ascent * 0.7, ...(data.bbox ? [data.bbox[3]] : [])) + 20;
+    const y = newAnchor.type === "mark" ? (data.bbox ? data.bbox[1] : 0) : Math.round(top);
+    withAnchors((list) => [...list, { name, type: newAnchor.type, x: Math.round(width / 2), y }]);
+    setSelAnchor(data.anchors.length);
+    setSelComp(null);
   };
 
   /** Round corners or cut ink traps at the selected corner points. */
@@ -1976,7 +2138,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           }}
           aria-label={`Outline of ${glyphName}`}
         />
-        {contours.length ? (
+        {contours.length || tool === "selection" || tool === "direct" ? (
           <aside className="path-panel" aria-label="Transform, Pathfinder and path">
             {onePoint ? (
               <>
@@ -2047,6 +2209,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 </div>
               </>
             ) : null}
+            {contours.length ? (
+              <>
             <h3>Pathfinder</h3>
             <div className="path-row">
               {PATHFINDER_OPS.map((p) => {
@@ -2119,6 +2283,80 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 </button>
               ))}
             </div>
+              </>
+            ) : null}
+            <h3>Components</h3>
+            {data?.components.length ? (
+              <ul className="comp-list">
+                {data.components.map((cp, i) => (
+                  <li key={i}>
+                    <button className={selComp === i ? "on" : ""} onClick={() => { setSelComp(i); setSelAnchor(null); setSel(new Set()); }} title="Select this component">
+                      {cp.glyph}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {selComp !== null && data?.components[selComp] ? (
+              <>
+                <div className="transform-grid">
+                  <NumberField label="X" value={Math.round(data.components[selComp].transform[4])} onCommit={(v) => placeComponent(selComp, "x", v)} title="Horizontal offset of the component" />
+                  <NumberField label="Y" value={Math.round(data.components[selComp].transform[5])} onCommit={(v) => placeComponent(selComp, "y", v)} title="Vertical offset of the component" />
+                </div>
+                <div className="path-menu">
+                  <button onClick={() => decompose(selComp)} title="Turn this component into ordinary contours you can edit">Decompose</button>
+                  <button onClick={() => removeComponent(selComp)} title="Remove this component (Delete)">Remove</button>
+                </div>
+              </>
+            ) : data?.components.length ? (
+              <div className="path-menu">
+                <button onClick={() => decompose(null)} title="Turn every component into ordinary contours">Decompose all</button>
+              </div>
+            ) : null}
+            <form className="add-row" onSubmit={(e) => { e.preventDefault(); addComponent(); }}>
+              <input
+                list="component-glyphs"
+                value={newComponent}
+                onChange={(e) => setNewComponent(e.target.value)}
+                placeholder="Glyph name"
+                aria-label="Glyph to add as a component"
+              />
+              <datalist id="component-glyphs">
+                {(doc.grid?.glyphs ?? []).filter((gl) => gl.name !== glyphName).map((gl) => <option key={gl.name} value={gl.name} />)}
+              </datalist>
+              <button type="submit" disabled={!newComponent.trim()} title="Add the glyph as a component; an accent attaches by anchor">Add</button>
+            </form>
+            <h3>Anchors</h3>
+            {data?.anchors.length ? (
+              <ul className="comp-list">
+                {data.anchors.map((a, i) => (
+                  <li key={i}>
+                    <button className={selAnchor === i ? "on" : ""} onClick={() => { setSelAnchor(i); setSelComp(null); setSel(new Set()); }} title={`${a.type} anchor`}>
+                      {a.name} <span className="faint">{a.type}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {selAnchor !== null && data?.anchors[selAnchor] ? (
+              <>
+                <div className="transform-grid">
+                  <NumberField label="X" value={Math.round(data.anchors[selAnchor].x)} onCommit={(v) => changeAnchor(selAnchor, { ...data.anchors[selAnchor], x: Math.round(v) })} title="Horizontal position" />
+                  <NumberField label="Y" value={Math.round(data.anchors[selAnchor].y)} onCommit={(v) => changeAnchor(selAnchor, { ...data.anchors[selAnchor], y: Math.round(v) })} title="Vertical position" />
+                </div>
+                <div className="path-menu">
+                  <button onClick={() => removeAnchor(selAnchor)} title="Remove this anchor (Delete)">Remove</button>
+                </div>
+              </>
+            ) : null}
+            <form className="add-row" onSubmit={(e) => { e.preventDefault(); addGlyphAnchor(); }}>
+              <input value={newAnchor.name} onChange={(e) => setNewAnchor({ ...newAnchor, name: e.target.value })} placeholder="Name" aria-label="Anchor name" />
+              <select value={newAnchor.type} onChange={(e) => setNewAnchor({ ...newAnchor, type: e.target.value })} aria-label="Anchor type" title="Base: on a letter, where accents attach. Mark: on an accent, the point that attaches">
+                <option value="base">Base</option>
+                <option value="mark">Mark</option>
+              </select>
+              <button type="submit" disabled={!newAnchor.name.trim()} title="Add an anchor">Add</button>
+            </form>
           </aside>
         ) : null}
         {data && contours.length === 0 && !data.componentContours.length && (tool === "selection" || tool === "direct") ? (

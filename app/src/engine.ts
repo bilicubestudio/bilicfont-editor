@@ -63,6 +63,8 @@ export interface History {
 }
 
 /** Pathfinder and clean-up operations of glyph.pathOp. */
+export type GlyphComponent = { glyph: string; transform: number[] };
+export type GlyphAnchor = { name: string; type: string; x: number; y: number };
 export type StrokeJoin = "round" | "miter" | "bevel";
 export type PathOp =
   | "unite" | "minusFront" | "intersect" | "exclude"
@@ -87,8 +89,10 @@ export interface GlyphData {
   contours: Contour[];
   otherLayers: Record<string, Contour[]>;
   componentContours: Contour[];
-  components: { glyph: string; transform: number[] }[];
-  anchors: { name: string; type: string; x: number; y: number }[];
+  /** The contours of each component, in the order of `components`. */
+  componentParts: Contour[][];
+  components: GlyphComponent[];
+  anchors: GlyphAnchor[];
   guides: Record<GuideScope, Guide[]>;
   history: History;
 }
@@ -379,6 +383,14 @@ export const engine = {
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.offset", { fontId, name, distance, join, contours, layer }),
   outlineStroke: (fontId: string, name: string, width: number, join: StrokeJoin, contours?: number[], layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.outlineStroke", { fontId, name, width, join, contours, layer }),
+  setComponents: (fontId: string, name: string, components: GlyphComponent[]) =>
+    call<GlyphData>("glyph.setComponents", { fontId, name, components }),
+  addComponent: (fontId: string, name: string, glyph: string) =>
+    call<GlyphData & { attachedTo: string | null }>("glyph.addComponent", { fontId, name, glyph }),
+  decompose: (fontId: string, name: string, components?: number[]) =>
+    call<GlyphData>("glyph.decompose", { fontId, name, components }),
+  setAnchors: (fontId: string, name: string, anchors: GlyphAnchor[]) =>
+    call<GlyphData>("glyph.setAnchors", { fontId, name, anchors }),
   erase: (fontId: string, name: string, path: [number, number][], width: number, layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.erase", { fontId, name, path, width, layer }),
   addGlyphs: (fontId: string, unicodes: number[]) =>
