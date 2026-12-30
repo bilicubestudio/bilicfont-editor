@@ -5,7 +5,7 @@ import { engine, onEngineEvent, onEngineExited } from "./engine";
 import { useApp, type FontView, type OpenDoc } from "./store";
 import { applyTheme, loadTheme, type Theme } from "./theme";
 import GlyphGrid from "./components/GlyphGrid";
-import Inspector from "./components/Inspector";
+import Dock from "./dock/Dock";
 import GlyphEditor from "./components/GlyphEditor";
 import MetricsView from "./components/MetricsView";
 import PreviewView from "./components/PreviewView";
@@ -455,7 +455,8 @@ export default function App() {
                 )}
               </div>
             )}
-            {aiPanel ? <AiPanel doc={doc} /> : <Inspector doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />}
+            {aiPanel ? <AiPanel doc={doc} /> : null}
+            <Dock doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />
           </>
         ) : (
           <Welcome />

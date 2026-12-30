@@ -88,4 +88,9 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 
 Tools sit in a vertical sidebar left of the glyph canvas. The menu bar (File, Edit, View, Tools, Path, Window, Help) lists every command with its shortcut.
 
-The side panel on the right of the glyph canvas follows what you are doing: Point appears when one point is selected, Transform and Align when there is a selection, Pathfinder when the glyph has two or more contours, Corners when points are selected. Every section folds by clicking its title, and the panel remembers what you folded; Components, Anchors and Background image start folded while they are empty and open when you select a component or anchor on the canvas. Folded sections show how many items they hold.
+Panels sit in a dock on the right edge of the workspace, beside the canvas rather than over it. Font, Metrics and Glyph are always there; Transform, Align, Pathfinder, Offset, Corners, Path, Components, Anchors and Background image join them while a glyph is open. A panel that has nothing to act on stays in place and says what to select. In the dock:
+
+- Click a panel's title to fold it; drag the title to move the panel up or down; × closes it.
+- The » button at the top collapses the dock to a strip of icons; clicking an icon opens that panel beside the strip, and Escape or a click elsewhere closes it again. « brings the full dock back.
+- The Window menu lists every panel (ticked when it is in the dock) to close or bring back, plus Panels as icons and Reset panels.
+- The layout is remembered between sessions. Selecting a component or anchor on the canvas unfolds its panel.

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useDock } from "../dock/dockStore";
+import { PANEL_TITLES, type PanelId } from "../dock/layout";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { closeFont, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
 import { useApp, type FontView } from "../store";
@@ -51,6 +53,8 @@ function useMenus(): Menu[] {
   const aiPanel = useApp((s) => s.aiPanel);
   const editorOpen = useEditorBus((s) => s.handler !== null);
   const snap = useEditorBus((s) => s.snap);
+  const dockHidden = useDock((s) => s.hidden);
+  const dockIcons = useDock((s) => s.icons);
   const grid = useEditorBus((s) => s.grid);
   const toggleGrid = useEditorBus((s) => s.toggleGrid);
   const toggleSnap = useEditorBus((s) => s.toggleSnap);
@@ -161,6 +165,19 @@ function useMenus(): Menu[] {
       items: [
         { label: "AI designer", run: () => useApp.getState().setAiPanel(!aiPanel), disabled: !hasDoc, checked: aiPanel },
         { label: "AI apps (MCP)…", run: () => useApp.getState().setAiOpen(true), disabled: !ready },
+        "sep",
+        // Panels in alphabetical order, as in other design apps; a tick shows the panel is in the dock.
+        ...(Object.keys(PANEL_TITLES) as PanelId[])
+          .sort((a, b) => PANEL_TITLES[a].localeCompare(PANEL_TITLES[b]))
+          .map((id): Item => ({
+            label: PANEL_TITLES[id],
+            run: () => (dockHidden.includes(id) ? useDock.getState().reveal(id, true) : useDock.getState().setHidden(id, true)),
+            disabled: !hasDoc,
+            checked: !dockHidden.includes(id),
+          })),
+        "sep",
+        { label: "Panels as icons", run: () => useDock.getState().setIcons(!dockIcons), disabled: !hasDoc, checked: dockIcons },
+        { label: "Reset panels", run: () => useDock.getState().reset(), disabled: !hasDoc },
       ],
     },
     {

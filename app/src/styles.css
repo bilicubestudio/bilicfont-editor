@@ -140,7 +140,7 @@ input {
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--unsaved); }
 
 /* Workspace ------------------------------------------------------------------ */
-.workspace { flex: 1; display: grid; grid-template-columns: 1fr 264px; min-height: 0; background: var(--canvas); }
+.workspace { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; background: var(--canvas); }
 .workspace.empty { grid-template-columns: 1fr; }
 
 /* Empty state: a quiet panel inside the font window, not a landing page */
@@ -228,7 +228,6 @@ input {
 .grid-empty button.default { border-color: var(--select); background: var(--bar); padding: 5px 14px; margin-bottom: 10px; }
 
 /* Inspector panel ------------------------------------------------------------ */
-.inspector { border-left: 1px solid var(--rule); background: var(--chrome); overflow-y: auto; }
 .panel-head {
   margin: 0; padding: 6px 10px; font-size: 12px; font-weight: 600;
   background: var(--panel-head); border-bottom: 1px solid var(--rule);
@@ -436,7 +435,7 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .ai-activity { color: var(--ink); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* AI designer panel ----------------------------------------------------------------- */
-.workspace.with-ai { grid-template-columns: minmax(0, 1fr) 400px; }
+.workspace.with-ai { grid-template-columns: minmax(0, 1fr) 400px auto; }
 .toolbar button.on, .toolbar button.on:hover:not(:disabled) { background: var(--select-soft); border-color: var(--rule); }
 .ai-panel { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--rule); background: var(--chrome); }
 .ai-head { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; }
@@ -565,22 +564,6 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .update-progress progress { flex: 1; height: 6px; }
 
 /* Pathfinder and Path menu, floating at the top right of the glyph canvas */
-.path-panel {
-  position: absolute; top: 10px; right: 10px; width: 190px; max-height: calc(100% - 20px); overflow-y: auto;
-  padding: 0 8px; background: var(--bar); border: 1px solid var(--rule); border-radius: 3px;
-}
-.path-panel h3 { margin: 0; }
-.panel-section + .panel-section { border-top: 1px solid var(--hair); }
-.section-head {
-  display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 0 5px; margin: 0;
-  border: none; border-radius: 0; background: none; font: inherit; font-size: 11px; font-weight: 600;
-  color: var(--muted); text-align: left;
-}
-.path-panel .section-head:hover:not(:disabled), .path-panel .section-head:active { color: var(--ink); background: none; }
-.section-head svg { stroke: currentColor; fill: none; flex: none; margin-left: -2px; }
-.section-count { margin-left: auto; font-weight: 400; color: var(--faint); }
-.section-body { padding-bottom: 8px; }
-.section-body > :last-child { margin-bottom: 0; }
 .path-row { display: flex; gap: 4px; }
 .path-row button { display: inline-flex; padding: 3px; }
 .path-row svg { stroke: currentColor; fill: none; }
@@ -629,17 +612,58 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .menubar-shortcut { color: var(--muted); padding-left: 24px; }
 .menubar-dropdown button:hover:not(:disabled) .menubar-shortcut, .menubar-dropdown button:focus-visible .menubar-shortcut { color: inherit; }
 .menubar-sep { height: 1px; background: var(--rule); margin: 4px 0; }
-.path-panel .transform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; margin-bottom: 6px; }
-.path-panel .bar-field { justify-content: space-between; }
-.path-panel .bar-field .num { width: 52px; }
-.path-panel .transform-row { align-items: center; margin-bottom: 6px; }
-.path-panel .transform-row .bar-field { flex: 1; }
-.path-panel .align-row { margin-top: -2px; margin-bottom: 6px; }
-.path-panel .point-kind { margin-bottom: 8px; }
-.path-panel .point-kind button { flex: 1; }
 .comp-list { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; }
 .comp-list button { width: 100%; text-align: left; border-color: transparent; background: none; padding: 2px 4px; }
 .comp-list button.on { background: var(--select-bg, rgba(40, 110, 230, 0.12)); }
 .comp-list .faint { color: var(--faint); margin-left: 4px; }
 .add-row { display: flex; gap: 4px; margin: 2px 0 6px; }
 .add-row input { flex: 1; min-width: 0; }
+
+/* Panel dock: the right edge of the workspace. Open it stacks panels; as icons it is a strip with a flyout. */
+.dock { position: relative; display: flex; flex-direction: column; width: 232px; min-height: 0; border-left: 1px solid var(--rule); background: var(--chrome); }
+.dock button { border-color: transparent; background: none; }
+.dock-top { display: flex; justify-content: flex-end; padding: 2px 2px 0; }
+.dock-mode { display: inline-flex; padding: 3px; color: var(--muted); }
+.dock-mode svg, .dock-icon svg, .dock-head svg { stroke: currentColor; fill: none; flex: none; }
+.dock-list { flex: 1; overflow-y: auto; padding-bottom: 12px; }
+.dock-list.dragging { cursor: grabbing; user-select: none; }
+.dock-panel { border-top: 1px solid var(--rule); background: var(--bar); }
+.dock-panel.lifted { opacity: 0.45; }
+.dock-panel.drop-before, .dock-end.drop-before { box-shadow: inset 0 2px 0 var(--select); }
+.dock-end { height: 8px; }
+.dock-head { display: flex; align-items: center; background: var(--panel-head); }
+.dock-list .dock-head { cursor: grab; }
+.dock-fold { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 4px 4px 6px; font-size: 11px; font-weight: 600; color: var(--ink); text-align: left; cursor: inherit; }
+.dock .dock-fold:hover:not(:disabled) { background: none; }
+.dock-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-count { margin-left: auto; font-weight: 400; color: var(--muted); }
+.dock-close { display: inline-flex; padding: 3px; margin-right: 2px; color: var(--muted); }
+.dock .dock-close:hover:not(:disabled) { color: var(--ink); background: var(--hover); }
+.dock-body { padding: 8px 8px 10px; }
+.dock-body:empty { display: none; }
+.dock-sub { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.dock-hint { margin: 0; color: var(--faint); font-size: 11px; line-height: 1.4; }
+.dock-body .transform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; margin-bottom: 6px; }
+.dock-body .bar-field { justify-content: space-between; }
+.dock-body .bar-field .num { width: 56px; }
+.dock-body .transform-row { align-items: center; margin-bottom: 6px; }
+.dock-body .transform-row .bar-field { flex: 1; }
+.dock-body .align-row { margin-top: 4px; }
+.dock-body .point-kind { margin-bottom: 4px; }
+.dock-body .point-kind button { flex: 1; }
+.dock-body > :last-child, .dock-body > * > :last-child { margin-bottom: 0; }
+.dock-body .path-row button, .dock-body .comp-list button, .dock-body .add-row button { border-color: transparent; }
+.dock-body .path-row button:hover:not(:disabled) { background: var(--hover); }
+.dock-body .add-row button, .dock-body .segmented button { border-color: var(--rule); background: var(--canvas); }
+.dock-body .segmented button.on { background: var(--select); color: var(--select-ink); border-color: var(--select); }
+.dock-rows .field { margin-bottom: 4px; }
+.dock-rows .panel-action { margin-top: 6px; }
+
+.dock.icons { width: 36px; align-items: center; padding-top: 2px; gap: 2px; }
+.dock-icon { display: inline-flex; padding: 6px; color: var(--muted); border-radius: 3px; }
+.dock .dock-icon:hover:not(:disabled) { color: var(--ink); background: var(--hover); }
+.dock .dock-icon.on { color: var(--ink); background: var(--press); }
+.dock-flyout {
+  position: absolute; top: 0; right: 100%; z-index: 20; width: 232px; max-height: 100%; overflow-y: auto;
+  background: var(--bar); border: 1px solid var(--rule); box-shadow: -2px 2px 8px rgba(0, 0, 0, 0.12);
+}

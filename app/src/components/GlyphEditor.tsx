@@ -11,7 +11,8 @@ import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge }
 import { engine, type GlyphAnchor, type GlyphBackground, type GlyphComponent, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
-import { PanelSection } from "./PanelSection";
+import { DockPortals } from "../dock/DockPortals";
+import { useDock } from "../dock/dockStore";
 import {
   addAnchor,
   anchorOf,
@@ -258,6 +259,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   }, [bgFile]);
   const [selComp, setSelComp] = useState<number | null>(null);
   const [selAnchor, setSelAnchor] = useState<number | null>(null);
+  // The dock shows how many components and anchors there are, and opens their panel when one gets selected.
+  useEffect(() => {
+    useDock.getState().setCount("components", data?.components.length ?? 0);
+    useDock.getState().setCount("anchors", data?.anchors.length ?? 0);
+  }, [data]);
+  useEffect(() => {
+    if (selComp !== null) useDock.getState().reveal("components");
+  }, [selComp]);
+  useEffect(() => {
+    if (selAnchor !== null) useDock.getState().reveal("anchors");
+  }, [selAnchor]);
   const [shift, setShift] = useState<{ dx: number; dy: number } | null>(null);
   const [newComponent, setNewComponent] = useState("");
   const [newAnchor, setNewAnchor] = useState({ name: "top", type: "base" });
@@ -2283,9 +2295,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           aria-label={`Outline of ${glyphName}`}
         />
         {data ? (
-          <aside className="path-panel" aria-label="Glyph panel">
-            {onePoint ? (
-              <PanelSection id="point" title={isOn(onePoint.p) ? "Point" : "Handle"}>
+          <DockPortals
+            panels={{
+              transform: onePoint ? (
+                <>
+                  <div className="dock-sub">{isOn(onePoint.p) ? "Point" : "Handle"}</div>
                 <div className="transform-grid">
                   <NumberField label="X" value={Math.round(onePoint.p.x)} onCommit={(v) => setPointField("x", v)} title="Horizontal position" />
                   <NumberField label="Y" value={Math.round(onePoint.p.y)} onCommit={(v) => setPointField("y", v)} title="Vertical position" />
@@ -2300,10 +2314,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                     </button>
                   </div>
                 ) : null}
-              </PanelSection>
-            ) : selBox ? (
-              <>
-                <PanelSection id="transform" title="Transform">
+                </>
+              ) : selBox ? (
+                <>
                 <div className="transform-grid">
                   <NumberField label="X" value={Math.round(selBox[0])} onCommit={(v) => setBoxField("x", v)} title="Left edge" />
                   <NumberField label="Y" value={Math.round(selBox[1])} onCommit={(v) => setBoxField("y", v)} title="Bottom edge" />
@@ -2319,8 +2332,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                     <FlipVertical2 size={18} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </div>
-                </PanelSection>
-                <PanelSection id="align" title="Align">
+                </>
+              ) : (
+                <p className="dock-hint">Select points or shapes to see their position and size.</p>
+              ),
+              align: selBox ? (
+                <>
                 <div className="path-row">
                   {ALIGN_BUTTONS.map(({ edge, name, Icon }) => (
                     <button
@@ -2351,13 +2368,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                     <AlignVerticalSpaceAround size={18} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </div>
-                </PanelSection>
-              </>
-            ) : null}
-            {contours.length ? (
-              <>
-            {contours.length > 1 ? (
-            <PanelSection id="pathfinder" title="Pathfinder">
+                </>
+              ) : (
+                <p className="dock-hint">Select shapes or points to align them.</p>
+              ),
+              pathfinder: (
+                <>
             <div className="path-row">
               {PATHFINDER_OPS.map((p) => {
                 const Icon = PATHFINDER_ICONS[p.op]!;
@@ -2374,9 +2390,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 );
               })}
             </div>
-            </PanelSection>
-            ) : null}
-            <PanelSection id="offset" title="Offset">
+                  {canPathfind ? null : <p className="dock-hint">Select two or more closed shapes.</p>}
+                </>
+              ),
+              offset: contours.length ? (
+                <>
             <div className="offset-row">
               <NumberField
                 label="Distance"
@@ -2400,9 +2418,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 Outline stroke
               </button>
             </div>
-            </PanelSection>
-            {sel.size ? (
-            <PanelSection id="corners" title="Corners">
+                </>
+              ) : (
+                <p className="dock-hint">Draw a shape to offset it.</p>
+              ),
+              corners: sel.size ? (
+                <>
             <div className="offset-row">
               <NumberField
                 label="Size"
@@ -2425,9 +2446,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 Ink trap
               </button>
             </div>
-            </PanelSection>
-            ) : null}
-            <PanelSection id="path" title="Path">
+                </>
+              ) : (
+                <p className="dock-hint">Select corner points to round them or cut an ink trap.</p>
+              ),
+              path: contours.length ? (
+                <>
             <div className="path-menu">
               {PATH_MENU_OPS.map((p) => (
                 <button key={p.op} onClick={() => runPathOp(p.op)} title={pickedContours.length ? "Selected contours" : "All contours of this layer"}>
@@ -2435,16 +2459,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 </button>
               ))}
             </div>
-            </PanelSection>
-              </>
-            ) : null}
-            <PanelSection
-              id="components"
-              title="Components"
-              defaultOpen={!!data.components.length}
-              openWhen={selComp !== null}
-              count={data.components.length}
-            >
+                </>
+              ) : (
+                <p className="dock-hint">Draw a shape to clean up its path.</p>
+              ),
+              components: (
+                <>
             {data?.components.length ? (
               <ul className="comp-list">
                 {data.components.map((cp, i) => (
@@ -2513,8 +2533,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               </datalist>
               <button type="submit" disabled={!newComponent.trim()} title="Add the glyph as a component; an accent attaches by anchor">Add</button>
             </form>
-            </PanelSection>
-            <PanelSection id="anchors" title="Anchors" defaultOpen={!!data.anchors.length} openWhen={selAnchor !== null} count={data.anchors.length}>
+                </>
+              ),
+              anchors: (
+                <>
             {data?.anchors.length ? (
               <ul className="comp-list">
                 {data.anchors.map((a, i) => (
@@ -2545,8 +2567,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               </select>
               <button type="submit" disabled={!newAnchor.name.trim()} title="Add an anchor">Add</button>
             </form>
-            </PanelSection>
-            <PanelSection id="background" title="Background image" defaultOpen={!!bg}>
+                </>
+              ),
+              background: (
+                <>
             {bg ? (
               <>
                 <div className="transform-grid">
@@ -2581,8 +2605,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 </button>
               </div>
             )}
-            </PanelSection>
-          </aside>
+                </>
+              ),
+            }}
+          />
         ) : null}
         {data && contours.length === 0 && !data.componentContours.length && (tool === "selection" || tool === "direct") ? (
           <div className="editor-hint">This glyph is empty. Press P to draw with the pen, M for a rectangle or L for an ellipse.</div>
