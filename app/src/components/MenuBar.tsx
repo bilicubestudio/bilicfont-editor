@@ -175,6 +175,21 @@ export default function MenuBar() {
   const menus = useMenus();
   const [open, setOpen] = useState<number | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  // What had focus before the menu took it (the canvas, a field): it gets focus back after a command, so shortcuts
+  // like Ctrl+Z keep working without another click.
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const rememberFocus = () => {
+    const el = document.activeElement as HTMLElement | null;
+    if (el && el !== document.body && !barRef.current?.contains(el)) returnFocus.current = el;
+  };
+  const giveFocusBack = () =>
+    requestAnimationFrame(() => {
+      const el = returnFocus.current;
+      const now = document.activeElement;
+      // Leave focus alone if the command moved it somewhere on purpose (a dialog, a field).
+      const stray = !now || now === document.body || barRef.current?.contains(now);
+      if (el?.isConnected && stray) el.focus();
+    });
 
   // Close on a click elsewhere or when the window loses focus.
   useEffect(() => {
@@ -198,6 +213,7 @@ export default function MenuBar() {
       (which === "first" ? list[0] : list[list.length - 1])?.focus();
     });
   const openMenu = (i: number, focus?: "first" | "last") => {
+    rememberFocus();
     setOpen(i);
     if (focus) focusItem(i, focus);
   };
@@ -225,7 +241,7 @@ export default function MenuBar() {
   };
 
   return (
-    <div className="menubar" role="menubar" aria-label="Main menu" ref={barRef} onKeyDown={onKeyDown}>
+    <div className="menubar" role="menubar" aria-label="Main menu" ref={barRef} onKeyDown={onKeyDown} onMouseDownCapture={rememberFocus}>
       {menus.map((m, i) => (
         <div key={m.title} className="menubar-menu" data-menu={i}>
           <button
@@ -266,6 +282,7 @@ export default function MenuBar() {
                     onClick={() => {
                       close(false);
                       it.run();
+                      giveFocusBack();
                     }}
                   >
                     <span className="menubar-check" aria-hidden="true">{it.checked ? "✓" : ""}</span>
