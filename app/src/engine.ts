@@ -365,6 +365,7 @@ export const engine = {
     call<GlyphData & { resultContours: number[] }>("glyph.pathOp", { fontId, name, op, ...opts }),
   setGuides: (fontId: string, name: string, scope: GuideScope, guides: Guide[]) =>
     call<GlyphData>("guides.set", { fontId, name, scope, guides }),
+  svgToContours: (svg: string, quadratic: boolean) => call<{ contours: Contour[] }>("svg.toContours", { svg, quadratic }),
   knife: (fontId: string, name: string, path: [number, number][], layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.knife", { fontId, name, path, layer }),
   erase: (fontId: string, name: string, path: [number, number][], width: number, layer?: string) =>

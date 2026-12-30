@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { snapPoint, snapTargets } from "../editor/snap";
+import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
 import { engine, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
@@ -834,6 +835,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     const action = actionFor(e);
+    // Copy, cut and paste run from the browser's own clipboard events (see clipboardRef), which need no permission.
+    if (action === "edit.copy" || action === "edit.cut" || action === "edit.paste") return;
     if (action) {
       e.preventDefault();
       runAction(action);
@@ -884,6 +887,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.fit": return fit();
       case "view.snap": return useEditorBus.getState().toggleSnap();
       case "view.actualSize": return actualSize();
+      case "edit.copy": return void copySelection(false);
+      case "edit.cut": return void copySelection(true);
+      case "edit.paste": return void pasteClipboard();
       case "edit.selectAll": return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi)))));
       case "path.join": {
         const next = joinEnds(contours, sel);
@@ -1304,6 +1310,93 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       }
     });
   };
+
+  // -- Clipboard: SVG both ways, so shapes travel between glyphs and to and from vector apps ----
+  const pickedForCopy = () => [...selectedContours(sel)].filter((ci) => contours[ci]).sort((a, b) => a - b);
+  const copyText = (): string | null => {
+    const picked = pickedForCopy();
+    return picked.length ? contoursToSvg(picked.map((ci) => contours[ci])) : null;
+  };
+  const removeCopied = () => {
+    const picked = pickedForCopy();
+    setSel(new Set());
+    setPen(NO_PEN);
+    commit(contours.filter((_, ci) => !picked.includes(ci)), "Cut");
+  };
+  const pasteText = async (text: string) => {
+    const at = text.indexOf("<svg");
+    if (at < 0) {
+      useApp.setState({ error: "Nothing to paste: copy shapes here, or copy SVG code in Illustrator or another vector app." });
+      return;
+    }
+    try {
+      const quadratic = layers.find((l) => l.name === layer)?.quadratic ?? false;
+      const { contours: pasted } = await engine.svgToContours(text.slice(at), quadratic);
+      if (!pasted.length) {
+        useApp.setState({ error: "The SVG has no shapes to paste." });
+        return;
+      }
+      const placed = placePasted(pasted, isOwnSvg(text));
+      const next = [...contours, ...placed];
+      setPen(NO_PEN);
+      setSel(contourKeys(next, placed.map((_, i) => contours.length + i)));
+      commit(next, "Paste");
+    } catch (err) {
+      useApp.setState({ error: `Could not paste: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  };
+  // From the menu: the async clipboard API (reading may ask the system for permission).
+  const copySelection = async (cut: boolean) => {
+    const text = copyText();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (cut) removeCopied();
+    } catch (err) {
+      useApp.setState({ error: `Could not copy: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  };
+  const pasteClipboard = async () => {
+    try {
+      await pasteText(await navigator.clipboard.readText());
+    } catch (err) {
+      useApp.setState({ error: `Could not read the clipboard: ${err instanceof Error ? err.message : String(err)}. Press Ctrl+V instead.` });
+    }
+  };
+  // From the keyboard: the browser's copy, cut and paste events.
+  const clipboardRef = useRef({ copyText, removeCopied, pasteText });
+  clipboardRef.current = { copyText, removeCopied, pasteText };
+  useEffect(() => {
+    const inField = (e: Event) => {
+      const el = e.target as HTMLElement | null;
+      return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+    };
+    const onCopy = (e: ClipboardEvent, cut: boolean) => {
+      if (inField(e)) return;
+      const text = clipboardRef.current.copyText();
+      if (!text || !e.clipboardData) return;
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", text);
+      e.clipboardData.setData("image/svg+xml", text);
+      if (cut) clipboardRef.current.removeCopied();
+    };
+    const copy = (e: ClipboardEvent) => onCopy(e, false);
+    const cut = (e: ClipboardEvent) => onCopy(e, true);
+    const paste = (e: ClipboardEvent) => {
+      if (inField(e) || !e.clipboardData) return;
+      const text = e.clipboardData.getData("image/svg+xml") || e.clipboardData.getData("text/plain");
+      e.preventDefault();
+      void clipboardRef.current.pasteText(text);
+    };
+    document.addEventListener("copy", copy);
+    document.addEventListener("cut", cut);
+    document.addEventListener("paste", paste);
+    return () => {
+      document.removeEventListener("copy", copy);
+      document.removeEventListener("cut", cut);
+      document.removeEventListener("paste", paste);
+    };
+  }, []);
 
   // -- Snapping ------------------------------------------------------------------------------
   /** `p` pulled onto a guide, metric line, sidebearing or still point within 6 px; shows the snap line. */

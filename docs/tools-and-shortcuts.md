@@ -36,6 +36,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Command | Key | Milestone |
 |---|---|---|
 | Select all | `Ctrl+A` | M2 ✅ |
+| Copy, cut, paste. The clipboard holds SVG, so shapes go between glyphs (same position) and to and from Illustrator, VectorCraft and other vector apps (pasted artwork lands on the baseline at x 0; 1 SVG unit = 1 font unit). In Illustrator, turn on SVG code in the clipboard preferences | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | M9 ✅ |
 | Delete selection | `Delete`, `Backspace` | M2 ✅ |
 | Nudge 1 unit / 10 units | arrows / Shift+arrows | M2 ✅ |
 | Zoom in / out | `Ctrl+=` / `Ctrl+-` | M8 ✅ |

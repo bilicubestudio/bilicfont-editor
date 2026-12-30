@@ -30,6 +30,9 @@ export type ActionId =
   | "view.actualSize"
   | "view.snap"
   | "edit.selectAll"
+  | "edit.copy"
+  | "edit.cut"
+  | "edit.paste"
   | "path.join";
 
 /** A key combination such as "v", "Shift+c" or "Ctrl+=". Ctrl also matches Cmd on macOS. */
@@ -61,6 +64,9 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "view.actualSize": ["Ctrl+1"],
   "view.snap": ["Ctrl+u"],
   "edit.selectAll": ["Ctrl+a"],
+  "edit.copy": ["Ctrl+c"],
+  "edit.cut": ["Ctrl+x"],
+  "edit.paste": ["Ctrl+v"],
   "path.join": ["Ctrl+j"],
 };
 
