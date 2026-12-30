@@ -433,6 +433,20 @@ def _side_region(pts: list[tuple[float, float]], side: int) -> dict:
     return {"closed": True, "points": [{"x": x, "y": y, "type": "line"} for x, y in ring]}
 
 
+def _circle(cx: float, cy: float, r: float) -> dict:
+    """A closed clockwise circle of four cubic curves, on-curve points at its extremes."""
+    k = 0.5523 * r
+    pts = []
+    for (x, y), (h1x, h1y), (h2x, h2y) in [
+        ((cx, cy + r), (cx - r, cy + k), (cx - k, cy + r)),
+        ((cx + r, cy), (cx + k, cy + r), (cx + r, cy + k)),
+        ((cx, cy - r), (cx + r, cy - k), (cx + k, cy - r)),
+        ((cx - r, cy), (cx - k, cy - r), (cx - r, cy - k)),
+    ]:
+        pts += [{"x": h1x, "y": h1y}, {"x": h2x, "y": h2y}, {"x": x, "y": y, "type": "curve", "smooth": True}]
+    return {"closed": True, "points": pts}
+
+
 def _minus(ff, base_contours: list, cutter, quadratic: bool):
     """base minus cutter, as a FontForge layer. FontForge's a.exclude(b) leaves b minus a."""
     base = contours_to_layer(ff, base_contours, quadratic)
@@ -516,14 +530,20 @@ def glyph_erase(session: Session, fontId: str, name: str, path: list, width: flo
     pts = _polyline(path, 1)
     if not width > 0:
         raise EngineError("width must be greater than 0", "invalid_params")
-    if len(pts) == 1:
-        pts.append((pts[0][0] + 0.5, pts[0][1]))  # a click: stroke a tiny segment into a round dot
     ff, quadratic = session.fontforge, bool(glyph.layers[layer].is_quadratic)
     current = [contour_to_dict(c) for c in glyph.layers[layer]]
-    line = {"closed": False, "points": [{"x": x, "y": y, "type": "line"} for x, y in pts]}
-    brush = contours_to_layer(ff, [line], quadratic)
-    brush.stroke("circular", width, "round", "round")
-    brush.removeOverlap()
+    if len(pts) == 1:
+        # A click erases an exact round dot: a circle of four curves through its extremes.
+        brush = contours_to_layer(ff, [_circle(pts[0][0], pts[0][1], width / 2)], quadratic)
+    else:
+        line = {"closed": False, "points": [{"x": x, "y": y, "type": "line"} for x, y in pts]}
+        brush = contours_to_layer(ff, [line], quadratic)
+        brush.stroke("circular", width, "round", "round")
+        brush.removeOverlap()
+        # The stroke puts a small arc at every vertex of the drag; simplify it the way the Brush does, so the edge
+        # it leaves in the shape gets a few clean curves instead of a point every few units.
+        brush.simplify(max(1.0, width * 0.03), ("mergelines", "smoothcurves"))
+        brush.addExtrema()
     bx0, by0, bx1, by1 = brush.boundingBox()
 
     def touches(c: dict) -> bool:

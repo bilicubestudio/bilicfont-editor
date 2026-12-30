@@ -80,3 +80,21 @@ def test_rejects_bad_paths_and_widths(session, font):
         erase(session, font, [], 10)
     with pytest.raises(EngineError):
         knife(session, font, [[0, 0], ["a", 1]])
+
+
+def test_eraser_edge_is_a_few_clean_curves(session, font):
+    """A curved drag sampled like the mouse leaves a smooth notch, not a point at every sample."""
+    import math
+
+    setup(session, font, [square(0, 0, 500, 700)])
+    path = [[x, 700 + 40 * math.sin(x / 80)] for x in range(-60, 560, 15)]
+    g = erase(session, font, path, 80)
+    (c,) = g["contours"]
+    on = [p for p in c["points"] if p.get("type")]
+    assert len(on) <= 9, [(p["x"], p["y"]) for p in on]
+    # The deepest point of the notch stays: the brush's lowest reach is about 700 - 40 - 40 = 620.
+    assert min(p["y"] for p in on if p["y"] > 0) == pytest.approx(620, abs=3)
+    # A click still erases a round hole: four extreme points.
+    setup(session, font, [square(0, 0, 500, 700)])
+    hole = erase(session, font, [[250, 350]], 100)["contours"][1]
+    assert len([p for p in hole["points"] if p.get("type")]) == 4
