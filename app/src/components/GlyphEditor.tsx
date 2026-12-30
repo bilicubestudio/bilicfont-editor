@@ -2127,11 +2127,38 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     c.kind === "action" ? runAction(c.id) : c.kind === "pathOp" ? runPathOp(c.op) : runOffset(c.kind === "outlineStroke");
   useEffect(() => {
     useEditorBus.setState({ handler: (c) => busRef.current(c) });
-    return () => useEditorBus.setState({ handler: null, tool: null, canPathfind: false, hasContours: false });
+    return () => useEditorBus.setState({ handler: null, tool: null, canPathfind: false, hasContours: false, status: null });
   }, []);
   useEffect(() => {
     useEditorBus.setState({ tool, canPathfind, hasContours: contours.length > 0 });
   }, [tool, canPathfind, contours.length]);
+
+  // The status bar shows the tool, the pointer, the selection and the zoom.
+  const toolDef = TOOLS.find((t) => t.id === tool);
+  const comp = selComp !== null ? data?.components[selComp] : undefined;
+  const anchor = selAnchor !== null ? data?.anchors[selAnchor] : undefined;
+  const selText = comp
+    ? `Component ${comp.glyph}`
+    : anchor
+      ? `Anchor ${anchor.name}`
+      : sel.size
+        ? `${sel.size} ${sel.size === 1 ? "point" : "points"}`
+        : null;
+  const selW = selBox && sel.size > 1 ? Math.round(selBox[2] - selBox[0]) : null;
+  const selH = selBox && sel.size > 1 ? Math.round(selBox[3] - selBox[1]) : null;
+  const zoomPct = view ? Math.round(view.scale * 100) : 0;
+  useEffect(() => {
+    useEditorBus.setState({
+      status: {
+        tool: toolDef?.name ?? "",
+        hint: toolDef?.hint ?? "",
+        cursor,
+        selection: selText,
+        size: selW !== null && selH !== null ? { w: selW, h: selH } : null,
+        zoom: zoomPct,
+      },
+    });
+  }, [toolDef, cursor, selText, selW, selH, zoomPct]);
 
   const copyToBackground = () => {
     const back = layers.find((l) => l.background && l.name !== layer)?.name;
@@ -2242,11 +2269,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             title="How far, in font units, the outline may move when the brush removes points"
           />
         ) : null}
-        {sel.size > 1 ? (
-          <span className="bar-note">{sel.size} points</span>
-        ) : null}
         <span className="spacer" />
-        <span className="bar-note coords">{cursor ? `${cursor.x}, ${cursor.y}` : ""}</span>
         <button onClick={() => zoomBy(0.8)} title={`Zoom out (${label("view.zoomOut")})`} aria-label="Zoom out">−</button>
         <button onClick={fit} title={`Fit glyph (${label("view.fit")})`}>Fit</button>
         <button onClick={() => zoomBy(1.25)} title={`Zoom in (${label("view.zoomIn")})`} aria-label="Zoom in">+</button>

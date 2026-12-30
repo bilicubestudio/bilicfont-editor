@@ -96,3 +96,5 @@ Panels sit in a dock on the right edge of the workspace, beside the canvas rathe
 - The » button at the top collapses the dock to a strip of icons, grouped as in the dock; clicking an icon opens its group beside the strip, level with that group of icons, with the tabs to switch. Escape or a click elsewhere closes it; « brings the full dock back.
 - The Window menu lists every panel (ticked when it is in the dock) to close or bring back, plus Panels as icons and Reset panels.
 - The layout is remembered between sessions. Selecting a component or anchor on the canvas brings its tab forward.
+
+The status bar at the bottom shows, while a glyph is open: the tool and what it does, the pointer position in font units, what is selected (points with the size of their bounds, or the component or anchor), the zoom, and Snap and Grid switches (a filled dot means on; clicking them leaves the keyboard shortcuts working). Outside the editor it shows the engine state and versions only.

@@ -249,6 +249,15 @@ input {
   background: var(--bar); border-top: 1px solid var(--rule); font-size: 11px; color: var(--muted);
 }
 .statusbar .seg { display: flex; align-items: center; gap: 6px; padding: 0 10px; border-right: 1px solid var(--rule); }
+.statusbar .status-spacer { flex: 1; }
+.statusbar .seg-tool { min-width: 0; flex-shrink: 1; overflow: hidden; }
+.statusbar .seg-tool b { font-weight: 600; color: var(--ink); }
+.statusbar .seg-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.statusbar .seg-num { font-variant-numeric: tabular-nums; white-space: pre; }
+.statusbar .seg-toggle { border: 0; border-right: 1px solid var(--rule); border-radius: 0; }
+.statusbar .seg-toggle::before { content: ""; width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--faint); }
+.statusbar .seg-toggle.on { color: var(--ink); }
+.statusbar .seg-toggle.on::before { background: var(--select); box-shadow: none; }
 .engine-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
 .engine-dot.ready { background: var(--ok); }
 .engine-dot.down { background: var(--error-ink); }

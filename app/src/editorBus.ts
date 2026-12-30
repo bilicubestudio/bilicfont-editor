@@ -25,12 +25,27 @@ export const PATH_MENU_OPS: { op: PathOp; name: string }[] = [
   { op: "round", name: "Round to integers" },
 ];
 
+/** What the open glyph editor tells the status bar. */
+export interface EditorStatus {
+  tool: string;
+  hint: string;
+  /** The pointer in font units, while it is over the canvas. */
+  cursor: { x: number; y: number } | null;
+  /** What is selected, in words, e.g. "3 points" or "Component acutecomb". */
+  selection: string | null;
+  /** Size of the selected points' bounds, in font units, when more than one point is selected. */
+  size: { w: number; h: number } | null;
+  /** Screen pixels per font unit, as a percentage. */
+  zoom: number;
+}
+
 interface EditorBus {
   /** Set while a glyph editor is mounted. */
   handler: ((c: EditorCommand) => void) | null;
   tool: ToolId | null;
   canPathfind: boolean;
   hasContours: boolean;
+  status: EditorStatus | null;
   /** Snap dragged points to guides, metrics and other points; kept across glyphs and sessions. */
   snap: boolean;
   toggleSnap: () => void;
@@ -58,6 +73,7 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   tool: null,
   canPathfind: false,
   hasContours: false,
+  status: null,
   snap: localStorage.getItem(SNAP_KEY) !== "off",
   tunni: localStorage.getItem(TUNNI_KEY) === "on",
   comb: localStorage.getItem(COMB_KEY) === "on",

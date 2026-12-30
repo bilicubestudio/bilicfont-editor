@@ -19,6 +19,8 @@ import { useAgent } from "./agentStore";
 import UpdateDialog from "./components/UpdateDialog";
 import MenuBar from "./components/MenuBar";
 import { startUpdateChecks, useUpdater } from "./updater";
+import { useEditorBus } from "./editorBus";
+import { label } from "./editor/keymap";
 
 function useEngineConnection() {
   const setEngine = useApp((s) => s.setEngine);
@@ -361,6 +363,43 @@ function VersionStatus() {
   );
 }
 
+/** While a glyph is open: the tool and what it does, the pointer, the selection, and snapping and zoom. */
+function EditorStatusSegs() {
+  const st = useEditorBus((s) => s.status);
+  const snap = useEditorBus((s) => s.snap);
+  const grid = useEditorBus((s) => s.grid);
+  const gridStep = useEditorBus((s) => s.gridStep);
+  const toggleSnap = useEditorBus((s) => s.toggleSnap);
+  const toggleGrid = useEditorBus((s) => s.toggleGrid);
+  if (!st) return null;
+  // The toggles leave keyboard focus on the canvas, so tool shortcuts keep working after a click.
+  return (
+    <>
+      <span className="seg seg-tool" title={st.hint}>
+        <b>{st.tool}</b>
+        <span className="seg-hint">{st.hint}</span>
+      </span>
+      <span className="seg seg-num" title="Pointer position in font units">
+        {st.cursor ? `x ${st.cursor.x}  y ${st.cursor.y}` : "x –  y –"}
+      </span>
+      {st.selection ? (
+        <span className="seg">
+          {st.selection}
+          {st.size ? <span className="seg-num">{`${st.size.w} × ${st.size.h}`}</span> : null}
+        </span>
+      ) : null}
+      <span className="status-spacer" />
+      <button className={`seg seg-button seg-toggle${snap ? " on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={toggleSnap} aria-pressed={snap} title={`Snap to points, guides and metrics (${label("view.snap")})`}>
+        Snap
+      </button>
+      <button className={`seg seg-button seg-toggle${grid ? " on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={toggleGrid} aria-pressed={grid} title={`Snap to grid (${label("view.grid")})`}>
+        {grid ? `Grid ${gridStep}` : "Grid"}
+      </button>
+      <span className="seg seg-num" title="Zoom">{st.zoom}%</span>
+    </>
+  );
+}
+
 function StatusBar() {
   const status = useApp((s) => s.engineStatus);
   const version = useApp((s) => s.fontforgeVersion);
@@ -369,6 +408,7 @@ function StatusBar() {
   const clearError = useApp((s) => s.clearError);
   return (
     <footer className="statusbar">
+      <EditorStatusSegs />
       <span className="seg">
         <span className={`engine-dot ${status}`} />
         {status === "ready" ? "Engine ready" : status === "starting" ? "Starting engine…" : "Engine stopped"}
