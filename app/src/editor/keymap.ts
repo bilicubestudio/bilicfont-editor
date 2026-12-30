@@ -2,7 +2,21 @@
 // bindings a user sets are stored under `bilic.keymap` and override the preset.
 // The full list of tools and keys is in docs/tools-and-shortcuts.md.
 
-export type ToolId = "selection" | "direct" | "pen" | "rectangle" | "ellipse" | "hand" | "zoom";
+export type ToolId =
+  | "selection"
+  | "direct"
+  | "pen"
+  | "addAnchor"
+  | "deleteAnchor"
+  | "anchorPoint"
+  | "rectangle"
+  | "ellipse"
+  | "freeTransform"
+  | "rotate"
+  | "reflect"
+  | "scale"
+  | "hand"
+  | "zoom";
 
 export type ActionId =
   | `tool.${ToolId}`
@@ -10,7 +24,8 @@ export type ActionId =
   | "view.zoomOut"
   | "view.fit"
   | "view.actualSize"
-  | "edit.selectAll";
+  | "edit.selectAll"
+  | "path.join";
 
 /** A key combination such as "v", "Shift+c" or "Ctrl+=". Ctrl also matches Cmd on macOS. */
 export type Combo = string;
@@ -19,16 +34,24 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "tool.selection": ["v"],
   "tool.direct": ["a"],
   "tool.pen": ["p"],
+  // "=" is the unshifted "+" key on most layouts.
+  "tool.addAnchor": ["+", "="],
+  "tool.deleteAnchor": ["-"],
+  "tool.anchorPoint": ["Shift+c"],
   "tool.rectangle": ["m"],
   "tool.ellipse": ["l"],
+  "tool.freeTransform": ["e"],
+  "tool.rotate": ["r"],
+  "tool.reflect": ["o"],
+  "tool.scale": ["s"],
   "tool.hand": ["h"],
   "tool.zoom": ["z"],
-  // "+" and "-" alone are kept for zoom until the Add and Delete Anchor tools take them.
-  "view.zoomIn": ["Ctrl+=", "Ctrl++", "=", "+"],
-  "view.zoomOut": ["Ctrl+-", "-"],
+  "view.zoomIn": ["Ctrl+=", "Ctrl++"],
+  "view.zoomOut": ["Ctrl+-"],
   "view.fit": ["Ctrl+0"],
   "view.actualSize": ["Ctrl+1"],
   "edit.selectAll": ["Ctrl+a"],
+  "path.join": ["Ctrl+j"],
 };
 
 const STORAGE_KEY = "bilic.keymap";

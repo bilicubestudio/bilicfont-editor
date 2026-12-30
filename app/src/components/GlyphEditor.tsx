@@ -3,8 +3,8 @@ import { engine, type Contour, type GlyphData, type LayerInfo } from "../engine"
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import {
+  addAnchor,
   anchorOf,
-  bounds,
   clone,
   constrain45,
   contourKeys,
@@ -13,24 +13,40 @@ import {
   duplicateContours,
   ellipseContour,
   isOn,
+  joinEnds,
   key,
   makeSmooth,
   moveSelection,
+  nearestOnContour,
   parseKey,
   penAdd,
   penClose,
   penDrag,
+  pullHandles,
   rectangleContour,
+  reflection,
+  removeAnchorKeepShape,
+  retractHandles,
+  rotation,
+  scaling,
   selectedContours,
+  outlineBounds,
+  selectionBounds,
   shapeBox,
   traceContour,
+  transformSelection,
   type PenState,
   type PointKey,
 } from "../editor/geometry";
+import {
+  BOX_HANDLES, boxCenter, handleCursor, handlePoint, hitTransformBox, reflectAround, rotateAround, scaleAround,
+  scaleFromHandle, skewFromHandle, type Box, type BoxHandle, type Transform,
+} from "../editor/transform";
 import { actionFor, label, type ActionId, type ToolId } from "../editor/keymap";
 import {
-  Circle, Hand, MousePointer2, PenTool, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract,
-  SquaresUnite, ZoomIn, type LucideIcon,
+  Circle, CircleMinus, CirclePlus, FlipHorizontal2, FlipVertical2, Hand, MousePointer2, PenTool, RotateCw, Scale3d,
+  Scaling, Spline, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, ZoomIn,
+  type LucideIcon,
 } from "lucide-react";
 import type { PathOp } from "../engine";
 import { PATH_MENU_OPS, PATHFINDER_OPS, useEditorBus, type EditorCommand } from "../editorBus";
@@ -44,20 +60,37 @@ interface View {
 type Drag =
   // `revert` is the outline before an Alt+drag duplicate, restored when the mouse doesn't move.
   | { kind: "move"; sx: number; sy: number; base: Contour[]; moved: boolean; revert?: Contour[] }
-  | { kind: "handle"; ci: number; pi: number; base: Contour[]; moved: boolean }
+  // `independent` (Anchor Point tool) moves one handle without its smooth partner.
+  | { kind: "handle"; ci: number; pi: number; base: Contour[]; moved: boolean; independent?: boolean }
+  | { kind: "anchor"; ci: number; pi: number; base: Contour[]; moved: boolean }
+  | { kind: "transform"; op: TransformOp; handle: BoxHandle | null; box: Box; origin: Pt; from: Pt; base: Contour[]; moved: boolean }
   | { kind: "marquee"; sx: number; sy: number; ex: number; ey: number; additive: boolean }
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   | { kind: "width"; base: number }
   | { kind: "pen"; sx: number; sy: number; dragging: boolean }
   | { kind: "shape"; shape: "rectangle" | "ellipse"; fx: number; fy: number; ex: number; ey: number; square: boolean; center: boolean };
 
+type Pt = { x: number; y: number };
+type TransformOp = "scale" | "skew" | "rotate" | "reflect" | "scaleTool";
+const TRANSFORM_LABELS: Record<TransformOp, string> = { scale: "Scale", skew: "Skew", rotate: "Rotate", reflect: "Reflect", scaleTool: "Scale" };
+const TRANSFORM_TOOLS = new Set<ToolId>(["freeTransform", "rotate", "reflect", "scale"]);
+/** Tools that pick whole contours, as the Selection tool does. */
+const picksContours = (t: ToolId) => t === "selection" || TRANSFORM_TOOLS.has(t);
+
 /** Toolbar order and labels; the keys come from the keymap. */
 const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: LucideIcon }[] = [
   { id: "selection", group: "select", name: "Selection", hint: "select and move whole contours; Alt+drag duplicates", Icon: MousePointer2 },
   { id: "direct", group: "select", name: "Direct Selection", hint: "select and move points and handles", Icon: SplinePointer },
-  { id: "pen", group: "draw", name: "Pen", hint: "click for corners, drag for curves", Icon: PenTool },
-  { id: "rectangle", group: "draw", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
-  { id: "ellipse", group: "draw", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
+  { id: "pen", group: "pen", name: "Pen", hint: "click for corners, drag for curves", Icon: PenTool },
+  { id: "addAnchor", group: "pen", name: "Add Anchor Point", hint: "click a segment to add a point without changing the shape", Icon: CirclePlus },
+  { id: "deleteAnchor", group: "pen", name: "Delete Anchor Point", hint: "click a point to remove it; the curve is refitted", Icon: CircleMinus },
+  { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone", Icon: Spline },
+  { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
+  { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
+  { id: "freeTransform", group: "transform", name: "Free Transform", hint: "drag a handle to scale, outside a corner to rotate, Ctrl+edge to skew; Shift keeps proportions, Alt from the center", Icon: Scaling },
+  { id: "rotate", group: "transform", name: "Rotate", hint: "drag to rotate around the reference point; Shift snaps to 45°, Alt+click moves the point", Icon: RotateCw },
+  { id: "reflect", group: "transform", name: "Reflect", hint: "drag to mirror across an axis through the reference point; Shift snaps to 45°, Alt+click moves the point", Icon: FlipHorizontal2 },
+  { id: "scale", group: "transform", name: "Scale", hint: "drag to scale from the reference point; Shift keeps proportions, Alt+click moves the point", Icon: Scale3d },
   { id: "hand", group: "view", name: "Hand", hint: "drag to pan; hold Space in any tool", Icon: Hand },
   { id: "zoom", group: "view", name: "Zoom", hint: "click to zoom in, Alt+click to zoom out", Icon: ZoomIn },
 ];
@@ -291,6 +324,24 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     [contours, view],
   );
 
+  // -- transforms ---------------------------------------------------------------
+  const selBox: Box | null = sel.size ? selectionBounds(contours, sel) : null;
+  const toScreenPt = (p: Pt): Pt => (view ? { x: view.ox + p.x * view.scale, y: view.oy - p.y * view.scale } : p);
+  // The Rotate, Reflect and Scale tools work around this point; Alt+click moves it, a new selection resets it.
+  const [refPoint, setRefPoint] = useState<Pt | null>(null);
+  const [hover, setHover] = useState<{ sx: number; sy: number } | null>(null); // screen pointer, for the Free Transform cursor
+  useEffect(() => setRefPoint(null), [sel]);
+
+  const transformFor = (d: Extract<Drag, { kind: "transform" }>, f: Pt, e: React.MouseEvent): Transform | null => {
+    switch (d.op) {
+      case "scale": return scaleFromHandle(d.box, d.handle!, f, { proportional: e.shiftKey, fromCenter: e.altKey });
+      case "skew": return skewFromHandle(d.box, d.handle!, d.from, f);
+      case "rotate": return rotateAround(d.origin, d.from, f, e.shiftKey);
+      case "reflect": return Math.hypot(f.x - d.origin.x, f.y - d.origin.y) > 0 ? reflectAround(d.origin, f, e.shiftKey) : null;
+      case "scaleTool": return scaleAround(d.origin, d.from, f, e.shiftKey);
+    }
+  };
+
   const pos = (e: React.MouseEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();
     return { sx: e.clientX - r.left, sy: e.clientY - r.top };
@@ -320,7 +371,69 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
 
-    if (tool === "selection") {
+    if (tool === "addAnchor") {
+      let found: { ci: number; node: number; t: number; dist: number } | null = null;
+      for (let ci = 0; ci < contours.length; ci++) {
+        const near = nearestOnContour(contours[ci], f.x, f.y);
+        if (near && (!found || near.dist < found.dist)) found = { ci, ...near };
+      }
+      if (found && found.dist * view.scale <= HIT) {
+        const r = addAnchor(contours, found.ci, found.node, found.t);
+        setSel(new Set([key(found.ci, r.point)]));
+        commit(r.contours, "Add anchor point");
+      }
+      return;
+    }
+
+    if (tool === "deleteAnchor") {
+      if (hit && isOn(contours[hit[0]].points[hit[1]])) {
+        setSel(new Set());
+        commit(removeAnchorKeepShape(contours, hit[0], hit[1]), "Delete anchor point");
+      }
+      return;
+    }
+
+    if (tool === "anchorPoint") {
+      if (!hit) return;
+      const [ci, pi] = hit;
+      if (isOn(contours[ci].points[pi])) {
+        setSel(new Set());
+        setDrag({ kind: "anchor", ci, pi, base: contours, moved: false });
+      } else {
+        setSel(new Set([key(ci, pi)]));
+        setDrag({ kind: "handle", ci, pi, base: contours, moved: false, independent: true });
+      }
+      return;
+    }
+
+    if (TRANSFORM_TOOLS.has(tool) && selBox) {
+      if (tool === "freeTransform") {
+        const grab = hitTransformBox(selBox, toScreenPt, sx, sy, HIT);
+        if (grab?.kind === "handle") {
+          const skew = (e.ctrlKey || e.metaKey) && grab.handle.length === 1;
+          setDrag({ kind: "transform", op: skew ? "skew" : "scale", handle: grab.handle, box: selBox, origin: f, from: f, base: contours, moved: false });
+          return;
+        }
+        if (grab?.kind === "rotate") {
+          setDrag({ kind: "transform", op: "rotate", handle: null, box: selBox, origin: boxCenter(selBox), from: f, base: contours, moved: false });
+          return;
+        }
+        if (grab?.kind === "inside") {
+          setDrag({ kind: "move", sx, sy, base: contours, moved: false });
+          return;
+        }
+      } else {
+        if (e.altKey) {
+          setRefPoint({ x: Math.round(f.x), y: Math.round(f.y) });
+          return;
+        }
+        const op: TransformOp = tool === "scale" ? "scaleTool" : tool === "rotate" ? "rotate" : "reflect";
+        setDrag({ kind: "transform", op, handle: null, box: selBox, origin: refPoint ?? boxCenter(selBox), from: f, base: contours, moved: false });
+        return;
+      }
+    }
+
+    if (picksContours(tool)) {
       const ci = hit ? hit[0] : hitContour(sx, sy);
       if (ci != null) {
         const current = selectedContours(sel);
@@ -335,7 +448,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         } else if (!chosen.has(ci)) {
           chosen = new Set([ci]);
         }
-        if (e.altKey) {
+        if (e.altKey && tool === "selection") {
           // Alt+drag moves copies and leaves the originals in place.
           const d = duplicateContours(contours, chosen);
           setContours(d.contours);
@@ -344,7 +457,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           return;
         }
         setSel(contourKeys(contours, chosen));
-        setDrag({ kind: "move", sx, sy, base: contours, moved: false });
+        if (tool === "selection") setDrag({ kind: "move", sx, sy, base: contours, moved: false });
+        return;
+      }
+      if (tool !== "selection") {
+        if (!e.shiftKey) setSel(new Set());
+        setDrag({ kind: "marquee", sx, sy, ex: sx, ey: sy, additive: e.shiftKey });
         return;
       }
     }
@@ -410,6 +528,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const { sx, sy } = pos(e);
     const f = toFont(sx, sy);
     setCursor({ x: Math.round(f.x), y: Math.round(f.y) });
+    if (tool === "freeTransform") setHover({ sx, sy });
     if (!drag) return;
     switch (drag.kind) {
       case "pan":
@@ -430,7 +549,21 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           const a = drag.base[drag.ci].points[rel.anchor];
           at = constrain45(a.x, a.y, f.x, f.y);
         }
-        setContours(dragHandle(drag.base, drag.ci, drag.pi, at.x, at.y, e.altKey));
+        setContours(dragHandle(drag.base, drag.ci, drag.pi, at.x, at.y, e.altKey || !!drag.independent));
+        if (!drag.moved) setDrag({ ...drag, moved: true });
+        break;
+      }
+      case "anchor": {
+        const a = drag.base[drag.ci].points[drag.pi];
+        if (!drag.moved && Math.hypot(f.x - a.x, f.y - a.y) * view.scale < 3) break;
+        const at = e.shiftKey ? constrain45(a.x, a.y, f.x, f.y) : f;
+        setContours(pullHandles(drag.base, drag.ci, drag.pi, at.x, at.y));
+        if (!drag.moved) setDrag({ ...drag, moved: true });
+        break;
+      }
+      case "transform": {
+        const tr = transformFor(drag, f, e);
+        if (tr) setContours(transformSelection(drag.base, sel, tr.m, tr.ox, tr.oy));
         if (!drag.moved) setDrag({ ...drag, moved: true });
         break;
       }
@@ -465,6 +598,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     } else if ((drag.kind === "move" || drag.kind === "handle") && drag.moved) {
       const label = drag.kind === "handle" ? "Move handle" : drag.revert ? "Duplicate contours" : tool === "selection" ? "Move contours" : "Move points";
       commit(contours, label);
+    } else if (drag.kind === "anchor") {
+      if (drag.moved) commit(contours, "Convert to smooth point");
+      else commit(retractHandles(drag.base, drag.ci, drag.pi), "Convert to corner point");
+    } else if (drag.kind === "transform" && drag.moved) {
+      commit(contours, TRANSFORM_LABELS[drag.op]);
     } else if (drag.kind === "shape") {
       const [x0, y0, x1, y1] = shapeBox(drag.fx, drag.fy, drag.ex, drag.ey, drag.square, drag.center);
       if (x1 - x0 >= 1 && y1 - y0 >= 1) {
@@ -489,7 +627,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         }),
       );
       // The Selection tool takes every contour the marquee touches as a whole.
-      setSel(tool === "selection" ? contourKeys(contours, selectedContours(next)) : next);
+      setSel(picksContours(tool) ? contourKeys(contours, selectedContours(next)) : next);
     }
     setDrag(null);
   };
@@ -558,6 +696,15 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.fit": return fit();
       case "view.actualSize": return actualSize();
       case "edit.selectAll": return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi)))));
+      case "path.join": {
+        const next = joinEnds(contours, sel);
+        if (!next) {
+          useApp.setState({ error: "To join, select two open end points: both ends of one open contour, or one end of each of two." });
+          return;
+        }
+        setSel(new Set());
+        return commit(next, "Join");
+      }
     }
   };
 
@@ -647,7 +794,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     ctx.stroke();
 
     // Sidebearings under the descender.
-    const b = bounds([...contours, ...(data?.componentContours ?? [])]);
+    const b = outlineBounds([...contours, ...(data?.componentContours ?? [])]);
     if (b) {
       ctx.fillStyle = c.muted;
       const y = Y(-descent) + 16;
@@ -734,11 +881,37 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     // Bounding box of the contours picked with the Selection tool.
     if (tool === "selection" && sel.size) {
       const picked = [...selectedContours(sel)].map((ci) => contours[ci]).filter(Boolean);
-      const bb = bounds(picked);
+      const bb = outlineBounds(picked);
       if (bb) {
         ctx.strokeStyle = c.select;
         ctx.lineWidth = 1;
         ctx.strokeRect(Math.round(X(bb[0])) + 0.5, Math.round(Y(bb[3])) + 0.5, Math.round((bb[2] - bb[0]) * scale), Math.round((bb[3] - bb[1]) * scale));
+      }
+    }
+
+    // Free Transform box, or the reference point of Rotate, Reflect and Scale.
+    const box = sel.size ? selectionBounds(contours, sel) : null;
+    if (box && TRANSFORM_TOOLS.has(tool)) {
+      ctx.strokeStyle = c.select;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(Math.round(X(box[0])) + 0.5, Math.round(Y(box[3])) + 0.5, Math.round((box[2] - box[0]) * scale), Math.round((box[3] - box[1]) * scale));
+      if (tool === "freeTransform") {
+        for (const h of BOX_HANDLES) {
+          const p = handlePoint(box, h);
+          ctx.fillStyle = c.canvas;
+          ctx.fillRect(Math.round(X(p.x)) - 3.5, Math.round(Y(p.y)) - 3.5, 7, 7);
+          ctx.strokeRect(Math.round(X(p.x)) - 3.5, Math.round(Y(p.y)) - 3.5, 7, 7);
+        }
+      } else {
+        const o = drag?.kind === "transform" ? drag.origin : refPoint ?? boxCenter(box);
+        const [x, y] = [Math.round(X(o.x)) + 0.5, Math.round(Y(o.y)) + 0.5];
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.moveTo(x - 9, y);
+        ctx.lineTo(x + 9, y);
+        ctx.moveTo(x, y - 9);
+        ctx.lineTo(x, y + 9);
+        ctx.stroke();
       }
     }
 
@@ -782,6 +955,30 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     });
   };
 
+  // -- Transform panel: exact numbers for the selection -------------------------------
+  const transformBy = (m: [number, number, number, number], ox: number, oy: number, label: string) =>
+    commit(transformSelection(contours, sel, m, ox, oy), label);
+  const setBoxField = (field: "x" | "y" | "w" | "h", value: number) => {
+    if (!selBox) return;
+    const [x0, y0, x1, y1] = selBox;
+    if (field === "x") return commit(moveSelection(contours, sel, Math.round(value - x0), 0), "Move");
+    if (field === "y") return commit(moveSelection(contours, sel, 0, Math.round(value - y0)), "Move");
+    const size = field === "w" ? x1 - x0 : y1 - y0;
+    if (value <= 0 || size === 0) return;
+    const k = value / size;
+    transformBy(field === "w" ? scaling(k, 1) : scaling(1, k), x0, y0, "Scale");
+  };
+  const flip = (axisDeg: number) => {
+    if (!selBox) return;
+    const o = boxCenter(selBox);
+    transformBy(reflection(axisDeg), o.x, o.y, axisDeg === 90 ? "Flip horizontal" : "Flip vertical");
+  };
+  const rotateBy = (deg: number) => {
+    if (!selBox || !deg) return;
+    const o = boxCenter(selBox);
+    transformBy(rotation(deg), o.x, o.y, "Rotate");
+  };
+
   // The menu bar sends its commands here and reads what is possible.
   const busRef = useRef<(c: EditorCommand) => void>(() => {});
   busRef.current = (c) => (c.kind === "action" ? runAction(c.id) : runPathOp(c.op));
@@ -807,11 +1004,19 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     });
   };
 
+  const freeTransformCursor = () => {
+    if (drag?.kind === "transform") return drag.handle ? handleCursor(drag.handle) : "grabbing";
+    if (!selBox || !hover) return "default";
+    const grab = hitTransformBox(selBox, toScreenPt, hover.sx, hover.sy, HIT);
+    return grab?.kind === "handle" ? handleCursor(grab.handle) : grab?.kind === "rotate" ? "alias" : grab?.kind === "inside" ? "move" : "default";
+  };
   const cursorStyle =
     drag?.kind === "pan" ? "grabbing"
     : spaceDown || tool === "hand" ? "grab"
     : tool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
-    : tool === "pen" || tool === "rectangle" || tool === "ellipse" ? "crosshair"
+    : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" ? "crosshair"
+    : tool === "freeTransform" ? freeTransformCursor()
+    : tool === "rotate" || tool === "reflect" || tool === "scale" ? (selBox ? "crosshair" : "default")
     : "default";
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
@@ -881,6 +1086,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           onMouseUp={onMouseUp}
           onMouseLeave={() => {
             setCursor(null);
+            setHover(null);
             if (drag) onMouseUp();
           }}
           onDoubleClick={onDoubleClick}
@@ -893,7 +1099,27 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           aria-label={`Outline of ${glyphName}`}
         />
         {contours.length ? (
-          <aside className="path-panel" aria-label="Pathfinder and path">
+          <aside className="path-panel" aria-label="Transform, Pathfinder and path">
+            {selBox ? (
+              <>
+                <h3>Transform</h3>
+                <div className="transform-grid">
+                  <NumberField label="X" value={Math.round(selBox[0])} onCommit={(v) => setBoxField("x", v)} title="Left edge" />
+                  <NumberField label="Y" value={Math.round(selBox[1])} onCommit={(v) => setBoxField("y", v)} title="Bottom edge" />
+                  <NumberField label="W" value={Math.round(selBox[2] - selBox[0])} onCommit={(v) => setBoxField("w", v)} title="Width" />
+                  <NumberField label="H" value={Math.round(selBox[3] - selBox[1])} onCommit={(v) => setBoxField("h", v)} title="Height" />
+                </div>
+                <div className="path-row transform-row">
+                  <NumberField label="Rotate" value={0} onCommit={rotateBy} title="Rotate by degrees, counter-clockwise" />
+                  <button onClick={() => flip(90)} aria-label="Flip horizontal" title="Flip horizontal">
+                    <FlipHorizontal2 size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                  <button onClick={() => flip(0)} aria-label="Flip vertical" title="Flip vertical">
+                    <FlipVertical2 size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                </div>
+              </>
+            ) : null}
             <h3>Pathfinder</h3>
             <div className="path-row">
               {PATHFINDER_OPS.map((p) => {

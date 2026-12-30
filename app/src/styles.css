@@ -564,7 +564,7 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 
 /* Pathfinder and Path menu, floating at the top right of the glyph canvas */
 .path-panel {
-  position: absolute; top: 10px; right: 10px; width: 168px;
+  position: absolute; top: 10px; right: 10px; width: 190px;
   padding: 6px 8px 8px; background: var(--bar); border: 1px solid var(--rule); border-radius: 3px;
 }
 .path-panel h3 { margin: 2px 0 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
@@ -615,3 +615,8 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .menubar-shortcut { color: var(--muted); padding-left: 24px; }
 .menubar-dropdown button:hover:not(:disabled) .menubar-shortcut, .menubar-dropdown button:focus-visible .menubar-shortcut { color: inherit; }
 .menubar-sep { height: 1px; background: var(--rule); margin: 4px 0; }
+.path-panel .transform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; margin-bottom: 6px; }
+.path-panel .bar-field { justify-content: space-between; }
+.path-panel .bar-field .num { width: 52px; }
+.path-panel .transform-row { align-items: center; margin-bottom: 6px; }
+.path-panel .transform-row .bar-field { flex: 1; }

@@ -703,16 +703,70 @@ export const reflection = (deg: number): Mat => {
   return [Math.cos(r), Math.sin(r), Math.sin(r), -Math.cos(r)];
 };
 
-/** Bounds of the selected points and their handles. */
+/** Extents of the drawn outline: curve extrema count, handles do not. */
+export function outlineBounds(contours: Contour[]): [number, number, number, number] | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (p: Pt) => {
+    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+  };
+  for (const c of contours) {
+    const nodes = toNodes(c);
+    nodes.forEach((nd, k) => {
+      add(nd.on);
+      if (!nd.handles.length || (!c.closed && k === 0)) return;
+      if (nd.handles.length !== 2) {
+        nd.handles.forEach(add); // quadratic: the handles bound the curve, close enough for a box
+        return;
+      }
+      const p0 = nodes[(k - 1 + nodes.length) % nodes.length].on;
+      const [p1, p2] = nd.handles;
+      for (const t of [...cubicExtrema(p0.x, p1.x, p2.x, nd.on.x), ...cubicExtrema(p0.y, p1.y, p2.y, nd.on.y)]) {
+        add(cubicAt(p0, p1, p2, nd.on, t));
+      }
+    });
+  }
+  return x0 === Infinity ? null : [x0, y0, x1, y1];
+}
+
+/** Parameters in (0, 1) where one coordinate of a cubic turns around. */
+function cubicExtrema(a: number, b: number, c: number, d: number): number[] {
+  // The derivative divided by 3: qa·t² + qb·t + qc.
+  const qa = -a + 3 * b - 3 * c + d;
+  const qb = 2 * (a - 2 * b + c);
+  const qc = b - a;
+  const inside = (t: number) => t > 0 && t < 1;
+  if (Math.abs(qa) < 1e-12) return Math.abs(qb) < 1e-12 ? [] : [-qc / qb].filter(inside);
+  const disc = qb * qb - 4 * qa * qc;
+  if (disc < 0) return [];
+  const r = Math.sqrt(disc);
+  return [(-qb + r) / (2 * qa), (-qb - r) / (2 * qa)].filter(inside);
+}
+
+/** Bounds of a selection: whole contours by their outline, loose points with their handles. */
 export function selectionBounds(contours: Contour[], sel: Set<PointKey>): [number, number, number, number] | null {
-  const pts: OutlinePoint[] = [];
+  const byContour = new Map<number, number[]>();
   for (const k of sel) {
     const [ci, pi] = parseKey(k);
-    const c = contours[ci];
-    const p = c?.points[pi];
-    if (!p) continue;
-    pts.push(p);
-    if (isOn(p)) handlesOf(c, pi).forEach((h) => pts.push(c.points[h]));
+    if (contours[ci]?.points[pi]) byContour.set(ci, [...(byContour.get(ci) ?? []), pi]);
   }
-  return bounds([{ closed: false, points: pts }]);
+  const whole: Contour[] = [];
+  const loose: OutlinePoint[] = [];
+  for (const [ci, picked] of byContour) {
+    const c = contours[ci];
+    if (picked.length === c.points.length) {
+      whole.push(c);
+      continue;
+    }
+    for (const pi of picked) {
+      loose.push(c.points[pi]);
+      if (isOn(c.points[pi])) handlesOf(c, pi).forEach((h) => loose.push(c.points[h]));
+    }
+  }
+  return bounds([...(whole.length ? outlineBoxContours(whole) : []), { closed: false, points: loose }]);
+}
+
+/** An outline's bounds as a two-point contour, so bounds() can merge it with loose points. */
+function outlineBoxContours(contours: Contour[]): Contour[] {
+  const b = outlineBounds(contours);
+  return b ? [{ closed: false, points: [{ x: b[0], y: b[1] }, { x: b[2], y: b[3] }] }] : [];
 }

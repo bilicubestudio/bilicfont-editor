@@ -19,11 +19,11 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Ellipse | `L` | Drag an ellipse. Shift makes a circle, Alt draws from the center. On-curve points sit on the extrema. | M8 ✅ |
 | Hand | `H` | Drag to pan. Holding `Space` gives the hand in any tool. | M8 ✅ |
 | Zoom | `Z` | Click to zoom in, Alt+click to zoom out. | M8 ✅ |
-| Add Anchor | `+` | Click a segment to add a point without changing its shape. | M8 |
-| Delete Anchor | `-` | Click a point to remove it; the curve is refitted to keep its shape. | M8 / M9 |
-| Anchor Point | `Shift+C` | Click to make a point a corner, drag to pull smooth handles out. | M8 |
-| Free Transform | `E` | Box with handles: scale, rotate, skew; Shift keeps proportions, Alt works from the center. | M8 |
-| Rotate / Reflect / Scale | `R` / `O` / `S` | Transform around a reference point; Alt+click sets the point and opens exact values. | M8 |
+| Add Anchor | `+` | Click a segment to add a point without changing its shape. | M8 ✅ |
+| Delete Anchor | `-` | Click a point to remove it; the curve is refitted to keep its shape. | M8 ✅ |
+| Anchor Point | `Shift+C` | Click to make a point a corner, drag to pull smooth handles out, drag a handle to move it alone. | M8 ✅ |
+| Free Transform | `E` | Box with handles: drag a handle to scale, just outside a corner to rotate, Ctrl+edge to skew, inside to move. Shift keeps proportions, Alt works from the center. | M8 ✅ |
+| Rotate / Reflect / Scale | `R` / `O` / `S` | Drag to transform around a reference point (the selection's center); Alt+click moves the point, Shift snaps to 45° or keeps proportions. Exact values are in the Transform panel. | M8 ✅ |
 | Knife | `C` | Drag across contours to cut them. | M9 |
 | Eraser | `Shift+E` | Drag over a contour to erase that part of the shape. | M9 |
 | Point Reduce Brush | `Shift+B` | Brush over points to remove them while keeping the shape (curve fitting, adjustable tolerance; corners and extrema stay). | M9 |
@@ -38,10 +38,11 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Select all | `Ctrl+A` | M2 ✅ |
 | Delete selection | `Delete`, `Backspace` | M2 ✅ |
 | Nudge 1 unit / 10 units | arrows / Shift+arrows | M2 ✅ |
-| Zoom in / out | `Ctrl+=` / `Ctrl+-` (also `+` / `-` while those tools are not built) | M8 ✅ |
+| Zoom in / out | `Ctrl+=` / `Ctrl+-` | M8 ✅ |
 | Fit glyph | `Ctrl+0` | M2 ✅ |
 | Actual size (1 unit = 1 pixel) | `Ctrl+1` | M8 ✅ |
-| Join two end points | `Ctrl+J` | M8 |
+| Join two end points | `Ctrl+J` | M8 ✅ |
+| Transform panel: X, Y, W, H, rotate, flip | panel | M8 ✅ |
 | Pathfinder: Unite, Minus Front, Intersect, Exclude | panel | M8 ✅ |
 | Remove overlap, Add extrema, Simplify, Correct direction, Reverse, Round | Path menu | M8 ✅ |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
