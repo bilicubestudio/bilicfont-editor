@@ -93,6 +93,6 @@ Panels sit in a dock on the right edge of the workspace, beside the canvas rathe
 - Click a tab to show that panel; the chevron folds the group; × closes the panel on show.
 - Drag a tab onto another group's tabs to join that group, or between groups to make it a group of its own; a blue line or outline shows where it will land.
 - Drag the empty part of a group's tab row to move the whole group up or down.
-- The » button at the top collapses the dock to a strip of icons, grouped as in the dock; clicking an icon opens its group beside the strip, with the tabs to switch. Escape or a click elsewhere closes it; « brings the full dock back.
+- The » button at the top collapses the dock to a strip of icons, grouped as in the dock; clicking an icon opens its group beside the strip, level with that group of icons, with the tabs to switch. Escape or a click elsewhere closes it; « brings the full dock back.
 - The Window menu lists every panel (ticked when it is in the dock) to close or bring back, plus Panels as icons and Reset panels.
 - The layout is remembered between sessions. Selecting a component or anchor on the canvas brings its tab forward.

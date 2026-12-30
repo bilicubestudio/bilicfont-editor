@@ -22,7 +22,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FontPanel, GlyphInfoPanel, MetricsPanel } from "../components/FontPanels";
 import type { OpenDoc } from "../store";
 import { useDock } from "./dockStore";
@@ -202,6 +202,17 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
     };
   }, [flyout, st]);
 
+  // The flyout lines up with the group of icons it belongs to (it stays put while switching its tabs), moved up
+  // as far as needed to fit above the bottom of the dock.
+  const flyRef = useRef<HTMLElement>(null);
+  const [flyTop, setFlyTop] = useState(0);
+  useLayoutEffect(() => {
+    if (!icons || !flyout || !dockRef.current) return;
+    const group = dockRef.current.querySelector<HTMLElement>(`[data-icon="${flyout}"]`)?.closest<HTMLElement>(".dock-icon-group");
+    const room = dockRef.current.clientHeight - (flyRef.current?.offsetHeight ?? 0);
+    setFlyTop(Math.max(0, Math.min(group?.offsetTop ?? 0, room)));
+  });
+
   const startDrag = (kind: DragState["kind"], id: PanelId, e: React.PointerEvent) =>
     setDrag({ kind, id, startX: e.clientX, startY: e.clientY, moved: false, target: null });
 
@@ -220,6 +231,7 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
               return (
                 <button
                   key={id}
+                  data-icon={id}
                   className={`dock-icon${on ? " on" : ""}`}
                   onMouseDown={keepFocus}
                   onClick={() => st.setFlyout(on ? null : id)}
@@ -234,7 +246,7 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
           </div>
         ))}
         {openGroup && flyout ? (
-          <section className="dock-flyout" aria-label={PANEL_TITLES[flyout]}>
+          <section className="dock-flyout" ref={flyRef} style={{ top: flyTop }} aria-label={PANEL_TITLES[flyout]}>
             <GroupHead
               group={{ ...openGroup, active: flyout, folded: false }}
               counts={counts}
