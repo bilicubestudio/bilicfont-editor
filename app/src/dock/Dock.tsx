@@ -1,7 +1,8 @@
 // The panel dock on the right of the workspace. Panels sit in groups shown as tabs; groups stack top to bottom.
 // Drag a tab onto another group's tabs to join it, or between groups to stand alone; drag the empty part of a
 // group's tab row to move the whole group. As icons the dock is a narrow strip and a click opens that panel's
-// group beside it. Closed panels come back from the Window menu.
+// group beside it. Drag a tab or a group out over the work area and it floats there; drag a floating group by its
+// tab row to move it, or back onto the dock to dock it. Closed panels come back from the Window menu.
 import {
   Anchor,
   AlignStartVertical,
@@ -26,7 +27,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { FontPanel, GlyphInfoPanel, MetricsPanel } from "../components/FontPanels";
 import type { OpenDoc } from "../store";
 import { useDock } from "./dockStore";
-import { PANEL_TITLES, visibleGroups, type DropTarget, type PanelId, type ShownGroup } from "./layout";
+import { PANEL_TITLES, visibleFloats, visibleGroups, type DropTarget, type PanelId, type PlaceTarget, type ShownGroup } from "./layout";
 
 export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   font: Type,
@@ -60,28 +61,38 @@ function PanelBody({ id, doc, selectedGlyph }: { id: PanelId; doc: OpenDoc; sele
 type DragState = {
   kind: "tab" | "group";
   id: PanelId;
+  /** Whether the dragged panel or group started in the dock or floating. */
+  from: "dock" | "float";
   startX: number;
   startY: number;
+  /** Where the pointer holds it, from its top-left corner, so a floating group doesn't jump under the pointer. */
+  grabX: number;
+  grabY: number;
   moved: boolean;
-  target: DropTarget | null;
+  target: PlaceTarget | null;
 };
+
+const FLOAT_W = 240;
+
+/** Where a tab dragged at (x, y) would land among the tabs of `head`, a group's tab row. */
+function joinAt(head: HTMLElement, group: PanelId, d: DragState, x: number): DropTarget {
+  let before: PanelId | null = null;
+  for (const tab of head.querySelectorAll<HTMLElement>("[data-tab]")) {
+    const tr = tab.getBoundingClientRect();
+    if (tab.dataset.tab !== d.id && x < tr.left + tr.width / 2) {
+      before = tab.dataset.tab as PanelId;
+      break;
+    }
+  }
+  return { join: group, before };
+}
 
 /** Where a drag at (x, y) would land, from the groups drawn in `list`. */
 function dropAt(list: HTMLElement, d: DragState, x: number, y: number): DropTarget {
   for (const el of list.querySelectorAll<HTMLElement>("[data-group]")) {
     const r = el.getBoundingClientRect();
     const head = el.querySelector<HTMLElement>(".dock-head")!.getBoundingClientRect();
-    if (d.kind === "tab" && y >= head.top && y <= head.bottom) {
-      let before: PanelId | null = null;
-      for (const tab of el.querySelectorAll<HTMLElement>("[data-tab]")) {
-        const tr = tab.getBoundingClientRect();
-        if (tab.dataset.tab !== d.id && x < tr.left + tr.width / 2) {
-          before = tab.dataset.tab as PanelId;
-          break;
-        }
-      }
-      return { join: el.dataset.group as PanelId, before };
-    }
+    if (d.kind === "tab" && y >= head.top && y <= head.bottom) return joinAt(el, el.dataset.group as PanelId, d, x);
     if (y < r.top + r.height / 2) return { gap: el.dataset.group as PanelId };
   }
   return { gap: null };
@@ -98,7 +109,7 @@ function GroupHead(props: {
   onStartDrag?: (kind: DragState["kind"], id: PanelId, e: React.PointerEvent) => void;
 }) {
   const { group, counts, drag, onTab, onClose, closeLabel, onFold, onStartDrag } = props;
-  const target = drag?.moved ? drag.target : null;
+  const target = drag?.moved && drag.target && !("float" in drag.target) ? drag.target : null;
   const joining = target && "join" in target && group.panels.includes(target.join);
   const Chevron = group.folded ? ChevronRight : ChevronDown;
   return (
@@ -108,7 +119,7 @@ function GroupHead(props: {
         if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
         onStartDrag?.("group", group.panels[0], e);
       }}
-      title={onStartDrag ? "Drag to move this group" : undefined}
+      title={onStartDrag ? "Drag to move this group, or out of the dock to float it" : undefined}
     >
       {onFold ? (
         <button className="dock-fold" onMouseDown={keepFocus} onClick={onFold} aria-expanded={!group.folded} aria-label={group.folded ? "Unfold" : "Fold"} title={group.folded ? "Unfold" : "Fold"}>
@@ -128,7 +139,7 @@ function GroupHead(props: {
               onMouseDown={keepFocus}
               onPointerDown={(e) => e.button === 0 && onStartDrag?.("tab", id, e)}
               onClick={() => !drag?.moved && onTab(id)}
-              title={onStartDrag ? `${PANEL_TITLES[id]}: drag onto another group or between groups` : PANEL_TITLES[id]}
+              title={onStartDrag ? `${PANEL_TITLES[id]}: drag onto another group, between groups, or out to float it` : PANEL_TITLES[id]}
             >
               {PANEL_TITLES[id]}
               {counts[id] ? <span className="dock-count">{counts[id]}</span> : null}
@@ -152,29 +163,53 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
   const icons = useDock((s) => s.icons);
   const flyout = useDock((s) => s.flyout);
   const counts = useDock((s) => s.counts);
+  const floats = useDock((s) => s.floats);
   const st = useDock.getState();
-  const shown = visibleGroups({ groups, active, hidden, folded, icons }, !!doc.editing);
+  const layout = { groups, active, hidden, folded, icons, floats };
+  const shown = visibleGroups(layout, !!doc.editing);
+  const floating = visibleFloats(layout, !!doc.editing);
 
   const listRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
   dragRef.current = drag;
 
+  // Where a drag at (x, y) would end: in the dock when over it, else floating in the work area.
+  const targetAt = (d: DragState, x: number, y: number): PlaceTarget => {
+    const dock = dockRef.current;
+    // A tab over the tab row of a floating group joins it (the topmost one first).
+    if (d.kind === "tab" && dock?.parentElement) {
+      const heads = [...dock.parentElement.querySelectorAll<HTMLElement>(".dock-float[data-group]")].reverse();
+      for (const el of heads) {
+        const head = el.querySelector<HTMLElement>(".dock-head")!.getBoundingClientRect();
+        if (x >= head.left && x <= head.right && y >= head.top && y <= head.bottom) return joinAt(el, el.dataset.group as PanelId, d, x);
+      }
+    }
+    if (dock) {
+      const r = dock.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        return listRef.current ? dropAt(listRef.current, d, x, y) : { gap: null };
+      }
+    }
+    const ws = dock?.parentElement?.getBoundingClientRect();
+    if (!ws) return { gap: null };
+    const fx = Math.max(0, Math.min(ws.width - FLOAT_W, x - ws.left - d.grabX));
+    const fy = Math.max(0, Math.min(ws.height - 28, y - ws.top - d.grabY));
+    return { float: { x: Math.round(fx), y: Math.round(fy) } };
+  };
+
   // A drag becomes a move past 4 px; the place it would land is marked while it lasts.
   useEffect(() => {
     if (!drag) return;
     const onMove = (e: PointerEvent) => {
       const d = dragRef.current;
-      if (!d || !listRef.current) return;
+      if (!d) return;
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
-      setDrag({ ...d, moved: true, target: dropAt(listRef.current, d, e.clientX, e.clientY) });
+      setDrag({ ...d, moved: true, target: targetAt(d, e.clientX, e.clientY) });
     };
     const onUp = () => {
       const d = dragRef.current;
-      if (d?.moved && d.target) {
-        if (d.kind === "tab") st.movePanel(d.id, d.target);
-        else if ("gap" in d.target) st.moveGroup(d.id, d.target.gap);
-      }
+      if (d?.moved && d.target) st.place(d.kind, d.id, d.target);
       // Let the click that follows a drag pass without switching tabs.
       setTimeout(() => setDrag(null), 0);
     };
@@ -213,12 +248,60 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
     setFlyTop(Math.max(0, Math.min(group?.offsetTop ?? 0, room)));
   });
 
-  const startDrag = (kind: DragState["kind"], id: PanelId, e: React.PointerEvent) =>
-    setDrag({ kind, id, startX: e.clientX, startY: e.clientY, moved: false, target: null });
+  const startDrag = (from: DragState["from"]) => (kind: DragState["kind"], id: PanelId, e: React.PointerEvent) => {
+    // A floating group is held where it was grabbed; anything else hangs from the pointer by its tab row.
+    const box = (e.currentTarget as HTMLElement).closest<HTMLElement>(".dock-float")?.getBoundingClientRect();
+    const grab = from === "float" && kind === "group" && box ? { grabX: e.clientX - box.left, grabY: e.clientY - box.top } : { grabX: 24, grabY: 12 };
+    setDrag({ kind, id, from, startX: e.clientX, startY: e.clientY, ...grab, moved: false, target: null });
+  };
+
+  // Floating groups, and while a drag would float something, an outline where it would land.
+  const target = drag?.moved ? drag.target : null;
+  const floatTo = target && "float" in target ? target.float : null;
+  const movingFloat = drag?.from === "float" && drag.kind === "group" ? drag.id : null;
+  const floatLayer = (
+    <>
+      {floating.map((g) => {
+        const live = floatTo && movingFloat && g.panels.includes(movingFloat) ? floatTo : null;
+        return (
+          <section
+            key={g.panels[0]}
+            data-group={g.panels[0]}
+            className={`dock-float${live ? " moving" : ""}`}
+            style={{ left: `min(${(live ?? g).x}px, calc(100% - ${FLOAT_W}px))`, top: `min(${(live ?? g).y}px, calc(100% - 28px))` }}
+            onPointerDownCapture={() => st.raise(g.panels[0])}
+            aria-label={`${PANEL_TITLES[g.active]} panel`}
+          >
+            <GroupHead
+              group={g}
+              counts={counts}
+              drag={drag}
+              onTab={(id) => {
+                st.choose(id);
+                if (g.folded) st.setFolded(id, false);
+              }}
+              onClose={() => st.setHidden(g.active, true)}
+              closeLabel={`Close ${PANEL_TITLES[g.active]} (Window menu brings it back)`}
+              onFold={() => st.setFolded(g.active, !g.folded)}
+              onStartDrag={startDrag("float")}
+            />
+            {g.folded ? null : <PanelBody id={g.active} doc={doc} selectedGlyph={selectedGlyph} />}
+          </section>
+        );
+      })}
+      {floatTo && !movingFloat && drag ? (
+        <div className="dock-float-ghost" style={{ left: floatTo.x, top: floatTo.y }}>
+          {drag.kind === "tab" ? PANEL_TITLES[drag.id] : `${PANEL_TITLES[drag.id]} group`}
+        </div>
+      ) : null}
+    </>
+  );
 
   if (icons) {
     const openGroup = flyout ? shown.find((g) => g.panels.includes(flyout)) : undefined;
     return (
+      <>
+      {floatLayer}
       <aside className="dock icons" ref={dockRef} aria-label="Panels">
         <button className="dock-mode" onMouseDown={keepFocus} onClick={() => st.setIcons(false)} title="Show panels" aria-label="Show panels">
           <ChevronsLeft size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -259,11 +342,13 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
           </section>
         ) : null}
       </aside>
+      </>
     );
   }
 
-  const target = drag?.moved ? drag.target : null;
   return (
+    <>
+    {floatLayer}
     <aside className="dock" ref={dockRef} aria-label="Panels">
       <div className="dock-top">
         <button className="dock-mode" onMouseDown={keepFocus} onClick={() => st.setIcons(true)} title="Collapse to icons" aria-label="Collapse panels to icons">
@@ -271,9 +356,10 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
         </button>
       </div>
       <div className={`dock-list${drag?.moved ? " dragging" : ""}`} ref={listRef}>
+        {!shown.length ? <p className="dock-hint dock-empty">Drag a floating panel here to dock it.</p> : null}
         {shown.map((g) => {
           const gapHere = target && "gap" in target && target.gap === g.panels[0];
-          const lifted = drag?.moved && drag.kind === "group" && g.panels.includes(drag.id);
+          const lifted = drag?.moved && drag.from === "dock" && drag.kind === "group" && g.panels.includes(drag.id);
           return (
             <section key={g.panels[0]} data-group={g.panels[0]} className={`dock-group${gapHere ? " drop-before" : ""}${lifted ? " lifted" : ""}`}>
               <GroupHead
@@ -287,7 +373,7 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
                 onClose={() => st.setHidden(g.active, true)}
                 closeLabel={`Close ${PANEL_TITLES[g.active]} (Window menu brings it back)`}
                 onFold={() => st.setFolded(g.active, !g.folded)}
-                onStartDrag={startDrag}
+                onStartDrag={startDrag("dock")}
               />
               {g.folded ? null : <PanelBody id={g.active} doc={doc} selectedGlyph={selectedGlyph} />}
             </section>
@@ -296,5 +382,6 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
         <div className={`dock-end${target && "gap" in target && target.gap === null ? " drop-before" : ""}`} />
       </div>
     </aside>
+    </>
   );
 }

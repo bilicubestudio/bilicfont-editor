@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useDock } from "../dock/dockStore";
-import { PANEL_TITLES, type PanelId } from "../dock/layout";
+import { BUILTIN_WORKSPACES, PANEL_TITLES, type PanelId } from "../dock/layout";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { closeFont, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
 import { useApp, type FontView } from "../store";
@@ -55,6 +55,8 @@ function useMenus(): Menu[] {
   const snap = useEditorBus((s) => s.snap);
   const dockHidden = useDock((s) => s.hidden);
   const dockIcons = useDock((s) => s.icons);
+  const workspaces = useDock((s) => s.workspaces);
+  const workspace = useDock((s) => s.workspace);
   const grid = useEditorBus((s) => s.grid);
   const toggleGrid = useEditorBus((s) => s.toggleGrid);
   const toggleSnap = useEditorBus((s) => s.toggleSnap);
@@ -178,6 +180,18 @@ function useMenus(): Menu[] {
         "sep",
         { label: "Panels as icons", run: () => useDock.getState().setIcons(!dockIcons), disabled: !hasDoc, checked: dockIcons },
         { label: "Reset panels", run: () => useDock.getState().reset(), disabled: !hasDoc },
+        "sep",
+        // Workspaces: saved arrangements of the panels; the tick marks the one last chosen.
+        ...[...BUILTIN_WORKSPACES, ...workspaces].map((w): Item => ({
+          label: `Workspace: ${w.name}`,
+          run: () => useDock.getState().useWorkspace(w.name),
+          disabled: !hasDoc,
+          checked: workspace === w.name,
+        })),
+        { label: "Save workspace…", run: () => useDock.getState().setSavingWorkspace(true), disabled: !hasDoc },
+        ...(workspaces.some((w) => w.name === workspace)
+          ? [{ label: `Delete workspace ${workspace}`, run: () => useDock.getState().deleteWorkspace(workspace) } as Item]
+          : []),
       ],
     },
     {

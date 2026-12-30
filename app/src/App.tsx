@@ -12,6 +12,7 @@ import PreviewView from "./components/PreviewView";
 import FeaturesView from "./components/FeaturesView";
 import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
+import SaveWorkspaceDialog from "./dock/SaveWorkspaceDialog";
 import DesignView from "./components/DesignView";
 import AiDialog from "./components/AiDialog";
 import AiPanel from "./components/AiPanel";
@@ -504,6 +505,7 @@ export default function App() {
       </main>
       <StatusBar />
       <ExportDialog />
+      <SaveWorkspaceDialog />
       <AiDialog />
       <UpdateDialog />
     </div>

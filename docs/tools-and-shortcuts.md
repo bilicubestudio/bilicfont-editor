@@ -95,6 +95,8 @@ Panels sit in a dock on the right edge of the workspace, beside the canvas rathe
 - Drag the empty part of a group's tab row to move the whole group up or down.
 - The » button at the top collapses the dock to a strip of icons, grouped as in the dock; clicking an icon opens its group beside the strip, level with that group of icons, with the tabs to switch. Escape or a click elsewhere closes it; « brings the full dock back.
 - The Window menu lists every panel (ticked when it is in the dock) to close or bring back, plus Panels as icons and Reset panels.
+- Drag a tab or a whole group out of the dock over the work area and it floats there. Drag a floating group by its tab row to move it, drop a tab on its tab row to join it, or drag it back onto the dock to dock it again.
+- Workspaces save the arrangement: which panels are shown, how they are grouped, folded and floating, and the icon mode. The Window menu lists them; Default, Drawing (only the drawing panels) and Compact (icons) come with the app, Save workspace… adds your own, and a saved one can be deleted while it is chosen.
 - The layout is remembered between sessions. Selecting a component or anchor on the canvas brings its tab forward.
 
 The status bar at the bottom shows, while a glyph is open: the tool and what it does, the pointer position in font units, what is selected (points with the size of their bounds, or the component or anchor), the zoom, and Snap and Grid switches (a filled dot means on; clicking them leaves the keyboard shortcuts working). Outside the editor it shows the engine state and versions only.
