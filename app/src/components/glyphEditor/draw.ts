@@ -162,11 +162,13 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     }
   });
 
-  // The outline.
+  // The outline: only closed contours are filled, so an open path shows as a line and is not mistaken for a shape.
   ctx.beginPath();
-  contours.forEach((ct) => traceContour(ctx, ct, tx));
+  contours.forEach((ct) => ct.closed && traceContour(ctx, ct, tx));
   ctx.fillStyle = c.fill;
   ctx.fill("nonzero");
+  ctx.beginPath();
+  contours.forEach((ct) => traceContour(ctx, ct, tx));
   ctx.strokeStyle = c.ink;
   ctx.lineWidth = 1.25;
   ctx.stroke();

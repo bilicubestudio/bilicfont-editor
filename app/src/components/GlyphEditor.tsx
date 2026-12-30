@@ -25,6 +25,15 @@ import { useEditorBus, type EditorCommand } from "../editorBus";
 import { TOOLS } from "./glyphEditor/tools";
 import { BRUSH_SIZES, ERASER_SIZES, HIT, NO_PEN, REDUCE_SIZES, RULER, guideDistance, hitCanvas, stepSize, type Drag, type Pt, type Tool, type View } from "./glyphEditor/shared";
 
+/** Whether a stroke (font units) passes within `reach` of the bounds of an open contour. */
+function strokeMeetsOpenPath(contours: Contour[], points: Pt[], reach: number): boolean {
+  return contours.some((ct) => {
+    if (ct.closed) return false;
+    const b = outlineBounds([ct]);
+    return !!b && points.some((p) => p.x >= b[0] - reach && p.x <= b[2] + reach && p.y >= b[1] - reach && p.y <= b[3] + reach);
+  });
+}
+
 /** Images read for backgrounds, by file: glyph updates don't read the same file again. */
 const imageCache = new Map<string, string>();
 
@@ -862,7 +871,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     commitChain.current = commitChain.current.then(async () => {
       try {
         const g = tool === "knife" ? await engine.knife(fontId, glyphName, path, layer) : await engine.erase(fontId, glyphName, path, eraserSize, layer);
-        if (!g.changed) return;
+        if (!g.changed) {
+          // Both work on closed shapes only; say so when the stroke went over an open path instead.
+          if (strokeMeetsOpenPath(contours, points, tool === "eraser" ? eraserSize / 2 : 0)) {
+            const what = tool === "knife" ? "The knife cuts" : "The eraser works on";
+            useApp.setState({ error: `${what} closed shapes only. Close the path first: click its first point with the pen, or join its ends.` });
+          }
+          return;
+        }
         setData(g);
         setContours(g.contours);
         setHistory(fontId, g.history);
