@@ -87,3 +87,5 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 ## Layout
 
 Tools sit in a vertical sidebar left of the glyph canvas. The menu bar (File, Edit, View, Tools, Path, Window, Help) lists every command with its shortcut.
+
+The side panel on the right of the glyph canvas follows what you are doing: Point appears when one point is selected, Transform and Align when there is a selection, Pathfinder when the glyph has two or more contours, Corners when points are selected. Every section folds by clicking its title, and the panel remembers what you folded; Components, Anchors and Background image start folded while they are empty and open when you select a component or anchor on the canvas. Folded sections show how many items they hold.

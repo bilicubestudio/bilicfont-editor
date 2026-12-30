@@ -566,11 +566,21 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 
 /* Pathfinder and Path menu, floating at the top right of the glyph canvas */
 .path-panel {
-  position: absolute; top: 10px; right: 10px; width: 190px;
-  padding: 6px 8px 8px; background: var(--bar); border: 1px solid var(--rule); border-radius: 3px;
+  position: absolute; top: 10px; right: 10px; width: 190px; max-height: calc(100% - 20px); overflow-y: auto;
+  padding: 0 8px; background: var(--bar); border: 1px solid var(--rule); border-radius: 3px;
 }
-.path-panel h3 { margin: 2px 0 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
-.path-panel h3 + .path-row, .path-panel h3 + .path-menu { margin-bottom: 6px; }
+.path-panel h3 { margin: 0; }
+.panel-section + .panel-section { border-top: 1px solid var(--hair); }
+.section-head {
+  display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 0 5px; margin: 0;
+  border: none; border-radius: 0; background: none; font: inherit; font-size: 11px; font-weight: 600;
+  color: var(--muted); text-align: left;
+}
+.path-panel .section-head:hover:not(:disabled), .path-panel .section-head:active { color: var(--ink); background: none; }
+.section-head svg { stroke: currentColor; fill: none; flex: none; margin-left: -2px; }
+.section-count { margin-left: auto; font-weight: 400; color: var(--faint); }
+.section-body { padding-bottom: 8px; }
+.section-body > :last-child { margin-bottom: 0; }
 .path-row { display: flex; gap: 4px; }
 .path-row button { display: inline-flex; padding: 3px; }
 .path-row svg { stroke: currentColor; fill: none; }

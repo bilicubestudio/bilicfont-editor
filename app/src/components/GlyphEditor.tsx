@@ -11,6 +11,7 @@ import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge }
 import { engine, type GlyphAnchor, type GlyphBackground, type GlyphComponent, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
+import { PanelSection } from "./PanelSection";
 import {
   addAnchor,
   anchorOf,
@@ -2281,11 +2282,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           }}
           aria-label={`Outline of ${glyphName}`}
         />
-        {contours.length || tool === "selection" || tool === "direct" ? (
-          <aside className="path-panel" aria-label="Transform, Pathfinder and path">
+        {data ? (
+          <aside className="path-panel" aria-label="Glyph panel">
             {onePoint ? (
-              <>
-                <h3>{isOn(onePoint.p) ? "Point" : "Handle"}</h3>
+              <PanelSection id="point" title={isOn(onePoint.p) ? "Point" : "Handle"}>
                 <div className="transform-grid">
                   <NumberField label="X" value={Math.round(onePoint.p.x)} onCommit={(v) => setPointField("x", v)} title="Horizontal position" />
                   <NumberField label="Y" value={Math.round(onePoint.p.y)} onCommit={(v) => setPointField("y", v)} title="Vertical position" />
@@ -2300,10 +2300,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                     </button>
                   </div>
                 ) : null}
-              </>
+              </PanelSection>
             ) : selBox ? (
               <>
-                <h3>Transform</h3>
+                <PanelSection id="transform" title="Transform">
                 <div className="transform-grid">
                   <NumberField label="X" value={Math.round(selBox[0])} onCommit={(v) => setBoxField("x", v)} title="Left edge" />
                   <NumberField label="Y" value={Math.round(selBox[1])} onCommit={(v) => setBoxField("y", v)} title="Bottom edge" />
@@ -2319,7 +2319,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                     <FlipVertical2 size={18} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </div>
-                <h3>Align</h3>
+                </PanelSection>
+                <PanelSection id="align" title="Align">
                 <div className="path-row">
                   {ALIGN_BUTTONS.map(({ edge, name, Icon }) => (
                     <button
@@ -2350,11 +2351,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                     <AlignVerticalSpaceAround size={18} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </div>
+                </PanelSection>
               </>
             ) : null}
             {contours.length ? (
               <>
-            <h3>Pathfinder</h3>
+            {contours.length > 1 ? (
+            <PanelSection id="pathfinder" title="Pathfinder">
             <div className="path-row">
               {PATHFINDER_OPS.map((p) => {
                 const Icon = PATHFINDER_ICONS[p.op]!;
@@ -2371,7 +2374,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 );
               })}
             </div>
-            <h3>Offset</h3>
+            </PanelSection>
+            ) : null}
+            <PanelSection id="offset" title="Offset">
             <div className="offset-row">
               <NumberField
                 label="Distance"
@@ -2395,7 +2400,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 Outline stroke
               </button>
             </div>
-            <h3>Corners</h3>
+            </PanelSection>
+            {sel.size ? (
+            <PanelSection id="corners" title="Corners">
             <div className="offset-row">
               <NumberField
                 label="Size"
@@ -2418,7 +2425,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 Ink trap
               </button>
             </div>
-            <h3>Path</h3>
+            </PanelSection>
+            ) : null}
+            <PanelSection id="path" title="Path">
             <div className="path-menu">
               {PATH_MENU_OPS.map((p) => (
                 <button key={p.op} onClick={() => runPathOp(p.op)} title={pickedContours.length ? "Selected contours" : "All contours of this layer"}>
@@ -2426,9 +2435,16 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 </button>
               ))}
             </div>
+            </PanelSection>
               </>
             ) : null}
-            <h3>Components</h3>
+            <PanelSection
+              id="components"
+              title="Components"
+              defaultOpen={!!data.components.length}
+              openWhen={selComp !== null}
+              count={data.components.length}
+            >
             {data?.components.length ? (
               <ul className="comp-list">
                 {data.components.map((cp, i) => (
@@ -2497,7 +2513,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               </datalist>
               <button type="submit" disabled={!newComponent.trim()} title="Add the glyph as a component; an accent attaches by anchor">Add</button>
             </form>
-            <h3>Anchors</h3>
+            </PanelSection>
+            <PanelSection id="anchors" title="Anchors" defaultOpen={!!data.anchors.length} openWhen={selAnchor !== null} count={data.anchors.length}>
             {data?.anchors.length ? (
               <ul className="comp-list">
                 {data.anchors.map((a, i) => (
@@ -2528,7 +2545,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               </select>
               <button type="submit" disabled={!newAnchor.name.trim()} title="Add an anchor">Add</button>
             </form>
-            <h3>Background image</h3>
+            </PanelSection>
+            <PanelSection id="background" title="Background image" defaultOpen={!!bg}>
             {bg ? (
               <>
                 <div className="transform-grid">
@@ -2563,6 +2581,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 </button>
               </div>
             )}
+            </PanelSection>
           </aside>
         ) : null}
         {data && contours.length === 0 && !data.componentContours.length && (tool === "selection" || tool === "direct") ? (
