@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { snapPoint, snapTargets } from "../editor/snap";
 import { balanceHandles, curvatureComb, cubicSegments, dragTunni, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { inkTraps, roundCorners } from "../editor/corners";
-import { fitPencil } from "../editor/pencil";
+import { continueStroke, fitPencil } from "../editor/pencil";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { inkMask, traceMask } from "../editor/trace";
 import { flipped, readShape, withShape, type Shape } from "../editor/componentTransform";
@@ -123,7 +123,7 @@ const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: Lucide
   { id: "deleteAnchor", group: "pen", name: "Delete Anchor Point", hint: "click a point to remove it; the curve is refitted", Icon: CircleMinus },
   { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone", Icon: Spline },
   { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
-  { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it", Icon: Pencil },
+  { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it; start or end on the end of an open path to carry it on", Icon: Pencil },
   { id: "brush", group: "pen", name: "Brush", hint: "paint a filled shape at the brush size; overlapping shapes join it (hold Alt as you let go to keep it apart). [ and ] change the size", Icon: Paintbrush },
   { id: "shapeBuilder", group: "shape", name: "Shape Builder", hint: "drag across the areas of overlapping shapes to join them; hold Alt to delete areas. Works on the selected shapes, or all of them", Icon: Combine },
   { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
@@ -1000,10 +1000,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       if (contours !== drag.base) commit(contours, "Reduce points");
     } else if (drag.kind === "trail" && tool === "pencil") {
       const drawn = view ? fitPencil(drag.points, pencilSmooth / view.scale, 10 / view.scale) : null;
-      if (drawn) {
-        const next = [...contours, drawn];
-        setSel(contourKeys(next, [contours.length]));
-        commit(next, "Draw with pencil");
+      if (drawn && view) {
+        // Starting or ending on an end of an open path carries that path on instead of drawing a new one.
+        const joined = continueStroke(contours, drawn, HIT / view.scale);
+        const next = joined ? joined.contours : [...contours, drawn];
+        setSel(contourKeys(next, [joined ? joined.index : contours.length]));
+        commit(next, joined ? "Continue path with pencil" : "Draw with pencil");
       }
     } else if (drag.kind === "trail" && tool === "shapeBuilder") {
       runBuild(regionsAlong(drag.points), e.altKey || builderRemove.current);

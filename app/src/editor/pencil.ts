@@ -207,3 +207,61 @@ export function fitPencil(stroke: Pt[], tol: number, closeDist: number): Contour
   }
   return c;
 }
+
+/**
+ * A pencil stroke that starts (or ends) on an end of an open contour carries that contour on; ending on another
+ * open end joins that one too, or closes the contour when it is its own other end. Null when the stroke touches
+ * no open end, so it stays a contour of its own. `reach` is how close an end must be, in glyph units.
+ */
+export function continueStroke(contours: Contour[], drawn: Contour, reach: number): { contours: Contour[]; index: number } | null {
+  if (drawn.closed || drawn.points.length < 2) return null;
+  type End = { ci: number; atStart: boolean };
+  const ends: (End & Pt)[] = [];
+  contours.forEach((c, ci) => {
+    if (c.closed || c.points.length < 2) return;
+    ends.push({ ci, atStart: true, ...c.points[0] }, { ci, atStart: false, ...c.points[c.points.length - 1] });
+  });
+  const near = (p: Pt, not?: End | null) => {
+    let best: End | null = null, bd = reach;
+    for (const e of ends) {
+      if (not && e.ci === not.ci && e.atStart === not.atStart) continue;
+      const d = dist(e, p);
+      if (d <= bd) [best, bd] = [{ ci: e.ci, atStart: e.atStart }, d];
+    }
+    return best;
+  };
+  let stroke = drawn;
+  let s = near(stroke.points[0]);
+  let e = near(stroke.points[stroke.points.length - 1], s);
+  if (!s && !e) return null;
+  if (!s) {
+    stroke = reverseContour(stroke);
+    [s, e] = [e, null];
+  }
+  const from = s!;
+  const a = from.atStart ? reverseContour(contours[from.ci]) : contours[from.ci];
+  // The stroke's first point is the contour's end: drop it, its first segment now starts there.
+  const points: OutlinePoint[] = [...a.points.map((p) => ({ ...p })), ...stroke.points.slice(1).map((p) => ({ ...p }))];
+  const used = new Set([from.ci]);
+  let closed = false;
+  if (e && e.ci === from.ci) {
+    // Back to the contour's other end: the last point becomes the first one, which closes it.
+    const last = points.pop()!;
+    points[0] = { ...points[0], type: last.type, smooth: false };
+    closed = true;
+  } else if (e) {
+    const b = e.atStart ? contours[e.ci] : reverseContour(contours[e.ci]);
+    const last = points[points.length - 1];
+    points[points.length - 1] = { ...b.points[0], type: last.type, smooth: false };
+    points.push(...b.points.slice(1).map((p) => ({ ...p })));
+    used.add(e.ci);
+  }
+  let joined: Contour = { closed, points };
+  if (closed) {
+    const poly = points.filter((p) => p.type);
+    const area = poly.reduce((sum, p, i) => sum + p.x * poly[(i + 1) % poly.length].y - poly[(i + 1) % poly.length].x * p.y, 0);
+    if (area > 0) joined = reverseContour(joined); // clockwise, as an outer contour
+  }
+  const rest = contours.filter((_, ci) => !used.has(ci));
+  return { contours: [...rest, joined], index: rest.length };
+}
