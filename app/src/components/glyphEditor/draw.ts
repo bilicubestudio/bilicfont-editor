@@ -1,0 +1,587 @@
+// Paints the glyph editor's canvas: background image, grid, metrics, guides, outlines, points and handles,
+// tool feedback, snapping hints and rulers. A pure function of the editor's state, called after every render.
+import type { Contour, GlyphBackground, GlyphData, Guide, GuideScope } from "../../engine";
+import type { OpenDoc } from "../../store";
+import { curvatureComb, cubicSegments, tunniLine } from "../../editor/curves";
+import {
+  ellipseContour, isOn, key, lineCrossings, outlineBounds, rectangleContour, selectedContours, selectionBounds, shapeBox,
+  traceContour, type PenState, type PointKey,
+} from "../../editor/geometry";
+import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
+import { RULER, RULER_STEPS, TRANSFORM_TOOLS, css, type Drag, type Pt, type Tool, type View } from "./shared";
+
+type Summary = OpenDoc["summary"];
+
+export interface DrawState {
+  size: { w: number; h: number };
+  view: View | null;
+  tool: Tool;
+  drag: Drag | null;
+  cursor: Pt | null;
+  contours: Contour[];
+  width: number;
+  sel: Set<PointKey>;
+  pen: PenState;
+  data: GlyphData | null;
+  bg: GlyphBackground | null;
+  bgImg: HTMLImageElement | null;
+  gridOn: boolean;
+  gridStep: number;
+  shift: { dx: number; dy: number } | null;
+  snapLine: { x: number | null; y: number | null } | null;
+  ascent: Summary["ascent"];
+  descent: Summary["descent"];
+  unitsPerEm: Summary["unitsPerEm"];
+  xHeight: Summary["xHeight"];
+  capHeight: Summary["capHeight"];
+  altDown: boolean;
+  spaceDown: boolean;
+  selComp: number | null;
+  selAnchor: number | null;
+  otherLayerContours: Contour[];
+  measure: { a: Pt; b: Pt } | null;
+  hover: { sx: number; sy: number } | null;
+  eraserSize: number;
+  brushSize: number;
+  reduceSize: number;
+  builder: { picked: number[]; regions: Contour[][] } | null;
+  /** Alt was held when the Shape Builder drag started. */
+  builderRemove: boolean;
+  tunniOn: boolean;
+  combOn: boolean;
+  combScale: number;
+  refPoint: Pt | null;
+  guides: Record<GuideScope, Guide[]>;
+  regionAt: (sx: number, sy: number) => number | null;
+  regionsAlong: (points: Pt[]) => number[];
+}
+
+export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) {
+  const {
+    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong
+  } = s;
+  if (!canvas || !view || !size.w) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(size.w * dpr) || canvas.height !== Math.round(size.h * dpr)) {
+    canvas.width = Math.round(size.w * dpr);
+    canvas.height = Math.round(size.h * dpr);
+  }
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const c = {
+    canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
+    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), chrome: css("--chrome"),
+    ref: css("--reference"), danger: css("--error-ink"),
+  };
+  const { scale, ox, oy } = view;
+  const X = (x: number) => ox + x * scale;
+  const Y = (y: number) => oy - y * scale;
+  const tx = (x: number, y: number): [number, number] => [X(x), Y(y)];
+
+  ctx.fillStyle = c.canvas;
+  ctx.fillRect(0, 0, size.w, size.h);
+  if (bg && bgImg && bgImg.height) {
+    ctx.globalAlpha = bg.opacity;
+    ctx.drawImage(bgImg, X(bg.x), Y(bg.y + bg.height), (bgImg.width / bgImg.height) * bg.height * scale, bg.height * scale);
+    ctx.globalAlpha = 1;
+  }
+  // Grid: faint lines once they are at least 6 px apart; every fifth line a little stronger.
+  if (gridOn && gridStep * scale >= 6) {
+    const x0 = Math.ceil((0 - ox) / scale / gridStep), x1 = Math.floor((size.w - ox) / scale / gridStep);
+    const y0 = Math.ceil((oy - size.h) / scale / gridStep), y1 = Math.floor(oy / scale / gridStep);
+    for (const major of [false, true]) {
+      ctx.strokeStyle = c.hair;
+      ctx.globalAlpha = major ? 0.55 : 0.25;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = x0; i <= x1; i++) {
+        if ((i % 5 === 0) !== major) continue;
+        const x = Math.round(X(i * gridStep)) + 0.5;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, size.h);
+      }
+      for (let j = y0; j <= y1; j++) {
+        if ((j % 5 === 0) !== major) continue;
+        const y = Math.round(Y(j * gridStep)) + 0.5;
+        ctx.moveTo(0, y);
+        ctx.lineTo(size.w, y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.font = "10.5px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
+  ctx.textBaseline = "bottom";
+
+  // Vertical metrics.
+  const metrics: [string, number | null][] = [
+    ["Ascender", ascent], ["Cap height", capHeight], ["x-height", xHeight], ["Baseline", 0], ["Descender", -descent],
+  ];
+  ctx.lineWidth = 1;
+  for (const [label, v] of metrics) {
+    if (v == null) continue;
+    const y = Math.round(Y(v)) + 0.5;
+    ctx.strokeStyle = v === 0 ? c.rule : c.hair;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size.w, y);
+    ctx.stroke();
+    ctx.fillStyle = c.faint;
+    ctx.fillText(`${label} ${v}`, RULER + 6, y - 2);
+  }
+  // Advance width.
+  for (const x of [0, width]) {
+    const sx = Math.round(X(x)) + 0.5;
+    ctx.strokeStyle = drag?.kind === "width" && x === width ? c.select : c.rule;
+    ctx.beginPath();
+    ctx.moveTo(sx, Y(ascent + unitsPerEm * 0.1));
+    ctx.lineTo(sx, Y(-descent - unitsPerEm * 0.1));
+    ctx.stroke();
+  }
+
+  // Other layers (reference) and components.
+  if (otherLayerContours.length) {
+    ctx.beginPath();
+    otherLayerContours.forEach((ct) => traceContour(ctx, ct, tx));
+    ctx.strokeStyle = c.ref;
+    ctx.stroke();
+  }
+  // Components, each on its own so one can be selected and dragged.
+  (data?.componentParts ?? []).forEach((part, pi) => {
+    const moving = drag?.kind === "component" && drag.index === pi && shift;
+    const ptx = moving ? (x: number, y: number) => tx(x + shift.dx, y + shift.dy) : tx;
+    ctx.beginPath();
+    part.forEach((ct) => traceContour(ctx, ct, ptx));
+    ctx.fillStyle = c.ref;
+    ctx.fill("nonzero");
+    if (selComp === pi) {
+      ctx.strokeStyle = c.select;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+  });
+
+  // The outline.
+  ctx.beginPath();
+  contours.forEach((ct) => traceContour(ctx, ct, tx));
+  ctx.fillStyle = c.fill;
+  ctx.fill("nonzero");
+  ctx.strokeStyle = c.ink;
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+
+  // Sidebearings under the descender.
+  const b = outlineBounds([...contours, ...(data?.componentContours ?? [])]);
+  if (b) {
+    ctx.fillStyle = c.muted;
+    const y = Y(-descent) + 16;
+    ctx.textAlign = "left";
+    ctx.fillText(`${Math.round(b[0])}`, X(0) + 4, y);
+    ctx.textAlign = "right";
+    ctx.fillText(`${Math.round(width - b[2])}`, X(width) - 4, y);
+  }
+  ctx.textAlign = "center";
+  ctx.fillStyle = c.muted;
+  ctx.fillText(`${width}`, X(width / 2), Y(-descent) + 16);
+  ctx.textAlign = "left";
+
+  // Pen preview.
+  const active = contours[pen.contour];
+  if (tool === "pen" && active && !active.closed && cursor && !drag) {
+    const last = active.points[active.points.length - 1];
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = c.muted;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(X(last.x), Y(last.y));
+    if (pen.out) ctx.bezierCurveTo(X(pen.out.x), Y(pen.out.y), X(cursor.x), Y(cursor.y), X(cursor.x), Y(cursor.y));
+    else ctx.lineTo(X(cursor.x), Y(cursor.y));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Anchors: a small diamond with the name beside it.
+  if (data?.anchors.length && (tool === "selection" || tool === "direct" || selAnchor !== null)) {
+    ctx.font = "11px system-ui, sans-serif";
+    data.anchors.forEach((a, ai) => {
+      const moving = drag?.kind === "glyphAnchor" && drag.index === ai && shift;
+      const ax = X(a.x + (moving ? shift.dx : 0));
+      const ay = Y(a.y + (moving ? shift.dy : 0));
+      ctx.beginPath();
+      ctx.moveTo(ax, ay - 5);
+      ctx.lineTo(ax + 5, ay);
+      ctx.lineTo(ax, ay + 5);
+      ctx.lineTo(ax - 5, ay);
+      ctx.closePath();
+      ctx.fillStyle = selAnchor === ai ? c.select : c.canvas;
+      ctx.fill();
+      ctx.strokeStyle = c.guide;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = c.guide;
+      ctx.fillText(a.type === "mark" ? `_${a.name}` : a.name, ax + 8, ay - 6);
+    });
+    ctx.lineWidth = 1;
+  }
+
+  // Curvature comb: teeth outward from each curve, as long as its curvature; their tips joined by a line.
+  if (combOn) {
+    const gain = 4000 * combScale; // font units squared: a 100-unit radius gives 40-unit teeth at scale 1
+    contours.forEach((ct) => {
+      for (const teeth of curvatureComb(ct, gain)) {
+        ctx.fillStyle = c.select;
+        ctx.globalAlpha = 0.08;
+        ctx.beginPath();
+        teeth.forEach((t, i) => (i ? ctx.lineTo(X(t.tip.x), Y(t.tip.y)) : ctx.moveTo(X(t.tip.x), Y(t.tip.y))));
+        for (let i = teeth.length - 1; i >= 0; i--) ctx.lineTo(X(teeth[i].base.x), Y(teeth[i].base.y));
+        ctx.fill();
+        ctx.globalAlpha = 0.35;
+        ctx.strokeStyle = c.select;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        teeth.forEach((t) => {
+          ctx.moveTo(X(t.base.x), Y(t.base.y));
+          ctx.lineTo(X(t.tip.x), Y(t.tip.y));
+        });
+        ctx.stroke();
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        teeth.forEach((t, i) => (i ? ctx.lineTo(X(t.tip.x), Y(t.tip.y)) : ctx.moveTo(X(t.tip.x), Y(t.tip.y))));
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    });
+  }
+
+  // Tunni lines: handle tip to handle tip, dashed, with a grip at the middle; faint lines to the Tunni point.
+  if (tunniOn && (tool === "selection" || tool === "direct")) {
+    ctx.lineWidth = 1;
+    contours.forEach((ct) => {
+      for (const s of cubicSegments(ct)) {
+        const t = tunniLine(ct, s);
+        if (!t) continue;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = c.guide;
+        ctx.beginPath();
+        ctx.moveTo(X(t.a.x), Y(t.a.y));
+        ctx.lineTo(X(t.b.x), Y(t.b.y));
+        ctx.stroke();
+        ctx.setLineDash([1, 3]);
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(X(t.a.x), Y(t.a.y));
+        ctx.lineTo(X(t.x.x), Y(t.x.y));
+        ctx.lineTo(X(t.b.x), Y(t.b.y));
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
+        ctx.fillStyle = c.canvas;
+        ctx.beginPath();
+        ctx.arc(X(t.mid.x), Y(t.mid.y), 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    });
+  }
+
+  // Handles and points.
+  ctx.lineWidth = 1;
+  contours.forEach((ct, ci) => {
+    ct.points.forEach((p, pi) => {
+      if (isOn(p)) return;
+      const n = ct.points.length;
+      for (const d of [-1, 1]) {
+        const j = ct.closed ? (pi + d + n) % n : pi + d;
+        const q = ct.points[j];
+        if (q && isOn(q)) {
+          ctx.strokeStyle = c.faint;
+          ctx.beginPath();
+          ctx.moveTo(X(p.x), Y(p.y));
+          ctx.lineTo(X(q.x), Y(q.y));
+          ctx.stroke();
+        }
+      }
+    });
+    ct.points.forEach((p, pi) => {
+      const selected = sel.has(key(ci, pi));
+      const x = X(p.x);
+      const y = Y(p.y);
+      ctx.fillStyle = selected ? c.select : c.canvas;
+      ctx.strokeStyle = selected ? c.select : isOn(p) ? c.ink : c.muted;
+      ctx.beginPath();
+      if (!isOn(p)) ctx.arc(x, y, 2.75, 0, Math.PI * 2);
+      else if (p.smooth) ctx.arc(x, y, 3.75, 0, Math.PI * 2);
+      else ctx.rect(x - 3.5, y - 3.5, 7, 7);
+      ctx.fill();
+      ctx.stroke();
+      if (pi === 0 && isOn(p)) {
+        // Start point: a ring marks where the contour begins.
+        ctx.beginPath();
+        ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+        ctx.strokeStyle = selected ? c.select : c.faint;
+        ctx.stroke();
+      }
+    });
+  });
+
+  // Shape being dragged out.
+  if (drag?.kind === "shape") {
+    const [x0, y0, x1, y1] = shapeBox(drag.fx, drag.fy, drag.ex, drag.ey, drag.square, drag.center);
+    const preview = drag.shape === "rectangle" ? rectangleContour(x0, y0, x1, y1) : ellipseContour(x0, y0, x1, y1);
+    ctx.beginPath();
+    traceContour(ctx, preview, tx);
+    ctx.fillStyle = c.fill;
+    ctx.fill("nonzero");
+    ctx.strokeStyle = c.select;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = c.muted;
+    ctx.fillText(`${x1 - x0} × ${y1 - y0}`, X(x1) + 6, Y(y0) - 2);
+  }
+
+  // Bounding box of the contours picked with the Selection tool.
+  if (tool === "selection" && sel.size) {
+    const picked = [...selectedContours(sel)].map((ci) => contours[ci]).filter(Boolean);
+    const bb = outlineBounds(picked);
+    if (bb) {
+      ctx.strokeStyle = c.select;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(Math.round(X(bb[0])) + 0.5, Math.round(Y(bb[3])) + 0.5, Math.round((bb[2] - bb[0]) * scale), Math.round((bb[3] - bb[1]) * scale));
+    }
+  }
+
+  // Free Transform box, or the reference point of Rotate, Reflect and Scale.
+  const box = sel.size ? selectionBounds(contours, sel) : null;
+  if (box && TRANSFORM_TOOLS.has(tool)) {
+    ctx.strokeStyle = c.select;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(X(box[0])) + 0.5, Math.round(Y(box[3])) + 0.5, Math.round((box[2] - box[0]) * scale), Math.round((box[3] - box[1]) * scale));
+    if (tool === "freeTransform") {
+      for (const h of BOX_HANDLES) {
+        const p = handlePoint(box, h);
+        ctx.fillStyle = c.canvas;
+        ctx.fillRect(Math.round(X(p.x)) - 3.5, Math.round(Y(p.y)) - 3.5, 7, 7);
+        ctx.strokeRect(Math.round(X(p.x)) - 3.5, Math.round(Y(p.y)) - 3.5, 7, 7);
+      }
+    } else {
+      const o = drag?.kind === "transform" ? drag.origin : refPoint ?? boxCenter(box);
+      const [x, y] = [Math.round(X(o.x)) + 0.5, Math.round(Y(o.y)) + 0.5];
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.moveTo(x - 9, y);
+      ctx.lineTo(x + 9, y);
+      ctx.moveTo(x, y - 9);
+      ctx.lineTo(x, y + 9);
+      ctx.stroke();
+    }
+  }
+
+  // Knife cut line, or the Eraser's brush and the path it has wiped.
+  if (drag?.kind === "trail") {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    drag.points.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+    if (tool === "shapeBuilder") {
+      ctx.strokeStyle = altDown || builderRemove ? c.danger : c.select;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (tool === "eraser" || tool === "brush") {
+      if (drag.points.length === 1) ctx.lineTo(X(drag.points[0].x) + 0.01, Y(drag.points[0].y));
+      ctx.strokeStyle = tool === "brush" ? c.ink : c.select;
+      ctx.globalAlpha = tool === "brush" ? 0.35 : 0.25;
+      ctx.lineWidth = (tool === "brush" ? brushSize : eraserSize) * scale;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.strokeStyle = c.select;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
+  }
+  // Shape Builder: every region outlined faintly; the one under the pointer, or those the drag crossed, filled.
+  if (tool === "shapeBuilder" && builder && !spaceDown) {
+    const lit = new Set<number>(drag?.kind === "trail" ? regionsAlong(drag.points) : []);
+    if (drag?.kind !== "trail" && cursor) {
+      const r = regionAt(X(cursor.x), Y(cursor.y));
+      if (r !== null) lit.add(r);
+    }
+    builder.regions.forEach((region, ri) => {
+      ctx.beginPath();
+      region.forEach((ct) => traceContour(ctx, ct, tx));
+      if (lit.has(ri)) {
+        ctx.fillStyle = altDown || (drag?.kind === "trail" && builderRemove) ? c.danger : c.select;
+        ctx.globalAlpha = 0.22;
+        ctx.fill("nonzero");
+        ctx.globalAlpha = 1;
+      }
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = c.select;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+  }
+  if ((tool === "eraser" || tool === "pointReduce" || tool === "brush") && cursor && !spaceDown) {
+    ctx.strokeStyle = c.select;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const r = tool === "eraser" ? (eraserSize * scale) / 2 : tool === "brush" ? (brushSize * scale) / 2 : reduceSize / 2;
+    ctx.arc(X(cursor.x), Y(cursor.y), Math.max(2, r), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Guides: glyph guides solid, font guides dashed; the one being dragged follows the pointer.
+  const drawGuide = (g: Guide, dashed: boolean) => {
+    const r = (g.angle * Math.PI) / 180;
+    const [ux, uy] = [Math.cos(r), Math.sin(r)];
+    const reach = (size.w + size.h) / scale;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(X(g.x - ux * reach)) + 0.5, Math.round(Y(g.y - uy * reach)) + 0.5);
+    ctx.lineTo(Math.round(X(g.x + ux * reach)) + 0.5, Math.round(Y(g.y + uy * reach)) + 0.5);
+    ctx.setLineDash(dashed ? [6, 4] : []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  ctx.strokeStyle = c.guide;
+  ctx.lineWidth = 1;
+  for (const scope of ["glyph", "font"] as const) {
+    guides[scope].forEach((g, i) => {
+      if (drag?.kind === "guide" && drag.scope === scope && drag.index === i) return;
+      drawGuide(g, scope === "font");
+    });
+  }
+  if (drag?.kind === "guide") {
+    drawGuide(drag.at, drag.index < 0 ? altDown : drag.scope === "font");
+    const text = drag.at.angle === 0 ? `y ${drag.at.y}` : drag.at.angle === 90 ? `x ${drag.at.x}` : `${drag.at.x}, ${drag.at.y}`;
+    ctx.fillStyle = c.guide;
+    ctx.fillText(text, (hover?.sx ?? 0) + 10, (hover?.sy ?? 0) - 6);
+  }
+
+  // Measure: the line, a tick at every crossing with the outline, the length between crossings, and a readout.
+  if (measure) {
+    const { a, b } = measure;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const [ax, ay, bx, by] = [X(a.x), Y(a.y), X(b.x), Y(b.y)];
+    const sl = Math.hypot(bx - ax, by - ay) || 1;
+    const [nx, ny] = [-(by - ay) / sl, (bx - ax) / sl]; // screen normal
+    const fmt = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? `${Math.round(v)}` : v.toFixed(1));
+    const tag = (text: string, x: number, y: number) => {
+      const w = ctx.measureText(text).width + 8;
+      ctx.fillStyle = c.canvas;
+      ctx.globalAlpha = 0.9;
+      ctx.fillRect(Math.round(x - w / 2), Math.round(y - 8), w, 15);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = c.select;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, Math.round(x), Math.round(y));
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+    };
+    ctx.strokeStyle = c.select;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    const hits = len > 0 ? lineCrossings([...contours, ...(data?.componentContours ?? [])], a, b) : [];
+    ctx.beginPath();
+    for (const h of hits) {
+      const [hx, hy] = [X(h.x), Y(h.y)];
+      ctx.moveTo(hx - nx * 5, hy - ny * 5);
+      ctx.lineTo(hx + nx * 5, hy + ny * 5);
+    }
+    ctx.stroke();
+    for (let i = 1; i < hits.length; i++) {
+      const [p, q] = [hits[i - 1], hits[i]];
+      const gap = (q.t - p.t) * len;
+      if ((q.t - p.t) * sl < 18) continue; // no room for a label
+      tag(fmt(gap), (X(p.x) + X(q.x)) / 2 + nx * 12, (Y(p.y) + Y(q.y)) / 2 + ny * 12);
+    }
+    if (len > 0) {
+      const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      const lines = [`Distance ${fmt(len)}`, `Angle ${fmt(angle)}°`, `dx ${fmt(b.x - a.x)}  dy ${fmt(b.y - a.y)}`];
+      const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 12;
+      const bx0 = Math.min(bx + 12, size.w - w - 4);
+      const by0 = Math.min(by + 12, size.h - 50);
+      ctx.fillStyle = c.canvas;
+      ctx.fillRect(Math.round(bx0), Math.round(by0), Math.round(w), 46);
+      ctx.strokeStyle = c.hair;
+      ctx.strokeRect(Math.round(bx0) + 0.5, Math.round(by0) + 0.5, Math.round(w), 46);
+      ctx.fillStyle = c.ink;
+      lines.forEach((s, i) => ctx.fillText(s, Math.round(bx0) + 6, Math.round(by0) + 15 + i * 14));
+    }
+  }
+
+  // What a dragged point snapped to.
+  if (snapLine && drag) {
+    ctx.strokeStyle = c.guide;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    if (snapLine.x != null) {
+      const x = Math.round(X(snapLine.x)) + 0.5;
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, size.h);
+    }
+    if (snapLine.y != null) {
+      const y = Math.round(Y(snapLine.y)) + 0.5;
+      ctx.moveTo(0, y);
+      ctx.lineTo(size.w, y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Rulers along the top and left, in font units.
+  {
+    const step = RULER_STEPS.find((s) => s * scale >= 60) ?? RULER_STEPS[RULER_STEPS.length - 1];
+    const minor = step / 5;
+    ctx.fillStyle = c.chrome;
+    ctx.fillRect(0, 0, size.w, RULER);
+    ctx.fillRect(0, 0, RULER, size.h);
+    ctx.strokeStyle = c.rule;
+    ctx.beginPath();
+    ctx.moveTo(0, RULER - 0.5);
+    ctx.lineTo(size.w, RULER - 0.5);
+    ctx.moveTo(RULER - 0.5, 0);
+    ctx.lineTo(RULER - 0.5, size.h);
+    for (let u = Math.ceil((RULER - ox) / scale / minor) * minor; X(u) < size.w; u += minor) {
+      const x = Math.round(X(u)) + 0.5;
+      const major = Math.abs(u / step - Math.round(u / step)) < 1e-6;
+      ctx.moveTo(x, RULER - (major ? 8 : 4));
+      ctx.lineTo(x, RULER);
+    }
+    for (let u = Math.floor((oy - RULER) / scale / minor) * minor; Y(u) < size.h; u -= minor) {
+      const y = Math.round(Y(u)) + 0.5;
+      const major = Math.abs(u / step - Math.round(u / step)) < 1e-6;
+      ctx.moveTo(RULER - (major ? 8 : 4), y);
+      ctx.lineTo(RULER, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = c.faint;
+    ctx.textBaseline = "top";
+    for (let u = Math.ceil((RULER - ox) / scale / step) * step; X(u) < size.w; u += step) ctx.fillText(`${Math.round(u)}`, Math.round(X(u)) + 3, 2);
+    ctx.save();
+    ctx.rotate(-Math.PI / 2);
+    for (let u = Math.floor((oy - RULER) / scale / step) * step; Y(u) < size.h; u -= step) ctx.fillText(`${Math.round(u)}`, -Math.round(Y(u)) + 3, 2);
+    ctx.restore();
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = c.chrome;
+    ctx.fillRect(0, 0, RULER, RULER);
+  }
+
+  if (drag?.kind === "marquee") {
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = c.select;
+    ctx.strokeRect(
+      Math.min(drag.sx, drag.ex) + 0.5, Math.min(drag.sy, drag.ey) + 0.5,
+      Math.abs(drag.ex - drag.sx), Math.abs(drag.ey - drag.sy),
+    );
+    ctx.setLineDash([]);
+  }
+}

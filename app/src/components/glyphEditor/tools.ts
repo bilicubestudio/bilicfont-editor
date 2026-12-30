@@ -1,0 +1,52 @@
+// The glyph editor's tool rail, and the icon buttons of its Pathfinder and Align panels.
+import {
+  Circle, CircleMinus, CirclePlus, FlipHorizontal2, Hand, MousePointer2, PenTool, RotateCw, Scale3d,
+  Scaling, Spline, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, ZoomIn,
+  Slice, Ruler, Brush, Eraser, Pencil, Paintbrush, Combine,
+  AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
+  type LucideIcon,
+} from "lucide-react";
+import type { PathOp } from "../../engine";
+import type { AlignEdge } from "../../editor/align";
+import type { Tool } from "./shared";
+
+/** Toolbar order and labels; the keys come from the keymap. */
+export const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: LucideIcon }[] = [
+  { id: "selection", group: "select", name: "Selection", hint: "select and move whole contours; Alt+drag duplicates", Icon: MousePointer2 },
+  { id: "direct", group: "select", name: "Direct Selection", hint: "select and move points and handles", Icon: SplinePointer },
+  { id: "pen", group: "pen", name: "Pen", hint: "click for corners, drag for curves", Icon: PenTool },
+  { id: "addAnchor", group: "pen", name: "Add Anchor Point", hint: "click a segment to add a point without changing the shape", Icon: CirclePlus },
+  { id: "deleteAnchor", group: "pen", name: "Delete Anchor Point", hint: "click a point to remove it; the curve is refitted", Icon: CircleMinus },
+  { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone", Icon: Spline },
+  { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
+  { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it; start or end on the end of an open path to carry it on", Icon: Pencil },
+  { id: "brush", group: "pen", name: "Brush", hint: "paint a filled shape at the brush size; overlapping shapes join it (hold Alt as you let go to keep it apart). [ and ] change the size", Icon: Paintbrush },
+  { id: "shapeBuilder", group: "shape", name: "Shape Builder", hint: "drag across the areas of overlapping shapes to join them; hold Alt to delete areas. Works on the selected shapes, or all of them", Icon: Combine },
+  { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
+  { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
+  { id: "knife", group: "cut", name: "Knife", hint: "drag across shapes to cut them; Alt for a straight cut, Alt+Shift snaps to 45°", Icon: Slice },
+  { id: "eraser", group: "cut", name: "Eraser", hint: "drag over a shape to erase that part; [ and ] change the size, Shift for a straight line", Icon: Eraser },
+  { id: "freeTransform", group: "transform", name: "Free Transform", hint: "drag a handle to scale, outside a corner to rotate, Ctrl+edge to skew; Shift keeps proportions, Alt from the center", Icon: Scaling },
+  { id: "rotate", group: "transform", name: "Rotate", hint: "drag to rotate around the reference point; Shift snaps to 45°, Alt+click moves the point", Icon: RotateCw },
+  { id: "reflect", group: "transform", name: "Reflect", hint: "drag to mirror across an axis through the reference point; Shift snaps to 45°, Alt+click moves the point", Icon: FlipHorizontal2 },
+  { id: "scale", group: "transform", name: "Scale", hint: "drag to scale from the reference point; Shift keeps proportions, Alt+click moves the point", Icon: Scale3d },
+  { id: "measure", group: "view", name: "Measure", hint: "drag to read distance and angle; every crossing with the outline is marked, so a line across a stem reads its thickness. Shift snaps to 45°", Icon: Ruler },
+  { id: "hand", group: "view", name: "Hand", hint: "drag to pan; hold Space in any tool", Icon: Hand },
+  { id: "zoom", group: "view", name: "Zoom", hint: "click to zoom in, Alt+click to zoom out", Icon: ZoomIn },
+];
+
+export const PATHFINDER_ICONS: Partial<Record<PathOp, LucideIcon>> = {
+  unite: SquaresUnite,
+  minusFront: SquaresSubtract,
+  intersect: SquaresIntersect,
+  exclude: SquaresExclude,
+};
+
+export const ALIGN_BUTTONS: { edge: AlignEdge; name: string; Icon: LucideIcon }[] = [
+  { edge: "left", name: "Align left", Icon: AlignStartVertical },
+  { edge: "hcenter", name: "Align centers horizontally", Icon: AlignCenterVertical },
+  { edge: "right", name: "Align right", Icon: AlignEndVertical },
+  { edge: "top", name: "Align top", Icon: AlignStartHorizontal },
+  { edge: "vcenter", name: "Align centers vertically", Icon: AlignCenterHorizontal },
+  { edge: "bottom", name: "Align bottom", Icon: AlignEndHorizontal },
+];
