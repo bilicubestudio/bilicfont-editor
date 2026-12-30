@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { snapPoint, snapTargets } from "../editor/snap";
 import { engine, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
@@ -66,7 +67,8 @@ interface View {
 }
 type Drag =
   // `revert` is the outline before an Alt+drag duplicate, restored when the mouse doesn't move.
-  | { kind: "move"; sx: number; sy: number; base: Contour[]; moved: boolean; revert?: Contour[] }
+  // `grab` is the on-curve point that snaps: the one under the pointer when the drag started, or the nearest selected one.
+  | { kind: "move"; sx: number; sy: number; base: Contour[]; moved: boolean; revert?: Contour[]; grab?: Pt | null }
   // `independent` (Anchor Point tool) moves one handle without its smooth partner.
   | { kind: "handle"; ci: number; pi: number; base: Contour[]; moved: boolean; independent?: boolean }
   | { kind: "anchor"; ci: number; pi: number; base: Contour[]; moved: boolean }
@@ -181,6 +183,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [spaceDown, setSpaceDown] = useState(false);
   const [eraserSize, setEraserSize] = useState(40);
   const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
+  const snapOn = useEditorBus((s) => s.snap);
+  const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
   const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
   const [reduceSize, setReduceSize] = useState(32);
   const [reduceTol, setReduceTol] = useState(2);
@@ -431,7 +435,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
     if (tool === "rectangle" || tool === "ellipse") {
       setPen(NO_PEN);
-      setDrag({ kind: "shape", shape: tool, fx: f.x, fy: f.y, ex: f.x, ey: f.y, square: e.shiftKey, center: e.altKey });
+      const s = snapAt(f, new Set(), contours);
+      setDrag({ kind: "shape", shape: tool, fx: s.x, fy: s.y, ex: s.x, ey: s.y, square: e.shiftKey, center: e.altKey });
       return;
     }
 
@@ -568,10 +573,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           return;
         }
       }
-      let at = f;
+      let at: Pt = f;
       if (e.shiftKey && active && !active.closed) {
         const last = active.points[active.points.length - 1];
         at = constrain45(last.x, last.y, f.x, f.y);
+      } else {
+        at = snapAt(f, new Set(), contours);
       }
       const r = penAdd(contours, pen, at.x, at.y);
       setContours(r.contours);
@@ -622,9 +629,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "move": {
         let dx = (sx - drag.sx) / view.scale;
         let dy = (drag.sy - sy) / view.scale;
-        if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+        const locked = e.shiftKey ? (Math.abs(dx) > Math.abs(dy) ? "y" : "x") : null;
+        if (locked === "y") dy = 0;
+        if (locked === "x") dx = 0;
+        const grab = drag.grab === undefined ? grabPoint(drag.base, toFont(drag.sx, drag.sy)) : drag.grab;
+        if (grab) {
+          const s = snapAt({ x: grab.x + dx, y: grab.y + dy }, sel, drag.base);
+          if (locked !== "x") dx = s.x - grab.x;
+          if (locked !== "y") dy = s.y - grab.y;
+        }
         setContours(moveSelection(drag.base, sel, Math.round(dx), Math.round(dy)));
-        if (!drag.moved) setDrag({ ...drag, moved: true });
+        if (!drag.moved || drag.grab === undefined) setDrag({ ...drag, moved: true, grab });
         break;
       }
       case "handle": {
@@ -634,6 +649,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           const a = drag.base[drag.ci].points[rel.anchor];
           at = constrain45(a.x, a.y, f.x, f.y);
         }
+        if (!rel) at = snapAt(at, new Set([key(drag.ci, drag.pi)]), drag.base);
         setContours(dragHandle(drag.base, drag.ci, drag.pi, at.x, at.y, e.altKey || !!drag.independent));
         if (!drag.moved) setDrag({ ...drag, moved: true });
         break;
@@ -676,9 +692,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (Math.hypot(f.x - last.x, f.y - last.y) * view.scale >= 3) setDrag({ ...drag, points: [...drag.points, f] });
         break;
       }
-      case "shape":
-        setDrag({ ...drag, ex: f.x, ey: f.y, square: e.shiftKey, center: e.altKey });
+      case "shape": {
+        const s = snapAt(f, new Set(), contours);
+        setDrag({ ...drag, ex: s.x, ey: s.y, square: e.shiftKey, center: e.altKey });
         break;
+        break;
+      }
       case "marquee":
         setDrag({ ...drag, ex: sx, ey: sy });
         break;
@@ -700,6 +719,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   };
 
   const onMouseUp = (e: React.MouseEvent) => {
+    setSnapLine(null);
     if (!drag || !view) return;
     if (drag.kind === "guide") {
       const { sx, sy } = pos(e);
@@ -839,6 +859,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.zoomIn": return zoomBy(1.25);
       case "view.zoomOut": return zoomBy(0.8);
       case "view.fit": return fit();
+      case "view.snap": return useEditorBus.getState().toggleSnap();
       case "view.actualSize": return actualSize();
       case "edit.selectAll": return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi)))));
       case "path.join": {
@@ -1173,6 +1194,26 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       }
     }
 
+    // What a dragged point snapped to.
+    if (snapLine && drag) {
+      ctx.strokeStyle = c.guide;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      if (snapLine.x != null) {
+        const x = Math.round(X(snapLine.x)) + 0.5;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, size.h);
+      }
+      if (snapLine.y != null) {
+        const y = Math.round(Y(snapLine.y)) + 0.5;
+        ctx.moveTo(0, y);
+        ctx.lineTo(size.w, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // Rulers along the top and left, in font units.
     {
       const step = RULER_STEPS.find((s) => s * scale >= 60) ?? RULER_STEPS[RULER_STEPS.length - 1];
@@ -1249,6 +1290,33 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         useApp.setState({ error: err instanceof Error ? err.message : String(err) });
       }
     });
+  };
+
+  // -- Snapping ------------------------------------------------------------------------------
+  /** `p` pulled onto a guide, metric line, sidebearing or still point within 6 px; shows the snap line. */
+  const snapAt = (p: Pt, moving: Set<PointKey>, base: Contour[]): Pt => {
+    if (!snapOn || !view) {
+      setSnapLine(null);
+      return p;
+    }
+    const metrics = [0, ascent, -descent, ...(xHeight ? [xHeight] : []), ...(capHeight ? [capHeight] : [])];
+    const targets = snapTargets({ contours: base, moving, guides: [...guides.glyph, ...guides.font], metrics, width });
+    const s = snapPoint(p, targets, 6, view.scale);
+    setSnapLine(s.snapX == null && s.snapY == null ? null : { x: s.snapX, y: s.snapY });
+    return { x: s.x, y: s.y };
+  };
+  /** The selected on-curve point nearest to `f`: the point a move drags and snaps. */
+  const grabPoint = (base: Contour[], f: Pt): Pt | null => {
+    let best: Pt | null = null;
+    let bestD = Infinity;
+    for (const k of sel) {
+      const [ci, pi] = parseKey(k);
+      const p = base[ci]?.points[pi];
+      if (!p || !isOn(p)) continue;
+      const d = Math.hypot(p.x - f.x, p.y - f.y);
+      if (d < bestD) [best, bestD] = [{ x: p.x, y: p.y }, d];
+    }
+    return best;
   };
 
   // -- Guides (stored by the engine: glyph guides with the glyph, font guides in the font) --

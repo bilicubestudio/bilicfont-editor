@@ -47,6 +47,8 @@ function useMenus(): Menu[] {
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));
   const aiPanel = useApp((s) => s.aiPanel);
   const editorOpen = useEditorBus((s) => s.handler !== null);
+  const snap = useEditorBus((s) => s.snap);
+  const toggleSnap = useEditorBus((s) => s.toggleSnap);
   const tool = useEditorBus((s) => s.tool);
   const canPathfind = useEditorBus((s) => s.canPathfind);
   const hasContours = useEditorBus((s) => s.hasContours);
@@ -97,6 +99,7 @@ function useMenus(): Menu[] {
         { label: "Zoom out", shortcut: label("view.zoomOut"), run: act("view.zoomOut"), disabled: !editorOpen },
         { label: "Fit glyph", shortcut: label("view.fit"), run: act("view.fit"), disabled: !editorOpen },
         { label: "Actual size", shortcut: label("view.actualSize"), run: act("view.actualSize"), disabled: !editorOpen },
+        { label: "Snapping", shortcut: label("view.snap"), run: toggleSnap, checked: snap },
         "sep",
         ...FONT_VIEWS.map(([id, name]): Item => ({
           label: name,

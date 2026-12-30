@@ -27,9 +27,25 @@ interface EditorBus {
   tool: ToolId | null;
   canPathfind: boolean;
   hasContours: boolean;
+  /** Snap dragged points to guides, metrics and other points; kept across glyphs and sessions. */
+  snap: boolean;
+  toggleSnap: () => void;
 }
 
-export const useEditorBus = create<EditorBus>(() => ({ handler: null, tool: null, canPathfind: false, hasContours: false }));
+const SNAP_KEY = "bilic.snap";
+
+export const useEditorBus = create<EditorBus>((set, get) => ({
+  handler: null,
+  tool: null,
+  canPathfind: false,
+  hasContours: false,
+  snap: localStorage.getItem(SNAP_KEY) !== "off",
+  toggleSnap: () => {
+    const snap = !get().snap;
+    localStorage.setItem(SNAP_KEY, snap ? "on" : "off");
+    set({ snap });
+  },
+}));
 
 export function sendEditorCommand(c: EditorCommand) {
   useEditorBus.getState().handler?.(c);

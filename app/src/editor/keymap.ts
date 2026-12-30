@@ -28,6 +28,7 @@ export type ActionId =
   | "view.zoomOut"
   | "view.fit"
   | "view.actualSize"
+  | "view.snap"
   | "edit.selectAll"
   | "path.join";
 
@@ -58,6 +59,7 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "view.zoomOut": ["Ctrl+-"],
   "view.fit": ["Ctrl+0"],
   "view.actualSize": ["Ctrl+1"],
+  "view.snap": ["Ctrl+u"],
   "edit.selectAll": ["Ctrl+a"],
   "path.join": ["Ctrl+j"],
 };
