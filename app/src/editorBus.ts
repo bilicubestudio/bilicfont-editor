@@ -34,9 +34,13 @@ interface EditorBus {
   /** Snap dragged points to guides, metrics and other points; kept across glyphs and sessions. */
   snap: boolean;
   toggleSnap: () => void;
+  /** Show Tunni lines on curve segments, with a grip to drag both handles at once. */
+  tunni: boolean;
+  toggleTunni: () => void;
 }
 
 const SNAP_KEY = "bilic.snap";
+const TUNNI_KEY = "bilic.tunni";
 
 export const useEditorBus = create<EditorBus>((set, get) => ({
   handler: null,
@@ -44,6 +48,12 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   canPathfind: false,
   hasContours: false,
   snap: localStorage.getItem(SNAP_KEY) !== "off",
+  tunni: localStorage.getItem(TUNNI_KEY) === "on",
+  toggleTunni: () => {
+    const tunni = !get().tunni;
+    localStorage.setItem(TUNNI_KEY, tunni ? "on" : "off");
+    set({ tunni });
+  },
   toggleSnap: () => {
     const snap = !get().snap;
     localStorage.setItem(SNAP_KEY, snap ? "on" : "off");

@@ -32,11 +32,14 @@ export type ActionId =
   | "view.fit"
   | "view.actualSize"
   | "view.snap"
+  | "view.tunni"
   | "edit.selectAll"
   | "edit.copy"
   | "edit.cut"
   | "edit.paste"
-  | "path.join";
+  | "path.join"
+  | "path.balance"
+  | "path.harmonize";
 
 /** A key combination such as "v", "Shift+c" or "Ctrl+=". Ctrl also matches Cmd on macOS. */
 export type Combo = string;
@@ -69,11 +72,14 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "view.fit": ["Ctrl+0"],
   "view.actualSize": ["Ctrl+1"],
   "view.snap": ["Ctrl+u"],
+  "view.tunni": [],
   "edit.selectAll": ["Ctrl+a"],
   "edit.copy": ["Ctrl+c"],
   "edit.cut": ["Ctrl+x"],
   "edit.paste": ["Ctrl+v"],
   "path.join": ["Ctrl+j"],
+  "path.balance": [],
+  "path.harmonize": [],
 };
 
 const STORAGE_KEY = "bilic.keymap";

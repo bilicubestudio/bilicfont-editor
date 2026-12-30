@@ -52,6 +52,8 @@ function useMenus(): Menu[] {
   const editorOpen = useEditorBus((s) => s.handler !== null);
   const snap = useEditorBus((s) => s.snap);
   const toggleSnap = useEditorBus((s) => s.toggleSnap);
+  const tunni = useEditorBus((s) => s.tunni);
+  const toggleTunni = useEditorBus((s) => s.toggleTunni);
   const tool = useEditorBus((s) => s.tool);
   const canPathfind = useEditorBus((s) => s.canPathfind);
   const hasContours = useEditorBus((s) => s.hasContours);
@@ -106,6 +108,7 @@ function useMenus(): Menu[] {
         { label: "Fit glyph", shortcut: label("view.fit"), run: act("view.fit"), disabled: !editorOpen },
         { label: "Actual size", shortcut: label("view.actualSize"), run: act("view.actualSize"), disabled: !editorOpen },
         { label: "Snapping", shortcut: label("view.snap"), run: toggleSnap, checked: snap },
+        { label: "Tunni lines", shortcut: label("view.tunni"), run: toggleTunni, checked: tunni },
         "sep",
         ...FONT_VIEWS.map(([id, name]): Item => ({
           label: name,
@@ -135,6 +138,8 @@ function useMenus(): Menu[] {
         })),
         "sep",
         { label: "Join", shortcut: label("path.join"), run: act("path.join"), disabled: !hasContours },
+        { label: "Balance handles", shortcut: label("path.balance"), run: act("path.balance"), disabled: !hasContours },
+        { label: "Harmonize", shortcut: label("path.harmonize"), run: act("path.harmonize"), disabled: !hasContours },
         { label: "Offset path", run: () => sendEditorCommand({ kind: "offset" }), disabled: !hasContours },
         { label: "Outline stroke", run: () => sendEditorCommand({ kind: "outlineStroke" }), disabled: !hasContours },
         "sep",

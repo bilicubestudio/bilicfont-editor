@@ -33,6 +33,9 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Shape Builder | `Shift+M` | Overlapping shapes split into the areas they form; the area under the pointer is highlighted. Drag across areas to join them into one shape; hold Alt to delete them instead. The rest of each shape stays. Works on the selected shapes, or on all closed shapes when nothing is selected; counters stay with their shape. | M10 ✅ |
 | Offset path | Path menu, side panel | Grow the selected shapes (all when none is selected) by Distance in font units, or shrink them with a negative Distance; counters move the other way. Corners: Round, Miter or Bevel. | M10 ✅ |
 | Outline stroke | Path menu, side panel | Turn paths into filled outlines Distance wide: an open path becomes a band with round ends, a closed one a ring. | M10 ✅ |
+| Tunni lines | View menu | On every curve segment, a dashed line joins the two handle tips; drag its round grip with a selection tool to lengthen or shorten both handles together, at equal tension. | M11 ✅ |
+| Balance handles | Path menu | Give both handles of each curve segment touched by the selection the same tension (how far each reaches toward the point where the handle lines meet). | M11 ✅ |
+| Harmonize | Path menu | Slide each selected smooth point along its handles until the curvature is the same on both sides, for a seamless join. The handles stay where they are. | M11 ✅ |
 
 ## Commands
 

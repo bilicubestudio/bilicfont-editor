@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { snapPoint, snapTargets } from "../editor/snap";
+import { balanceHandles, cubicSegments, dragTunni, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { fitPencil } from "../editor/pencil";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
@@ -91,6 +92,8 @@ type Drag =
   // Knife and Eraser: the path dragged so far, in font units.
   | { kind: "trail"; points: Pt[] }
   | { kind: "measure" }
+  // A Tunni line grip: both handles of one curve segment change together.
+  | { kind: "tunni"; ci: number; seg: Cubic; base: Contour[]; moved: boolean }
   // A guide being dragged: `index` -1 is a new one pulled from a ruler; `at` is where it is now.
   | { kind: "guide"; scope: GuideScope; index: number; at: Guide }
   // Point Reduce Brush: the outline before the stroke and the points brushed so far.
@@ -214,6 +217,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const builderRemove = useRef(false); // Alt held when the Shape Builder drag started
   const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
   const snapOn = useEditorBus((s) => s.snap);
+  const tunniOn = useEditorBus((s) => s.tunni);
   const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
   const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
   const [reduceSize, setReduceSize] = useState(32);
@@ -433,6 +437,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     [contours, view],
   );
 
+  /** The Tunni line grip under a screen point. */
+  const tunniAt = (sx: number, sy: number): { ci: number; seg: Cubic } | null => {
+    if (!view) return null;
+    for (let ci = contours.length - 1; ci >= 0; ci--) {
+      for (const seg of cubicSegments(contours[ci])) {
+        const t = tunniLine(contours[ci], seg);
+        if (t && Math.hypot(view.ox + t.mid.x * view.scale - sx, view.oy - t.mid.y * view.scale - sy) <= HIT) return { ci, seg };
+      }
+    }
+    return null;
+  };
+
   /** The Shape Builder region under a screen point. */
   const regionAt = useCallback(
     (sx: number, sy: number): number | null => {
@@ -507,6 +523,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       const at = sy < RULER ? { x: 0, y: Math.round(f.y), angle: 0 } : { x: Math.round(f.x), y: 0, angle: 90 };
       setDrag({ kind: "guide", scope: "glyph", index: -1, at });
       return;
+    }
+    // Grab a Tunni line grip with the selection tools.
+    if ((tool === "selection" || tool === "direct") && !hit && tunniOn) {
+      const t = tunniAt(sx, sy);
+      if (t) {
+        setDrag({ kind: "tunni", ci: t.ci, seg: t.seg, base: contours, moved: false });
+        return;
+      }
     }
     // Grab a guide with the selection tools, when no point is under the pointer.
     if ((tool === "selection" || tool === "direct") && !hit) {
@@ -732,6 +756,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (!drag.moved || drag.grab === undefined) setDrag({ ...drag, moved: true, grab });
         break;
       }
+      case "tunni": {
+        setContours(dragTunni(drag.base, drag.ci, drag.seg, f.x, f.y));
+        if (!drag.moved) setDrag({ ...drag, moved: true });
+        break;
+      }
       case "handle": {
         let at = f;
         const rel = e.shiftKey ? anchorOf(drag.base[drag.ci], drag.pi) : null;
@@ -840,6 +869,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     } else if ((drag.kind === "move" || drag.kind === "handle") && drag.moved) {
       const label = drag.kind === "handle" ? "Move handle" : drag.revert ? "Duplicate contours" : tool === "selection" ? "Move contours" : "Move points";
       commit(contours, label);
+    } else if (drag.kind === "tunni" && drag.moved) {
+      commit(contours, "Move Tunni line");
     } else if (drag.kind === "anchor") {
       if (drag.moved) commit(contours, "Convert to smooth point");
       else commit(retractHandles(drag.base, drag.ci, drag.pi), "Convert to corner point");
@@ -965,6 +996,16 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.zoomOut": return zoomBy(0.8);
       case "view.fit": return fit();
       case "view.snap": return useEditorBus.getState().toggleSnap();
+      case "view.tunni": return useEditorBus.getState().toggleTunni();
+      case "path.balance":
+      case "path.harmonize": {
+        if (!sel.size) {
+          useApp.setState({ error: action === "path.balance" ? "Select points or contours to balance their curve handles." : "Select smooth points to harmonize." });
+          return;
+        }
+        const next = action === "path.balance" ? balanceHandles(contours, sel) : harmonize(contours, sel);
+        return commit(next, action === "path.balance" ? "Balance handles" : "Harmonize");
+      }
       case "view.actualSize": return actualSize();
       case "edit.copy": return void copySelection(false);
       case "edit.cut": return void copySelection(true);
@@ -1095,6 +1136,37 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       else ctx.lineTo(X(cursor.x), Y(cursor.y));
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // Tunni lines: handle tip to handle tip, dashed, with a grip at the middle; faint lines to the Tunni point.
+    if (tunniOn && (tool === "selection" || tool === "direct")) {
+      ctx.lineWidth = 1;
+      contours.forEach((ct) => {
+        for (const s of cubicSegments(ct)) {
+          const t = tunniLine(ct, s);
+          if (!t) continue;
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = c.guide;
+          ctx.beginPath();
+          ctx.moveTo(X(t.a.x), Y(t.a.y));
+          ctx.lineTo(X(t.b.x), Y(t.b.y));
+          ctx.stroke();
+          ctx.setLineDash([1, 3]);
+          ctx.globalAlpha = 0.5;
+          ctx.beginPath();
+          ctx.moveTo(X(t.a.x), Y(t.a.y));
+          ctx.lineTo(X(t.x.x), Y(t.x.y));
+          ctx.lineTo(X(t.b.x), Y(t.b.y));
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.setLineDash([]);
+          ctx.fillStyle = c.canvas;
+          ctx.beginPath();
+          ctx.arc(X(t.mid.x), Y(t.mid.y), 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      });
     }
 
     // Handles and points.
