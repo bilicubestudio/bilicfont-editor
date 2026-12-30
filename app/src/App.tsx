@@ -17,6 +17,7 @@ import AiDialog from "./components/AiDialog";
 import AiPanel from "./components/AiPanel";
 import { useAgent } from "./agentStore";
 import UpdateDialog from "./components/UpdateDialog";
+import MenuBar from "./components/MenuBar";
 import { startUpdateChecks, useUpdater } from "./updater";
 
 function useEngineConnection() {
@@ -427,6 +428,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <MenuBar />
       <Toolbar />
       <EngineBanner />
       <Tabs />

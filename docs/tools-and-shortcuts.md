@@ -53,3 +53,16 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Shift | Constrain moves to horizontal or vertical, lines and handles to 45° steps, shapes to squares and circles. |
 | Alt | Selection: duplicate while dragging. Direct Selection: move one handle of a smooth point on its own. Shapes: draw from the center. |
 | Space | Pan with the hand while held. |
+
+## Mouse wheel
+
+| Input | Effect |
+|---|---|
+| Scroll | Pan up and down. |
+| Shift+scroll | Pan left and right. |
+| Alt+scroll | Zoom in and out around the pointer. |
+| Pinch (touchpad) | Zoom in and out. |
+
+## Layout
+
+Tools sit in a vertical sidebar left of the glyph canvas. The menu bar (File, Edit, View, Tools, Path, Window, Help) lists every command with its shortcut.

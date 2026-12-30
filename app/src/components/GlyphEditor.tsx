@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { engine, type Contour, type GlyphData, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
@@ -33,6 +33,7 @@ import {
   SquaresUnite, ZoomIn, type LucideIcon,
 } from "lucide-react";
 import type { PathOp } from "../engine";
+import { PATH_MENU_OPS, PATHFINDER_OPS, useEditorBus, type EditorCommand } from "../editorBus";
 
 type Tool = ToolId;
 interface View {
@@ -51,31 +52,22 @@ type Drag =
   | { kind: "shape"; shape: "rectangle" | "ellipse"; fx: number; fy: number; ex: number; ey: number; square: boolean; center: boolean };
 
 /** Toolbar order and labels; the keys come from the keymap. */
-const TOOLS: { id: Tool; name: string; hint: string; Icon: LucideIcon }[] = [
-  { id: "selection", name: "Selection", hint: "select and move whole contours; Alt+drag duplicates", Icon: MousePointer2 },
-  { id: "direct", name: "Direct Selection", hint: "select and move points and handles", Icon: SplinePointer },
-  { id: "pen", name: "Pen", hint: "click for corners, drag for curves", Icon: PenTool },
-  { id: "rectangle", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
-  { id: "ellipse", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
-  { id: "hand", name: "Hand", hint: "drag to pan; hold Space in any tool", Icon: Hand },
-  { id: "zoom", name: "Zoom", hint: "click to zoom in, Alt+click to zoom out", Icon: ZoomIn },
+const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: LucideIcon }[] = [
+  { id: "selection", group: "select", name: "Selection", hint: "select and move whole contours; Alt+drag duplicates", Icon: MousePointer2 },
+  { id: "direct", group: "select", name: "Direct Selection", hint: "select and move points and handles", Icon: SplinePointer },
+  { id: "pen", group: "draw", name: "Pen", hint: "click for corners, drag for curves", Icon: PenTool },
+  { id: "rectangle", group: "draw", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
+  { id: "ellipse", group: "draw", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
+  { id: "hand", group: "view", name: "Hand", hint: "drag to pan; hold Space in any tool", Icon: Hand },
+  { id: "zoom", group: "view", name: "Zoom", hint: "click to zoom in, Alt+click to zoom out", Icon: ZoomIn },
 ];
 
-const PATHFINDER: { op: PathOp; name: string; hint: string; Icon: LucideIcon }[] = [
-  { op: "unite", name: "Unite", hint: "merge the selected contours into one shape", Icon: SquaresUnite },
-  { op: "minusFront", name: "Minus front", hint: "cut the front (last drawn) contour out of the others", Icon: SquaresSubtract },
-  { op: "intersect", name: "Intersect", hint: "keep only the area the selected contours share", Icon: SquaresIntersect },
-  { op: "exclude", name: "Exclude overlap", hint: "keep the areas covered once, cutting out the overlap", Icon: SquaresExclude },
-];
-
-const PATH_MENU: { op: PathOp; name: string }[] = [
-  { op: "removeOverlap", name: "Remove overlap" },
-  { op: "addExtrema", name: "Add extrema" },
-  { op: "simplify", name: "Simplify" },
-  { op: "correctDirection", name: "Correct direction" },
-  { op: "reverse", name: "Reverse direction" },
-  { op: "round", name: "Round to integers" },
-];
+const PATHFINDER_ICONS: Partial<Record<PathOp, LucideIcon>> = {
+  unite: SquaresUnite,
+  minusFront: SquaresSubtract,
+  intersect: SquaresIntersect,
+  exclude: SquaresExclude,
+};
 
 const HIT = 7; // px
 const NO_PEN: PenState = { contour: -1, out: null };
@@ -180,18 +172,29 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     [view],
   );
 
-  // Wheel zoom around the cursor (non-passive so the page doesn't scroll).
+  // Wheel as in Illustrator: scroll pans, Shift+scroll pans sideways, Alt+scroll zooms around the cursor.
+  // A touchpad pinch arrives as Ctrl+wheel and zooms too. Non-passive so the page doesn't scroll.
   useEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
+      const dx = e.deltaX * unit;
+      const dy = e.deltaY * unit;
+      if (!e.altKey && !e.ctrlKey) {
+        const [px, py] = e.shiftKey && !dx ? [dy, 0] : [dx, dy];
+        setView((v) => (v ? { ...v, ox: v.ox - px, oy: v.oy - py } : v));
+        return;
+      }
       const r = el.getBoundingClientRect();
       const cx = e.clientX - r.left;
       const cy = e.clientY - r.top;
+      // Alt+wheel can come through as a horizontal delta on some systems.
+      const amount = dy || dx;
       setView((v) => {
         if (!v) return v;
-        const scale = Math.min(40, Math.max(0.01, v.scale * Math.exp(-e.deltaY * 0.0015)));
+        const scale = Math.min(40, Math.max(0.01, v.scale * Math.exp(-amount * (e.ctrlKey ? 0.01 : 0.0015))));
         const k = scale / v.scale;
         return { scale, ox: cx - (cx - v.ox) * k, oy: cy - (cy - v.oy) * k };
       });
@@ -779,6 +782,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     });
   };
 
+  // The menu bar sends its commands here and reads what is possible.
+  const busRef = useRef<(c: EditorCommand) => void>(() => {});
+  busRef.current = (c) => (c.kind === "action" ? runAction(c.id) : runPathOp(c.op));
+  useEffect(() => {
+    useEditorBus.setState({ handler: (c) => busRef.current(c) });
+    return () => useEditorBus.setState({ handler: null, tool: null, canPathfind: false, hasContours: false });
+  }, []);
+  useEffect(() => {
+    useEditorBus.setState({ tool, canPathfind, hasContours: contours.length > 0 });
+  }, [tool, canPathfind, contours.length]);
+
   const copyToBackground = () => {
     const back = layers.find((l) => l.background && l.name !== layer)?.name;
     if (!back) return;
@@ -806,25 +820,6 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       <div className="editor-bar">
         <button className="back" onClick={closeGlyph} title="Back to the font overview (Esc)">All glyphs</button>
         <span className="glyph-title">{glyphName}</span>
-        <span className="sep" />
-        <div className="segmented tools" role="radiogroup" aria-label="Tool">
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              role="radio"
-              aria-checked={tool === t.id}
-              aria-label={t.name}
-              className={tool === t.id ? "on" : ""}
-              onClick={() => {
-                chooseTool(t.id);
-                canvasRef.current?.focus();
-              }}
-              title={`${t.name} (${label(`tool.${t.id}`)}): ${t.hint}`}
-            >
-              <t.Icon size={16} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
         <span className="sep" />
         <label className="bar-field">
           Layer
@@ -855,6 +850,27 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         <button onClick={fit} title={`Fit glyph (${label("view.fit")})`}>Fit</button>
         <button onClick={() => zoomBy(1.25)} title={`Zoom in (${label("view.zoomIn")})`} aria-label="Zoom in">+</button>
       </div>
+      <div className="editor-body">
+      <nav className="tool-rail" role="radiogroup" aria-label="Tools" aria-orientation="vertical">
+        {TOOLS.map((t, i) => (
+          <Fragment key={t.id}>
+            {i > 0 && TOOLS[i - 1].group !== t.group ? <span className="rail-sep" aria-hidden="true" /> : null}
+            <button
+              role="radio"
+              aria-checked={tool === t.id}
+              aria-label={`${t.name} (${label(`tool.${t.id}`)})`}
+              className={tool === t.id ? "on" : ""}
+              onClick={() => {
+                chooseTool(t.id);
+                canvasRef.current?.focus();
+              }}
+              title={`${t.name} (${label(`tool.${t.id}`)}): ${t.hint}`}
+            >
+              <t.Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </Fragment>
+        ))}
+      </nav>
       <div className="editor-canvas" ref={wrapRef}>
         <canvas
           ref={canvasRef}
@@ -880,7 +896,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           <aside className="path-panel" aria-label="Pathfinder and path">
             <h3>Pathfinder</h3>
             <div className="path-row">
-              {PATHFINDER.map((p) => (
+              {PATHFINDER_OPS.map((p) => {
+                const Icon = PATHFINDER_ICONS[p.op]!;
+                return (
                 <button
                   key={p.op}
                   onClick={() => runPathOp(p.op)}
@@ -888,13 +906,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                   aria-label={p.name}
                   title={canPathfind ? `${p.name}: ${p.hint}` : `${p.name}: select two or more closed contours first`}
                 >
-                  <p.Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                  <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
                 </button>
-              ))}
+                );
+              })}
             </div>
             <h3>Path</h3>
             <div className="path-menu">
-              {PATH_MENU.map((p) => (
+              {PATH_MENU_OPS.map((p) => (
                 <button key={p.op} onClick={() => runPathOp(p.op)} title={pickedContours.length ? "Selected contours" : "All contours of this layer"}>
                   {p.name}
                 </button>
@@ -905,6 +924,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         {data && contours.length === 0 && !data.componentContours.length && (tool === "selection" || tool === "direct") ? (
           <div className="editor-hint">This glyph is empty. Press P to draw with the pen, M for a rectangle or L for an ellipse.</div>
         ) : null}
+      </div>
       </div>
     </section>
   );
