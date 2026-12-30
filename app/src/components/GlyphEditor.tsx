@@ -31,6 +31,7 @@ import {
   scaling,
   selectedContours,
   outlineBounds,
+  simplifyPolyline,
   selectionBounds,
   shapeBox,
   traceContour,
@@ -46,6 +47,8 @@ import { actionFor, label, type ActionId, type ToolId } from "../editor/keymap";
 import {
   Circle, CircleMinus, CirclePlus, FlipHorizontal2, FlipVertical2, Hand, MousePointer2, PenTool, RotateCw, Scale3d,
   Scaling, Spline, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, ZoomIn,
+  Slice,
+  Eraser,
   type LucideIcon,
 } from "lucide-react";
 import type { PathOp } from "../engine";
@@ -68,6 +71,8 @@ type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   | { kind: "width"; base: number }
   | { kind: "pen"; sx: number; sy: number; dragging: boolean }
+  // Knife and Eraser: the path dragged so far, in font units.
+  | { kind: "trail"; points: Pt[] }
   | { kind: "shape"; shape: "rectangle" | "ellipse"; fx: number; fy: number; ex: number; ey: number; square: boolean; center: boolean };
 
 type Pt = { x: number; y: number };
@@ -87,6 +92,8 @@ const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: Lucide
   { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone", Icon: Spline },
   { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
   { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
+  { id: "knife", group: "cut", name: "Knife", hint: "drag across shapes to cut them; Alt for a straight cut, Alt+Shift snaps to 45°", Icon: Slice },
+  { id: "eraser", group: "cut", name: "Eraser", hint: "drag over a shape to erase that part; [ and ] change the size, Shift for a straight line", Icon: Eraser },
   { id: "freeTransform", group: "transform", name: "Free Transform", hint: "drag a handle to scale, outside a corner to rotate, Ctrl+edge to skew; Shift keeps proportions, Alt from the center", Icon: Scaling },
   { id: "rotate", group: "transform", name: "Rotate", hint: "drag to rotate around the reference point; Shift snaps to 45°, Alt+click moves the point", Icon: RotateCw },
   { id: "reflect", group: "transform", name: "Reflect", hint: "drag to mirror across an axis through the reference point; Shift snaps to 45°, Alt+click moves the point", Icon: FlipHorizontal2 },
@@ -103,6 +110,7 @@ const PATHFINDER_ICONS: Partial<Record<PathOp, LucideIcon>> = {
 };
 
 const HIT = 7; // px
+const ERASER_SIZES = [5, 10, 20, 30, 40, 60, 80, 120, 160, 240]; // font units
 const NO_PEN: PenState = { contour: -1, out: null };
 
 // An off-screen canvas for contour hit tests; its identity transform keeps them in CSS pixels.
@@ -137,6 +145,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [drag, setDrag] = useState<Drag | null>(null);
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
+  const [eraserSize, setEraserSize] = useState(40);
   const commitChain = useRef<Promise<unknown>>(Promise.resolve());
 
   // -- loading ------------------------------------------------------------------
@@ -371,6 +380,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
 
+    if (tool === "knife" || tool === "eraser") {
+      setPen(NO_PEN);
+      setDrag({ kind: "trail", points: [f] });
+      return;
+    }
+
     if (tool === "addAnchor") {
       let found: { ci: number; node: number; t: number; dist: number } | null = null;
       for (let ci = 0; ci < contours.length; ci++) {
@@ -567,6 +582,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (!drag.moved) setDrag({ ...drag, moved: true });
         break;
       }
+      case "trail": {
+        const start = drag.points[0];
+        const straight = tool === "knife" ? e.altKey : e.shiftKey;
+        if (straight) {
+          const snap = tool === "knife" ? e.shiftKey : true;
+          setDrag({ ...drag, points: [start, snap ? constrain45(start.x, start.y, f.x, f.y) : f] });
+          break;
+        }
+        const last = drag.points[drag.points.length - 1];
+        if (Math.hypot(f.x - last.x, f.y - last.y) * view.scale >= 3) setDrag({ ...drag, points: [...drag.points, f] });
+        break;
+      }
       case "shape":
         setDrag({ ...drag, ex: f.x, ey: f.y, square: e.shiftKey, center: e.altKey });
         break;
@@ -611,6 +638,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setSel(contourKeys(next, [next.length - 1]));
         commit(next, drag.shape === "rectangle" ? "Draw rectangle" : "Draw ellipse");
       }
+    } else if (drag.kind === "trail") {
+      runCut(drag.points);
     } else if (drag.kind === "pen") {
       commit(contours, "Draw");
     } else if (drag.kind === "width" && width !== drag.base) {
@@ -660,6 +689,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     if (mod) return; // leave Ctrl+Z, Ctrl+S, ... to the app shortcuts
+    if (tool === "eraser" && (e.key === "[" || e.key === "]")) {
+      e.preventDefault();
+      stepEraser(e.key === "]" ? 1 : -1);
+      return;
+    }
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
     if (arrows[e.key] && sel.size) {
       e.preventDefault();
@@ -915,6 +949,35 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       }
     }
 
+    // Knife cut line, or the Eraser's brush and the path it has wiped.
+    if (drag?.kind === "trail") {
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      drag.points.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+      if (tool === "eraser") {
+        if (drag.points.length === 1) ctx.lineTo(X(drag.points[0].x) + 0.01, Y(drag.points[0].y));
+        ctx.strokeStyle = c.select;
+        ctx.globalAlpha = 0.25;
+        ctx.lineWidth = eraserSize * scale;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.strokeStyle = c.select;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.lineCap = "butt";
+      ctx.lineJoin = "miter";
+    }
+    if (tool === "eraser" && cursor && !spaceDown) {
+      ctx.strokeStyle = c.select;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(X(cursor.x), Y(cursor.y), Math.max(2, (eraserSize * scale) / 2), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     if (drag?.kind === "marquee") {
       ctx.setLineDash([3, 3]);
       ctx.strokeStyle = c.select;
@@ -953,6 +1016,34 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         useApp.setState({ error: err instanceof Error ? err.message : String(err) });
       }
     });
+  };
+
+  // -- Knife and Eraser (run by the engine) ---------------------------------------------
+  const runCut = (points: Pt[]) => {
+    // Mouse moves give a point every few pixels; keep only those that bend the line.
+    const kept = view ? simplifyPolyline(points, 1.5 / view.scale) : points;
+    const path = kept.map((p): [number, number] => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]);
+    if (tool === "knife") {
+      const [a, b] = [points[0], points[points.length - 1]];
+      if (points.length < 2 || !view || Math.hypot(b.x - a.x, b.y - a.y) * view.scale < 4) return;
+    }
+    commitChain.current = commitChain.current.then(async () => {
+      try {
+        const g = tool === "knife" ? await engine.knife(fontId, glyphName, path, layer) : await engine.erase(fontId, glyphName, path, eraserSize, layer);
+        if (!g.changed) return;
+        setData(g);
+        setContours(g.contours);
+        setHistory(fontId, g.history);
+        setSel(new Set());
+      } catch (err) {
+        useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  };
+  const stepEraser = (dir: 1 | -1) => {
+    const i = ERASER_SIZES.findIndex((s) => s >= eraserSize);
+    const at = i < 0 ? ERASER_SIZES.length - 1 : i;
+    setEraserSize(ERASER_SIZES[Math.max(0, Math.min(ERASER_SIZES.length - 1, at + dir))]);
   };
 
   // -- Transform panel: exact numbers for the selection -------------------------------
@@ -1014,7 +1105,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     drag?.kind === "pan" ? "grabbing"
     : spaceDown || tool === "hand" ? "grab"
     : tool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
-    : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" ? "crosshair"
+    : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" || tool === "knife" ? "crosshair"
+    : tool === "eraser" ? "none"
     : tool === "freeTransform" ? freeTransformCursor()
     : tool === "rotate" || tool === "reflect" || tool === "scale" ? (selBox ? "crosshair" : "default")
     : "default";

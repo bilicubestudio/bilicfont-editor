@@ -166,3 +166,10 @@ test("outline bounds follow the curve, not its handles", async () => {
   // A whole selected contour uses the outline; loose points use the points and their handles.
   assert.deepEqual(selectionBounds(turned, contourKeys(turned, [0])), outlineBounds(turned));
 });
+
+test("simplifyPolyline drops points that add nothing", async () => {
+  const { simplifyPolyline } = await import("../src/editor/geometry.ts");
+  const wobbly = [{ x: 0, y: 0 }, { x: 10, y: 0.3 }, { x: 20, y: -0.2 }, { x: 30, y: 0 }, { x: 30, y: 40 }];
+  assert.deepEqual(simplifyPolyline(wobbly, 1), [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 40 }]);
+  assert.deepEqual(simplifyPolyline([{ x: 1, y: 2 }], 1), [{ x: 1, y: 2 }]);
+});

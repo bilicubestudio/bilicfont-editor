@@ -770,3 +770,19 @@ function outlineBoxContours(contours: Contour[]): Contour[] {
   const b = outlineBounds(contours);
   return b ? [{ closed: false, points: [{ x: b[0], y: b[1] }, { x: b[2], y: b[3] }] }] : [];
 }
+
+/** Ramer–Douglas–Peucker: keep only the points that bend the line by more than `tol`. */
+export function simplifyPolyline<T extends Pt>(pts: T[], tol: number): T[] {
+  if (pts.length < 3) return pts.slice();
+  const [a, b] = [pts[0], pts[pts.length - 1]];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  let far = 0;
+  let at = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i];
+    const d = len < 1e-9 ? Math.hypot(p.x - a.x, p.y - a.y) : Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len;
+    if (d > far) [far, at] = [d, i];
+  }
+  if (far <= tol) return [a, b];
+  return [...simplifyPolyline(pts.slice(0, at + 1), tol).slice(0, -1), ...simplifyPolyline(pts.slice(at), tol)];
+}

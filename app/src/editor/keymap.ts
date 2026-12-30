@@ -11,6 +11,8 @@ export type ToolId =
   | "anchorPoint"
   | "rectangle"
   | "ellipse"
+  | "knife"
+  | "eraser"
   | "freeTransform"
   | "rotate"
   | "reflect"
@@ -40,6 +42,8 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "tool.anchorPoint": ["Shift+c"],
   "tool.rectangle": ["m"],
   "tool.ellipse": ["l"],
+  "tool.knife": ["c"],
+  "tool.eraser": ["Shift+e"],
   "tool.freeTransform": ["e"],
   "tool.rotate": ["r"],
   "tool.reflect": ["o"],

@@ -354,6 +354,10 @@ export const engine = {
   setWidth: (fontId: string, name: string, width: number) => call<GlyphData>("glyph.setWidth", { fontId, name, width }),
   pathOp: (fontId: string, name: string, op: PathOp, opts: { contours?: number[]; layer?: string } = {}) =>
     call<GlyphData & { resultContours: number[] }>("glyph.pathOp", { fontId, name, op, ...opts }),
+  knife: (fontId: string, name: string, path: [number, number][], layer?: string) =>
+    call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.knife", { fontId, name, path, layer }),
+  erase: (fontId: string, name: string, path: [number, number][], width: number, layer?: string) =>
+    call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.erase", { fontId, name, path, width, layer }),
   addGlyphs: (fontId: string, unicodes: number[]) =>
     call<{ added: string[]; history: History }>("font.addGlyphs", { fontId, unicodes }),
   history: (fontId: string) => call<History>("font.history", { fontId }),

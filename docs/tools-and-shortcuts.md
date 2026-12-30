@@ -24,8 +24,8 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Anchor Point | `Shift+C` | Click to make a point a corner, drag to pull smooth handles out, drag a handle to move it alone. | M8 ✅ |
 | Free Transform | `E` | Box with handles: drag a handle to scale, just outside a corner to rotate, Ctrl+edge to skew, inside to move. Shift keeps proportions, Alt works from the center. | M8 ✅ |
 | Rotate / Reflect / Scale | `R` / `O` / `S` | Drag to transform around a reference point (the selection's center); Alt+click moves the point, Shift snaps to 45° or keeps proportions. Exact values are in the Transform panel. | M8 ✅ |
-| Knife | `C` | Drag across contours to cut them. | M9 |
-| Eraser | `Shift+E` | Drag over a contour to erase that part of the shape. | M9 |
+| Knife | `C` | Drag across shapes to cut them into closed pieces; Alt for a straight cut, Alt+Shift snaps to 45°. | M9 ✅ |
+| Eraser | `Shift+E` | Drag over a shape to erase that part; `[` and `]` change the brush size, Shift for a straight line. | M9 ✅ |
 | Point Reduce Brush | `Shift+B` | Brush over points to remove them while keeping the shape (curve fitting, adjustable tolerance; corners and extrema stay). | M9 |
 | Measure | `I` | Drag to read distance and angle; across a stem it reads the stem thickness. | M9 |
 | Pencil | `N` | Freehand drawing, smoothed into clean Béziers. | M10 |

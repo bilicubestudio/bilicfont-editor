@@ -327,6 +327,137 @@ def glyph_transform(session: Session, fontId: str, name: str, contours: list | N
     return payload
 
 
+def _polyline(path: Any, minimum: int) -> list[tuple[float, float]]:
+    """Validate a list of [x, y] pairs."""
+    ok = isinstance(path, list) and all(
+        isinstance(p, (list, tuple)) and len(p) == 2
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p) for p in path)
+    if not ok or len(path) < minimum:
+        raise EngineError(f"path must be a list of at least {minimum} [x, y] points", "invalid_params")
+    return [(float(x), float(y)) for x, y in path]
+
+
+def _unit(dx: float, dy: float) -> tuple[float, float]:
+    d = math.hypot(dx, dy)
+    return (dx / d, dy / d) if d > 1e-9 else (1.0, 0.0)
+
+
+def _side_region(pts: list[tuple[float, float]], side: int) -> dict:
+    """A huge closed polygon on one side of the cut line (side 1 = left, -1 = right), the line extended at both ends."""
+    reach, far = 20000.0, 40000.0
+    d0 = _unit(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+    d1 = _unit(pts[-1][0] - pts[-2][0], pts[-1][1] - pts[-2][1])
+    chord = _unit(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]) if math.dist(pts[0], pts[-1]) > 1e-9 else d0
+    nx, ny = -chord[1] * side, chord[0] * side
+    start = (pts[0][0] - d0[0] * reach, pts[0][1] - d0[1] * reach)
+    end = (pts[-1][0] + d1[0] * reach, pts[-1][1] + d1[1] * reach)
+    ring = [start, *pts, end, (end[0] + nx * far, end[1] + ny * far), (start[0] + nx * far, start[1] + ny * far)]
+    return {"closed": True, "points": [{"x": x, "y": y, "type": "line"} for x, y in ring]}
+
+
+def _minus(ff, base_contours: list, cutter, quadratic: bool):
+    """base minus cutter, as a FontForge layer. FontForge's a.exclude(b) leaves b minus a."""
+    base = contours_to_layer(ff, base_contours, quadratic)
+    base.removeOverlap()
+    out = cutter.dup()
+    out.exclude(base)
+    return out
+
+
+def _replace_contours(session: Session, entry: OpenFont, name: str, layer: str, current: list, picked: list,
+                      result: list, label: str) -> dict[str, Any]:
+    """Swap the picked contours for the result (appended at the end), in one undo step."""
+    glyph = entry.font[name]
+    kept = [c for i, c in enumerate(current) if i not in set(picked)]
+    if not picked or kept + result == current:
+        payload = _glyph_payload(entry, name, layer)
+        payload.update(changed=False, resultContours=[])
+        return payload
+    before = _snapshot(glyph, layer)
+    _write(session, entry, name, layer, kept + result)
+    after = _snapshot(entry.font[name], layer)
+    _commit(session, entry, f"{label} in {name}", [name],
+            lambda: _restore(session, entry, name, before),
+            lambda: _restore(session, entry, name, after))
+    payload = _glyph_payload(entry, name, layer)
+    payload.update(changed=True, resultContours=list(range(len(kept), len(kept) + len(result))))
+    return payload
+
+
+def _finish(layer_out) -> list:
+    layer_out.correctDirection()
+    layer_out.round()
+    return [contour_to_dict(c) for c in layer_out]
+
+
+@command(
+    "glyph.knife",
+    "Cut filled (closed) contours along a line, like a knife: every shape the line crosses from side to side is "
+    "split into separate closed pieces, without a gap. path: [[x, y], ...] in font units, at least two points; the "
+    "ends are extended, so a line that starts and ends outside the shape cuts it fully. Contours the line does not "
+    "cross are left as they are. The pieces go to the end of the contour list (resultContours). changed is false "
+    "when nothing was cut",
+    mutates=True,
+    fontId=Param(str), name=Param(str), path=Param(list, True, "[[x, y], ...]"),
+    layer=Param(str, False, "default Fore"),
+)
+def glyph_knife(session: Session, fontId: str, name: str, path: list, layer: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
+    glyph = _glyph(entry, name)
+    pts = _polyline(path, 2)
+    ff, quadratic = session.fontforge, bool(glyph.layers[layer].is_quadratic)
+    current = [contour_to_dict(c) for c in glyph.layers[layer]]
+    left, right = (contours_to_layer(ff, [_side_region(pts, s)], quadratic) for s in (1, -1))
+    for region in (left, right):
+        region.correctDirection()
+    crossed = [i for i, c in enumerate(current)
+               if c.get("closed") and len(_minus(ff, [c], left, quadratic)) and len(_minus(ff, [c], right, quadratic))]
+    result = []
+    if crossed:
+        group = [current[i] for i in crossed]
+        result = _finish(_minus(ff, group, left, quadratic)) + _finish(_minus(ff, group, right, quadratic))
+    return _replace_contours(session, entry, name, layer, current, crossed, result, "Knife")
+
+
+@command(
+    "glyph.erase",
+    "Erase part of the filled (closed) contours with a round brush dragged along a path, like an eraser. path: "
+    "[[x, y], ...] in font units (one point erases a round dot); width: the brush diameter in font units. A shape "
+    "can be notched, split into pieces or removed completely. The remaining pieces go to the end of the contour list "
+    "(resultContours). changed is false when the brush touched nothing",
+    mutates=True,
+    fontId=Param(str), name=Param(str), path=Param(list, True, "[[x, y], ...]"),
+    width=Param(float, True, "brush diameter, font units"), layer=Param(str, False, "default Fore"),
+)
+def glyph_erase(session: Session, fontId: str, name: str, path: list, width: float,
+                layer: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
+    glyph = _glyph(entry, name)
+    pts = _polyline(path, 1)
+    if not width > 0:
+        raise EngineError("width must be greater than 0", "invalid_params")
+    if len(pts) == 1:
+        pts.append((pts[0][0] + 0.5, pts[0][1]))  # a click: stroke a tiny segment into a round dot
+    ff, quadratic = session.fontforge, bool(glyph.layers[layer].is_quadratic)
+    current = [contour_to_dict(c) for c in glyph.layers[layer]]
+    line = {"closed": False, "points": [{"x": x, "y": y, "type": "line"} for x, y in pts]}
+    brush = contours_to_layer(ff, [line], quadratic)
+    brush.stroke("circular", width, "round", "round")
+    brush.removeOverlap()
+    bx0, by0, bx1, by1 = brush.boundingBox()
+
+    def touches(c: dict) -> bool:
+        xs = [p["x"] for p in c["points"]]
+        ys = [p["y"] for p in c["points"]]
+        return min(xs) <= bx1 and max(xs) >= bx0 and min(ys) <= by1 and max(ys) >= by0
+
+    touched = [i for i, c in enumerate(current) if c.get("closed") and c["points"] and touches(c)]
+    result = _finish(_minus(ff, [current[i] for i in touched], brush, quadratic)) if touched else []
+    return _replace_contours(session, entry, name, layer, current, touched, result, "Erase")
+
+
 @command(
     "font.addGlyphs", "Add empty glyphs for Unicode code points; existing ones are skipped", mutates=True,
     fontId=Param(str), unicodes=Param(list, True, "code points as integers"),

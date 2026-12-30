@@ -20,6 +20,8 @@ const TOOL_NAMES: [ToolId, string][] = [
   ["anchorPoint", "Anchor Point"],
   ["rectangle", "Rectangle"],
   ["ellipse", "Ellipse"],
+  ["knife", "Knife"],
+  ["eraser", "Eraser"],
   ["freeTransform", "Free Transform"],
   ["rotate", "Rotate"],
   ["reflect", "Reflect"],
