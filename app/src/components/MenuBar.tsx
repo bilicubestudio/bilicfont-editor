@@ -135,6 +135,8 @@ function useMenus(): Menu[] {
         })),
         "sep",
         { label: "Join", shortcut: label("path.join"), run: act("path.join"), disabled: !hasContours },
+        { label: "Offset path", run: () => sendEditorCommand({ kind: "offset" }), disabled: !hasContours },
+        { label: "Outline stroke", run: () => sendEditorCommand({ kind: "outlineStroke" }), disabled: !hasContours },
         "sep",
         ...PATH_MENU_OPS.map(({ op, name }): Item => ({
           label: name,

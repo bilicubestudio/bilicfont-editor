@@ -577,6 +577,8 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .path-menu { display: flex; flex-direction: column; align-items: stretch; }
 .path-menu button { text-align: left; border-color: transparent; background: none; padding: 2px 4px; }
 .path-menu button:hover:not(:disabled) { background: var(--hover, rgba(0, 0, 0, 0.06)); }
+.offset-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.offset-row .segmented button { flex: 1; }
 
 /* Tool sidebar, left of the glyph canvas */
 .editor-body { display: grid; grid-template-columns: 38px minmax(0, 1fr); min-height: 0; }

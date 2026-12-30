@@ -63,6 +63,7 @@ export interface History {
 }
 
 /** Pathfinder and clean-up operations of glyph.pathOp. */
+export type StrokeJoin = "round" | "miter" | "bevel";
 export type PathOp =
   | "unite" | "minusFront" | "intersect" | "exclude"
   | "removeOverlap" | "addExtrema" | "simplify" | "correctDirection" | "reverse" | "round";
@@ -374,6 +375,10 @@ export const engine = {
     call<{ regions: { contours: Contour[] }[] }>("shapes.regions", { fontId, name, contours, layer }),
   buildShapes: (fontId: string, name: string, contours: number[], merge: number[], remove: number[], layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("shapes.build", { fontId, name, contours, merge, remove, layer }),
+  offset: (fontId: string, name: string, distance: number, join: StrokeJoin, contours?: number[], layer?: string) =>
+    call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.offset", { fontId, name, distance, join, contours, layer }),
+  outlineStroke: (fontId: string, name: string, width: number, join: StrokeJoin, contours?: number[], layer?: string) =>
+    call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.outlineStroke", { fontId, name, width, join, contours, layer }),
   erase: (fontId: string, name: string, path: [number, number][], width: number, layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.erase", { fontId, name, path, width, layer }),
   addGlyphs: (fontId: string, unicodes: number[]) =>

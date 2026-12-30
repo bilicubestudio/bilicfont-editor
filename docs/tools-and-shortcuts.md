@@ -31,6 +31,8 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Pencil | `N` | Draw freehand; the stroke becomes clean curves with points on the extremes and sharp turns kept as corners. End near the start to close the shape. Smoothing (top bar, in screen pixels) sets how closely the curves follow the stroke. | M10 ✅ |
 | Brush | `B` | Paint a filled shape: the stroke is smoothed like a pencil stroke and outlined at the brush Size (font units) with round ends. Shapes it overlaps join it; hold Alt as you let go to keep it apart. `[` and `]` step the size. | M10 ✅ |
 | Shape Builder | `Shift+M` | Overlapping shapes split into the areas they form; the area under the pointer is highlighted. Drag across areas to join them into one shape; hold Alt to delete them instead. The rest of each shape stays. Works on the selected shapes, or on all closed shapes when nothing is selected; counters stay with their shape. | M10 ✅ |
+| Offset path | Path menu, side panel | Grow the selected shapes (all when none is selected) by Distance in font units, or shrink them with a negative Distance; counters move the other way. Corners: Round, Miter or Bevel. | M10 ✅ |
+| Outline stroke | Path menu, side panel | Turn paths into filled outlines Distance wide: an open path becomes a band with round ends, a closed one a ring. | M10 ✅ |
 
 ## Commands
 

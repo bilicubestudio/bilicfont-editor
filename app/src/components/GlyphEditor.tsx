@@ -3,7 +3,7 @@ import { snapPoint, snapTargets } from "../editor/snap";
 import { fitPencil } from "../editor/pencil";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
-import { engine, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
+import { engine, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import {
@@ -207,6 +207,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [spaceDown, setSpaceDown] = useState(false);
   const [eraserSize, setEraserSize] = useState(40);
   const [brushSize, setBrushSize] = useState(60);
+  const [offsetDistance, setOffsetDistance] = useState(10);
+  const [offsetJoin, setOffsetJoin] = useState<StrokeJoin>("round");
   // Shape Builder: the regions of the shapes it works on, fetched from the engine while the tool is active.
   const [builder, setBuilder] = useState<{ picked: number[]; regions: Contour[][] } | null>(null);
   const builderRemove = useRef(false); // Alt held when the Shape Builder drag started
@@ -1415,6 +1417,27 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     });
   };
 
+  /** Offset path, or Outline stroke at the distance as width, on the picked contours (all when none is picked). */
+  const runOffset = (stroke: boolean) => {
+    const target = pickedContours.length ? pickedContours : undefined;
+    const amount = stroke ? Math.abs(offsetDistance) : offsetDistance;
+    if (!amount) return;
+    commitChain.current = commitChain.current.then(async () => {
+      try {
+        const g = stroke
+          ? await engine.outlineStroke(fontId, glyphName, amount, offsetJoin, target, layer)
+          : await engine.offset(fontId, glyphName, amount, offsetJoin, target, layer);
+        setData(g);
+        setContours(g.contours);
+        setHistory(fontId, g.history);
+        setPen(NO_PEN);
+        setSel(contourKeys(g.contours, g.resultContours));
+      } catch (err) {
+        useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  };
+
   // -- Clipboard: SVG both ways, so shapes travel between glyphs and to and from vector apps ----
   const pickedForCopy = () => [...selectedContours(sel)].filter((ci) => contours[ci]).sort((a, b) => a - b);
   const copyText = (): string | null => {
@@ -1668,7 +1691,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   // The menu bar sends its commands here and reads what is possible.
   const busRef = useRef<(c: EditorCommand) => void>(() => {});
-  busRef.current = (c) => (c.kind === "action" ? runAction(c.id) : runPathOp(c.op));
+  busRef.current = (c) =>
+    c.kind === "action" ? runAction(c.id) : c.kind === "pathOp" ? runPathOp(c.op) : runOffset(c.kind === "outlineStroke");
   useEffect(() => {
     useEditorBus.setState({ handler: (c) => busRef.current(c) });
     return () => useEditorBus.setState({ handler: null, tool: null, canPathfind: false, hasContours: false });
@@ -1905,6 +1929,30 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 </button>
                 );
               })}
+            </div>
+            <h3>Offset</h3>
+            <div className="offset-row">
+              <NumberField
+                label="Distance"
+                value={offsetDistance}
+                onCommit={(v) => setOffsetDistance(Math.max(-500, Math.min(500, Math.round(v))))}
+                title="Font units. Offset path grows the shapes by it, or shrinks them when negative; Outline stroke uses it as the width"
+              />
+              <div className="segmented" role="group" aria-label="Corners">
+                {(["round", "miter", "bevel"] as const).map((j) => (
+                  <button key={j} className={offsetJoin === j ? "on" : ""} onClick={() => setOffsetJoin(j)} title={`${j[0].toUpperCase()}${j.slice(1)} corners`}>
+                    {j === "round" ? "Round" : j === "miter" ? "Miter" : "Bevel"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="path-menu">
+              <button onClick={() => runOffset(false)} disabled={!contours.length} title={pickedContours.length ? "Selected shapes" : "All shapes of this layer"}>
+                Offset path
+              </button>
+              <button onClick={() => runOffset(true)} disabled={!contours.length} title="Turn the paths into filled outlines, Distance wide">
+                Outline stroke
+              </button>
             </div>
             <h3>Path</h3>
             <div className="path-menu">

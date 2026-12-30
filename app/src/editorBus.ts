@@ -3,7 +3,11 @@ import { create } from "zustand";
 import type { PathOp } from "./engine";
 import type { ActionId, ToolId } from "./editor/keymap";
 
-export type EditorCommand = { kind: "action"; id: ActionId } | { kind: "pathOp"; op: PathOp };
+export type EditorCommand =
+  | { kind: "action"; id: ActionId }
+  | { kind: "pathOp"; op: PathOp }
+  | { kind: "offset" }
+  | { kind: "outlineStroke" };
 
 export const PATHFINDER_OPS: { op: PathOp; name: string; hint: string }[] = [
   { op: "unite", name: "Unite", hint: "merge the selected contours into one shape" },
