@@ -534,6 +534,72 @@ def glyph_erase(session: Session, fontId: str, name: str, path: list, width: flo
     return _replace_contours(session, entry, name, layer, current, touched, result, "Erase")
 
 
+BRUSH_CAPS = {"round", "butt", "square"}
+
+
+@command(
+    "glyph.brush",
+    "Paint a filled shape along a stroke, like a blob brush: the stroke is outlined at the given width with round "
+    "joins, overlaps are removed, and with merge (default) closed contours it overlaps are joined into it. stroke: "
+    "one open contour ({closed: false, points}) as the centre line, curves allowed; width: font units; cap: round "
+    "(default), butt or square. The new shape goes to the end of the contour list (resultContours)",
+    mutates=True,
+    fontId=Param(str), name=Param(str), stroke=Param(dict), width=Param(float, True, "stroke width, font units"),
+    cap=Param(str, False, "round, butt or square"), merge=Param(bool, False, "join overlapping shapes, default true"),
+    layer=Param(str, False, "default Fore"),
+)
+def glyph_brush(session: Session, fontId: str, name: str, stroke: dict, width: float, cap: str | None = None,
+                merge: bool = True, layer: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
+    glyph = _glyph(entry, name)
+    cap = cap or "round"
+    if cap not in BRUSH_CAPS:
+        raise EngineError(f"cap must be one of {sorted(BRUSH_CAPS)}", "invalid_params")
+    if not width > 0:
+        raise EngineError("width must be greater than 0", "invalid_params")
+    ff, quadratic = session.fontforge, bool(glyph.layers[layer].is_quadratic)
+    centre = dict(stroke, closed=False)
+    try:
+        painted = contours_to_layer(ff, [centre], False)
+    except OutlineError as err:
+        raise EngineError(f"stroke: {err}", "invalid_params") from err
+    if len(centre.get("points", [])) < 2:
+        raise EngineError("stroke needs at least two points", "invalid_params")
+    painted.stroke("circular", width, cap, "round")
+    painted.removeOverlap()
+    current = [contour_to_dict(c) for c in glyph.layers[layer]]
+    touched: list[int] = []
+    if merge:
+        bx0, by0, bx1, by1 = painted.boundingBox()
+        for i, c in enumerate(current):
+            xs = [p["x"] for p in c["points"]]
+            ys = [p["y"] for p in c["points"]]
+            if c.get("closed") and xs and min(xs) <= bx1 and max(xs) >= bx0 and min(ys) <= by1 and max(ys) >= by0:
+                touched.append(i)
+        if touched:
+            painted += contours_to_layer(ff, [current[i] for i in touched], False)
+            painted.removeOverlap()
+    # Offsetting curves adds points; a tolerance that grows with the width removes them without a visible change.
+    painted.simplify(max(1.0, width * 0.03), ("mergelines", "smoothcurves"))
+    painted.addExtrema("only_good_rm")
+    if quadratic:
+        painted.is_quadratic = True
+    result = _finish(painted)
+    if not touched:
+        # Nothing replaced: append the new shape on its own.
+        before = _snapshot(glyph, layer)
+        _write(session, entry, name, layer, current + result)
+        after = _snapshot(entry.font[name], layer)
+        _commit(session, entry, f"Brush in {name}", [name],
+                lambda: _restore(session, entry, name, before),
+                lambda: _restore(session, entry, name, after))
+        payload = _glyph_payload(entry, name, layer)
+        payload.update(changed=True, resultContours=list(range(len(current), len(current) + len(result))))
+        return payload
+    return _replace_contours(session, entry, name, layer, current, touched, result, "Brush")
+
+
 @command(
     "guides.set",
     "Replace the guidelines of one glyph (scope glyph) or of the whole font (scope font), in one undo step. guides: "

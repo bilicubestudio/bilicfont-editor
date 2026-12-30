@@ -61,6 +61,7 @@ import {
   Brush,
   Eraser,
   Pencil,
+  Paintbrush,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   AlignHorizontalSpaceAround, AlignVerticalSpaceAround,
   type LucideIcon,
@@ -112,6 +113,7 @@ const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: Lucide
   { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone", Icon: Spline },
   { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
   { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it", Icon: Pencil },
+  { id: "brush", group: "pen", name: "Brush", hint: "paint a filled shape at the brush size; overlapping shapes join it (hold Alt as you let go to keep it apart). [ and ] change the size", Icon: Paintbrush },
   { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
   { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
   { id: "knife", group: "cut", name: "Knife", hint: "drag across shapes to cut them; Alt for a straight cut, Alt+Shift snaps to 45°", Icon: Slice },
@@ -158,6 +160,7 @@ function guideThrough(g: Guide, fx: number, fy: number): Guide {
   return { x: Math.round(fx), y: Math.round(fy), angle: g.angle };
 }
 const ERASER_SIZES = [5, 10, 20, 30, 40, 60, 80, 120, 160, 240]; // font units
+const BRUSH_SIZES = [5, 10, 20, 30, 40, 50, 60, 80, 100, 120, 160, 200, 240]; // font units
 const REDUCE_SIZES = [8, 12, 16, 24, 32, 48, 64, 96, 128]; // screen pixels
 
 /** The next size up or down in a list of steps. */
@@ -201,6 +204,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   const [eraserSize, setEraserSize] = useState(40);
+  const [brushSize, setBrushSize] = useState(60);
   const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
   const snapOn = useEditorBus((s) => s.snap);
   const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
@@ -483,7 +487,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
 
-    if (tool === "knife" || tool === "eraser" || tool === "pencil") {
+    if (tool === "knife" || tool === "eraser" || tool === "pencil" || tool === "brush") {
       setPen(NO_PEN);
       setDrag({ kind: "trail", points: [f] });
       return;
@@ -717,7 +721,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           break;
         }
         const last = drag.points[drag.points.length - 1];
-        const spacing = tool === "pencil" ? 1.5 : 3; // px; the pencil wants the stroke's detail
+        const spacing = tool === "pencil" || tool === "brush" ? 1.5 : 3; // px; the pencil wants the stroke's detail
         if (Math.hypot(f.x - last.x, f.y - last.y) * view.scale >= spacing) setDrag({ ...drag, points: [...drag.points, f] });
         break;
       }
@@ -802,6 +806,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setSel(contourKeys(next, [contours.length]));
         commit(next, "Draw with pencil");
       }
+    } else if (drag.kind === "trail" && tool === "brush") {
+      runBrush(drag.points, !e.altKey);
     } else if (drag.kind === "trail") {
       runCut(drag.points);
     } else if (drag.kind === "pen") {
@@ -855,10 +861,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     if (mod) return; // leave Ctrl+Z, Ctrl+S, ... to the app shortcuts
-    if ((tool === "eraser" || tool === "pointReduce") && (e.key === "[" || e.key === "]")) {
+    if ((tool === "eraser" || tool === "pointReduce" || tool === "brush") && (e.key === "[" || e.key === "]")) {
       e.preventDefault();
       const dir = e.key === "]" ? 1 : -1;
       if (tool === "eraser") setEraserSize(stepSize(ERASER_SIZES, eraserSize, dir));
+      else if (tool === "brush") setBrushSize(stepSize(BRUSH_SIZES, brushSize, dir));
       else setReduceSize(stepSize(REDUCE_SIZES, reduceSize, dir));
       return;
     }
@@ -1128,11 +1135,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.lineJoin = "round";
       ctx.beginPath();
       drag.points.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
-      if (tool === "eraser") {
+      if (tool === "eraser" || tool === "brush") {
         if (drag.points.length === 1) ctx.lineTo(X(drag.points[0].x) + 0.01, Y(drag.points[0].y));
-        ctx.strokeStyle = c.select;
-        ctx.globalAlpha = 0.25;
-        ctx.lineWidth = eraserSize * scale;
+        ctx.strokeStyle = tool === "brush" ? c.ink : c.select;
+        ctx.globalAlpha = tool === "brush" ? 0.35 : 0.25;
+        ctx.lineWidth = (tool === "brush" ? brushSize : eraserSize) * scale;
         ctx.stroke();
         ctx.globalAlpha = 1;
       } else {
@@ -1143,11 +1150,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.lineCap = "butt";
       ctx.lineJoin = "miter";
     }
-    if ((tool === "eraser" || tool === "pointReduce") && cursor && !spaceDown) {
+    if ((tool === "eraser" || tool === "pointReduce" || tool === "brush") && cursor && !spaceDown) {
       ctx.strokeStyle = c.select;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      const r = tool === "eraser" ? (eraserSize * scale) / 2 : reduceSize / 2;
+      const r = tool === "eraser" ? (eraserSize * scale) / 2 : tool === "brush" ? (brushSize * scale) / 2 : reduceSize / 2;
       ctx.arc(X(cursor.x), Y(cursor.y), Math.max(2, r), 0, Math.PI * 2);
       ctx.stroke();
     }
@@ -1480,6 +1487,26 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       }
     });
   };
+  const runBrush = (points: Pt[], merge: boolean) => {
+    if (!view) return;
+    // The centre line: the stroke smoothed like a pencil stroke (never closed); a click paints a round dot.
+    const p0 = points[0];
+    const centre = fitPencil(points, pencilSmooth / view.scale, -1) ?? {
+      closed: false,
+      points: [{ x: p0.x, y: p0.y, type: "move" as const }, { x: p0.x + 0.5, y: p0.y, type: "line" as const }],
+    };
+    commitChain.current = commitChain.current.then(async () => {
+      try {
+        const g = await engine.brush(fontId, glyphName, centre, brushSize, merge, layer);
+        setData(g);
+        setContours(g.contours);
+        setHistory(fontId, g.history);
+        setSel(contourKeys(g.contours, g.resultContours));
+      } catch (err) {
+        useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  };
   /** On-curve points of `base` the Point Reduce brush swept over, moving from (ax, ay) to (sx, sy) on screen, added to `picked`. */
   const brushPoints = (base: Contour[], ax: number, ay: number, sx: number, sy: number, picked: Set<PointKey>): Set<PointKey> => {
     if (!view) return picked;
@@ -1588,7 +1615,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     : spaceDown || tool === "hand" ? "grab"
     : tool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
     : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" || tool === "knife" || tool === "measure" ? "crosshair"
-    : tool === "eraser" || tool === "pointReduce" ? "none"
+    : tool === "eraser" || tool === "pointReduce" || tool === "brush" ? "none"
     : tool === "freeTransform" ? freeTransformCursor()
     : tool === "rotate" || tool === "reflect" || tool === "scale" ? (selBox ? "crosshair" : "default")
     : "default");
@@ -1615,7 +1642,15 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         ) : null}
         <span className="sep" />
         <NumberField label="Width" value={width} onCommit={commitWidth} />
-        {tool === "pencil" ? (
+        {tool === "brush" ? (
+          <NumberField
+            label="Size"
+            value={brushSize}
+            onCommit={(v) => setBrushSize(Math.max(1, Math.min(1000, Math.round(v))))}
+            title="Brush width in font units; [ and ] step it"
+          />
+        ) : null}
+        {tool === "pencil" || tool === "brush" ? (
           <NumberField
             label="Smoothing"
             value={pencilSmooth}

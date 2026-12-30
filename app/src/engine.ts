@@ -368,6 +368,8 @@ export const engine = {
   svgToContours: (svg: string, quadratic: boolean) => call<{ contours: Contour[] }>("svg.toContours", { svg, quadratic }),
   knife: (fontId: string, name: string, path: [number, number][], layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.knife", { fontId, name, path, layer }),
+  brush: (fontId: string, name: string, stroke: Contour, width: number, merge: boolean, layer?: string) =>
+    call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.brush", { fontId, name, stroke, width, merge, layer }),
   erase: (fontId: string, name: string, path: [number, number][], width: number, layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.erase", { fontId, name, path, width, layer }),
   addGlyphs: (fontId: string, unicodes: number[]) =>
