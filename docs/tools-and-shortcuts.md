@@ -30,7 +30,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Measure | `I` | Drag to read distance, angle, dx and dy. Every crossing with the outline is marked and the length between crossings is shown, so a line across a stem reads its thickness. Shift snaps to 45°; the measurement stays until the next one, Esc or another tool. | M9 ✅ |
 | Pencil | `N` | Draw freehand; the stroke becomes clean curves with points on the extremes and sharp turns kept as corners. End near the start to close the shape. Smoothing (top bar, in screen pixels) sets how closely the curves follow the stroke. | M10 ✅ |
 | Brush | `B` | Paint a filled shape: the stroke is smoothed like a pencil stroke and outlined at the brush Size (font units) with round ends. Shapes it overlaps join it; hold Alt as you let go to keep it apart. `[` and `]` step the size. | M10 ✅ |
-| Shape Builder | `Shift+M` | Drag across areas to merge them; Alt+drag removes them. | M10 |
+| Shape Builder | `Shift+M` | Overlapping shapes split into the areas they form; the area under the pointer is highlighted. Drag across areas to join them into one shape; hold Alt to delete them instead. The rest of each shape stays. Works on the selected shapes, or on all closed shapes when nothing is selected; counters stay with their shape. | M10 ✅ |
 
 ## Commands
 

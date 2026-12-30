@@ -62,6 +62,7 @@ import {
   Eraser,
   Pencil,
   Paintbrush,
+  Combine,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   AlignHorizontalSpaceAround, AlignVerticalSpaceAround,
   type LucideIcon,
@@ -114,6 +115,7 @@ const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: Lucide
   { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
   { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it", Icon: Pencil },
   { id: "brush", group: "pen", name: "Brush", hint: "paint a filled shape at the brush size; overlapping shapes join it (hold Alt as you let go to keep it apart). [ and ] change the size", Icon: Paintbrush },
+  { id: "shapeBuilder", group: "shape", name: "Shape Builder", hint: "drag across the areas of overlapping shapes to join them; hold Alt to delete areas. Works on the selected shapes, or all of them", Icon: Combine },
   { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
   { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
   { id: "knife", group: "cut", name: "Knife", hint: "drag across shapes to cut them; Alt for a straight cut, Alt+Shift snaps to 45°", Icon: Slice },
@@ -205,6 +207,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [spaceDown, setSpaceDown] = useState(false);
   const [eraserSize, setEraserSize] = useState(40);
   const [brushSize, setBrushSize] = useState(60);
+  // Shape Builder: the regions of the shapes it works on, fetched from the engine while the tool is active.
+  const [builder, setBuilder] = useState<{ picked: number[]; regions: Contour[][] } | null>(null);
+  const builderRemove = useRef(false); // Alt held when the Shape Builder drag started
   const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
   const snapOn = useEditorBus((s) => s.snap);
   const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
@@ -237,6 +242,31 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   // A measurement stays on screen until the next one, Esc, or another tool.
   useEffect(() => setMeasure(null), [tool, glyphName]);
+  // Shape Builder regions: the selected closed shapes, or all of them, whenever the outline changes.
+  useEffect(() => {
+    if (tool !== "shapeBuilder") {
+      setBuilder(null);
+      return;
+    }
+    const chosen = [...selectedContours(sel)].filter((ci) => contours[ci]?.closed);
+    const picked = (chosen.length ? chosen : contours.map((ct, ci) => (ct.closed ? ci : -1)).filter((ci) => ci >= 0)).sort((a, b) => a - b);
+    if (!picked.length) {
+      setBuilder(null);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      engine
+        .shapeRegions(fontId, glyphName, picked, layer)
+        .then((r) => live && setBuilder({ picked, regions: r.regions.map((x) => x.contours) }))
+        .catch(() => live && setBuilder(null));
+    }, 60);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, contours, fontId, glyphName, layer]);
   useEffect(() => {
     engine.layers(fontId).then(setLayers).catch(() => setLayers([]));
   }, [fontId]);
@@ -401,6 +431,31 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     [contours, view],
   );
 
+  /** The Shape Builder region under a screen point. */
+  const regionAt = useCallback(
+    (sx: number, sy: number): number | null => {
+      if (!view || !builder) return null;
+      const ctx = hitCanvas().getContext("2d")!;
+      const tx = (x: number, y: number): [number, number] => [view.ox + x * view.scale, view.oy - y * view.scale];
+      for (let ri = 0; ri < builder.regions.length; ri++) {
+        const path = new Path2D();
+        builder.regions[ri].forEach((ct) => traceContour(path, ct, tx));
+        if (ctx.isPointInPath(path, sx, sy, "nonzero")) return ri;
+      }
+      return null;
+    },
+    [builder, view],
+  );
+  const regionsAlong = (points: Pt[]): number[] => {
+    if (!view) return [];
+    const hit = new Set<number>();
+    points.forEach((p) => {
+      const r = regionAt(view.ox + p.x * view.scale, view.oy - p.y * view.scale);
+      if (r !== null) hit.add(r);
+    });
+    return [...hit];
+  };
+
   // -- transforms ---------------------------------------------------------------
   const selBox: Box | null = sel.size ? selectionBounds(contours, sel) : null;
   const alignCount = sel.size ? alignObjectCount(contours, sel) : 0;
@@ -487,7 +542,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
 
-    if (tool === "knife" || tool === "eraser" || tool === "pencil" || tool === "brush") {
+    if (tool === "knife" || tool === "eraser" || tool === "pencil" || tool === "brush" || tool === "shapeBuilder") {
+      builderRemove.current = e.altKey;
       setPen(NO_PEN);
       setDrag({ kind: "trail", points: [f] });
       return;
@@ -806,6 +862,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setSel(contourKeys(next, [contours.length]));
         commit(next, "Draw with pencil");
       }
+    } else if (drag.kind === "trail" && tool === "shapeBuilder") {
+      runBuild(regionsAlong(drag.points), e.altKey || builderRemove.current);
     } else if (drag.kind === "trail" && tool === "brush") {
       runBrush(drag.points, !e.altKey);
     } else if (drag.kind === "trail") {
@@ -946,7 +1004,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const c = {
       canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
       hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), chrome: css("--chrome"),
-      ref: css("--reference"),
+      ref: css("--reference"), danger: css("--error-ink"),
     };
     const { scale, ox, oy } = view;
     const X = (x: number) => ox + x * scale;
@@ -1135,7 +1193,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.lineJoin = "round";
       ctx.beginPath();
       drag.points.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
-      if (tool === "eraser" || tool === "brush") {
+      if (tool === "shapeBuilder") {
+        ctx.strokeStyle = altDown || builderRemove.current ? c.danger : c.select;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else if (tool === "eraser" || tool === "brush") {
         if (drag.points.length === 1) ctx.lineTo(X(drag.points[0].x) + 0.01, Y(drag.points[0].y));
         ctx.strokeStyle = tool === "brush" ? c.ink : c.select;
         ctx.globalAlpha = tool === "brush" ? 0.35 : 0.25;
@@ -1149,6 +1211,29 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       }
       ctx.lineCap = "butt";
       ctx.lineJoin = "miter";
+    }
+    // Shape Builder: every region outlined faintly; the one under the pointer, or those the drag crossed, filled.
+    if (tool === "shapeBuilder" && builder && !spaceDown) {
+      const lit = new Set<number>(drag?.kind === "trail" ? regionsAlong(drag.points) : []);
+      if (drag?.kind !== "trail" && cursor) {
+        const r = regionAt(X(cursor.x), Y(cursor.y));
+        if (r !== null) lit.add(r);
+      }
+      builder.regions.forEach((region, ri) => {
+        ctx.beginPath();
+        region.forEach((ct) => traceContour(ctx, ct, tx));
+        if (lit.has(ri)) {
+          ctx.fillStyle = altDown || (drag?.kind === "trail" && builderRemove.current) ? c.danger : c.select;
+          ctx.globalAlpha = 0.22;
+          ctx.fill("nonzero");
+          ctx.globalAlpha = 1;
+        }
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = c.select;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
     }
     if ((tool === "eraser" || tool === "pointReduce" || tool === "brush") && cursor && !spaceDown) {
       ctx.strokeStyle = c.select;
@@ -1478,6 +1563,21 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       try {
         const g = tool === "knife" ? await engine.knife(fontId, glyphName, path, layer) : await engine.erase(fontId, glyphName, path, eraserSize, layer);
         if (!g.changed) return;
+        setData(g);
+        setContours(g.contours);
+        setHistory(fontId, g.history);
+        setSel(new Set());
+      } catch (err) {
+        useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  };
+  const runBuild = (regions: number[], remove: boolean) => {
+    if (!builder || !regions.length) return;
+    const { picked } = builder;
+    commitChain.current = commitChain.current.then(async () => {
+      try {
+        const g = await engine.buildShapes(fontId, glyphName, picked, remove ? [] : regions, remove ? regions : [], layer);
         setData(g);
         setContours(g.contours);
         setHistory(fontId, g.history);

@@ -12,6 +12,7 @@ export type ToolId =
   | "pointReduce"
   | "pencil"
   | "brush"
+  | "shapeBuilder"
   | "rectangle"
   | "ellipse"
   | "knife"
@@ -51,6 +52,7 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "tool.pointReduce": ["Shift+b"],
   "tool.pencil": ["n"],
   "tool.brush": ["b"],
+  "tool.shapeBuilder": ["Shift+m"],
   "tool.rectangle": ["m"],
   "tool.ellipse": ["l"],
   "tool.knife": ["c"],

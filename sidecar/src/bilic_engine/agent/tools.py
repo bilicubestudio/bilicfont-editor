@@ -23,7 +23,7 @@ READ = [
 DESIGN = READ + [
     "designkit.start", "designkit.setSpec", "designkit.setRecipe", "designkit.removeRecipe",
     "designkit.definePart", "designkit.build", "glyph.setOutline", "glyph.setWidth",
-    "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyph.knife", "glyph.erase", "glyph.brush", "guides.set", "svg.toContours", "font.addGlyphs", "kerning.set",
+    "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyph.knife", "glyph.erase", "glyph.brush", "shapes.regions", "shapes.build", "guides.set", "svg.toContours", "font.addGlyphs", "kerning.set",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

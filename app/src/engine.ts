@@ -370,6 +370,10 @@ export const engine = {
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.knife", { fontId, name, path, layer }),
   brush: (fontId: string, name: string, stroke: Contour, width: number, merge: boolean, layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.brush", { fontId, name, stroke, width, merge, layer }),
+  shapeRegions: (fontId: string, name: string, contours: number[], layer?: string) =>
+    call<{ regions: { contours: Contour[] }[] }>("shapes.regions", { fontId, name, contours, layer }),
+  buildShapes: (fontId: string, name: string, contours: number[], merge: number[], remove: number[], layer?: string) =>
+    call<GlyphData & { changed: boolean; resultContours: number[] }>("shapes.build", { fontId, name, contours, merge, remove, layer }),
   erase: (fontId: string, name: string, path: [number, number][], width: number, layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.erase", { fontId, name, path, width, layer }),
   addGlyphs: (fontId: string, unicodes: number[]) =>

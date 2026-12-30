@@ -534,6 +534,239 @@ def glyph_erase(session: Session, fontId: str, name: str, path: list, width: flo
     return _replace_contours(session, entry, name, layer, current, touched, result, "Erase")
 
 
+def _area(contours: list) -> float:
+    """Signed area of contour dicts from their control polygons; rough, only to drop slivers."""
+    total = 0.0
+    for c in contours:
+        pts = c["points"]
+        for i, p in enumerate(pts):
+            q = pts[(i + 1) % len(pts)]
+            total += p["x"] * q["y"] - q["x"] * p["y"]
+    return total / 2
+
+
+def _indices(contours: list | None, count: int) -> list[int]:
+    indices = sorted({i for i in contours if isinstance(i, int) and not isinstance(i, bool)}) if contours else list(range(count))
+    if any(i < 0 or i >= count for i in indices):
+        raise EngineError("contour index out of range", "invalid_params", {"contours": count})
+    return indices
+
+
+def _filled(layer) -> bool:
+    return any(_solid(contour_to_dict(c)) for c in layer)
+
+
+def _layer_area(layer) -> float:
+    return abs(_area([contour_to_dict(c) for c in layer]))
+
+
+def _rings(layer) -> list[list[tuple[float, float]]]:
+    """The contours of a layer as polygons, curves flattened."""
+    rings = []
+    for c in layer:
+        pts = list(c)
+        if not pts:
+            continue
+        n = len(pts)
+        start = next((i for i, p in enumerate(pts) if p.on_curve), 0)
+        ring = []
+        i = 0
+        while i < n:
+            p0 = pts[(start + i) % n]
+            ctrl = []
+            j = i + 1
+            while j <= n and not pts[(start + j) % n].on_curve:
+                ctrl.append(pts[(start + j) % n])
+                j += 1
+            p1 = pts[(start + j) % n]
+            ring.append((p0.x, p0.y))
+            if len(ctrl) == 2:
+                for k in range(1, 8):
+                    s = k / 8
+                    u = 1 - s
+                    ring.append((u**3 * p0.x + 3 * u * u * s * ctrl[0].x + 3 * u * s * s * ctrl[1].x + s**3 * p1.x,
+                                 u**3 * p0.y + 3 * u * u * s * ctrl[0].y + 3 * u * s * s * ctrl[1].y + s**3 * p1.y))
+            else:
+                ring += [(q.x, q.y) for q in ctrl]
+            i = j
+        rings.append(ring)
+    return rings
+
+
+def _inside(rings: list, x: float, y: float) -> bool:
+    hit = False
+    for ring in rings:
+        for k in range(len(ring)):
+            (x0, y0), (x1, y1) = ring[k - 1], ring[k]
+            if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+                hit = not hit
+    return hit
+
+
+def _interiors_meet(a, b, grid: int = 48) -> bool:
+    """Whether two layers' filled areas overlap, not just touch: sample points inside both."""
+    ax0, ay0, ax1, ay1 = a.boundingBox()
+    bx0, by0, bx1, by1 = b.boundingBox()
+    x0, y0, x1, y1 = max(ax0, bx0), max(ay0, by0), min(ax1, bx1), min(ay1, by1)
+    if x1 - x0 < 1 or y1 - y0 < 1:
+        return False
+    ra, rb = _rings(a), _rings(b)
+    for i in range(grid):
+        for j in range(grid):
+            x = x0 + (x1 - x0) * (i + 0.5) / grid
+            y = y0 + (y1 - y0) * (j + 0.5) / grid
+            if _inside(ra, x, y) and _inside(rb, x, y):
+                return True
+    return False
+
+
+def _safe_minus(a, b):
+    """a minus b as a new layer. FontForge's x.exclude(y) leaves y minus x, and on shapes that only share an edge it
+    gives wrong pieces, so those are left alone: they do not overlap."""
+    if not _interiors_meet(a, b):
+        return a.dup()
+    out = b.dup()
+    out.exclude(a)
+    out.correctDirection()  # exclude can leave outer contours and counters running the same way
+    whole = _layer_area(a)
+    if _layer_area(out) > whole * 1.01 + 2:
+        return a.dup()
+    return out
+
+
+def _builder_shapes(current: list, picked: list) -> list[list[dict]]:
+    """Group the picked closed contours into shapes: each outer contour with the holes inside it."""
+    closed = [current[i] for i in picked if current[i].get("closed") and len(current[i]["points"]) > 2]
+
+    def box(c):
+        xs = [p["x"] for p in c["points"]]
+        ys = [p["y"] for p in c["points"]]
+        return min(xs), min(ys), max(xs), max(ys)
+
+    outers = [c for c in closed if _area([c]) <= 0]  # clockwise in y-up
+    holes = [c for c in closed if _area([c]) > 0]
+    shapes = [[c] for c in outers]
+    for h in holes:
+        hx0, hy0, hx1, hy1 = box(h)
+        inside = [s for s in shapes if box(s[0])[0] <= hx0 and box(s[0])[1] <= hy0 and box(s[0])[2] >= hx1 and box(s[0])[3] >= hy1]
+        if inside:
+            min(inside, key=lambda s: -_area([s[0]])).append(h)
+        else:
+            shapes.append([h])  # a lone hole: treat it as a shape of its own
+    return shapes
+
+
+def _builder_regions(ff, shapes: list[list[dict]]) -> list[list[dict]]:
+    """Split overlapping shapes into the separate areas they form. FontForge's a.exclude(b) leaves b minus a."""
+
+    def lay(contours):
+        out = contours_to_layer(ff, contours, False)
+        out.correctDirection()
+        return out
+
+    def minus(a, b):
+        return _safe_minus(a, b)
+
+    regions: list = []
+    for s in shapes:
+        shape = lay(s)
+        rest = shape.dup()
+        nxt = []
+        for r in regions:
+            inside = minus(r, minus(r, shape))  # r and shape
+            outside = minus(r, shape)
+            rest = minus(rest, r)
+            nxt += [x for x in (inside, outside) if _filled(x)]
+        if _filled(rest):
+            nxt.append(rest)
+        regions = nxt
+    out = []
+    for r in regions:
+        r.removeOverlap()
+        r.round()
+        cs = [d for d in (contour_to_dict(c) for c in r) if _solid(d)]
+        if cs and abs(_area(cs)) > 4:
+            out.append(cs)
+    return out
+
+
+@command(
+    "shapes.regions",
+    "The separate areas that overlapping closed contours form, for the Shape Builder: every region is covered by "
+    "the same set of shapes. contours: indices, default all closed contours; counters (holes) stay with the shape "
+    "around them. Read-only; the region order is stable, so shapes.build can name regions by index",
+    fontId=Param(str), name=Param(str), contours=Param(list, False, "contour indices, default all"),
+    layer=Param(str, False, "default Fore"),
+)
+def shapes_regions(session: Session, fontId: str, name: str, contours: list | None = None,
+                   layer: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
+    glyph = _glyph(entry, name)
+    current = [contour_to_dict(c) for c in glyph.layers[layer]]
+    picked = _indices(contours, len(current))
+    return {"regions": [{"contours": r} for r in _builder_regions(session.fontforge, _builder_shapes(current, picked))]}
+
+
+@command(
+    "shapes.build",
+    "Shape Builder: from the regions shapes.regions gives for the same contours, join the regions in merge into one "
+    "shape and delete the regions in remove. The other parts of every shape stay, minus what was joined or deleted. "
+    "One undo step; the results replace the contours at the end of the list (resultContours, the joined shape first)",
+    mutates=True,
+    fontId=Param(str), name=Param(str), contours=Param(list, False, "contour indices, default all"),
+    merge=Param(list, False, "region indices to join"), remove=Param(list, False, "region indices to delete"),
+    layer=Param(str, False, "default Fore"),
+)
+def shapes_build(session: Session, fontId: str, name: str, contours: list | None = None, merge: list | None = None,
+                 remove: list | None = None, layer: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
+    glyph = _glyph(entry, name)
+    ff, quadratic = session.fontforge, bool(glyph.layers[layer].is_quadratic)
+    current = [contour_to_dict(c) for c in glyph.layers[layer]]
+    picked = _indices(contours, len(current))
+    shapes = _builder_shapes(current, picked)
+    regions = _builder_regions(ff, shapes)
+    merge, remove = list(merge or []), list(remove or [])
+    for i in merge + remove:
+        if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(regions):
+            raise EngineError(f"region {i} does not exist; there are {len(regions)}", "invalid_params")
+    remove = [i for i in remove if i not in merge]
+    if not merge and not remove:
+        raise EngineError("give at least one region to merge or remove", "invalid_params")
+    used = [c for i in merge + remove for c in regions[i]]
+    result: list = []
+    if merge:
+        joined = contours_to_layer(ff, [c for i in merge for c in regions[i]], False)
+        joined.removeOverlap()
+        result += _builder_finish(joined, quadratic)
+    cut = contours_to_layer(ff, used, False)
+    cut.removeOverlap()
+    for s in shapes:
+        base = contours_to_layer(ff, s, False)
+        base.correctDirection()
+        left = _safe_minus(base, cut)  # the shape minus what was used
+        result += _builder_finish(left, quadratic)
+    touched = [i for i in picked if current[i].get("closed") and len(current[i]["points"]) > 2]
+    return _replace_contours(session, entry, name, layer, current, touched, result, "Shape Builder")
+
+
+def _builder_finish(out, quadratic: bool) -> list:
+    out.correctDirection()
+    out.removeOverlap()  # a cut can leave a hole touching the edge instead of a notch
+    out.simplify(0.5, ("mergelines",))
+    if quadratic:
+        out.is_quadratic = True
+    return [c for c in _finish(out) if _solid(c)]
+
+
+def _solid(c: dict) -> bool:
+    """A real closed contour, not a leftover line or sliver from a boolean operation."""
+    return bool(c.get("closed")) and sum(1 for p in c["points"] if "type" in p) >= 2 and len(c["points"]) >= 3 \
+        and abs(_area([c])) > 4
+
+
 BRUSH_CAPS = {"round", "butt", "square"}
 
 
