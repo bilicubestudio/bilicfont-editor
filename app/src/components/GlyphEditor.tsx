@@ -3,6 +3,8 @@ import { snapPoint, snapTargets } from "../editor/snap";
 import { balanceHandles, curvatureComb, cubicSegments, dragTunni, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { inkTraps, roundCorners } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { inkMask, traceMask } from "../editor/trace";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
 import { engine, type GlyphAnchor, type GlyphComponent, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
@@ -184,6 +186,10 @@ const NO_PEN: PenState = { contour: -1, out: null };
 let hitCanvasEl: HTMLCanvasElement | null = null;
 const hitCanvas = () => (hitCanvasEl ??= document.createElement("canvas"));
 
+/** A picture behind a glyph to draw over or trace: bottom-left corner and height in font units. Kept for the session. */
+type Background = { src: string; x: number; y: number; height: number; opacity: number; threshold: number };
+const backgrounds = new Map<string, Background>();
+
 function css(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -218,6 +224,22 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [offsetJoin, setOffsetJoin] = useState<StrokeJoin>("round");
   const [cornerSize, setCornerSize] = useState(20);
   // Components and anchors: the selected one, and how far the one being dragged has moved so far.
+  // Background image for tracing: kept per glyph for the session (not saved in the font).
+  const bgKey = `${fontId}/${glyphName}`;
+  const [bg, setBgState] = useState<Background | null>(() => backgrounds.get(bgKey) ?? null);
+  const [bgImg, setBgImg] = useState<HTMLImageElement | null>(null);
+  const setBg = (next: Background | null) => {
+    if (next) backgrounds.set(bgKey, next);
+    else backgrounds.delete(bgKey);
+    setBgState(next);
+  };
+  useEffect(() => setBgState(backgrounds.get(bgKey) ?? null), [bgKey]);
+  useEffect(() => {
+    if (!bg?.src) return setBgImg(null);
+    const img = new Image();
+    img.onload = () => setBgImg(img);
+    img.src = bg.src;
+  }, [bg?.src]);
   const [selComp, setSelComp] = useState<number | null>(null);
   const [selAnchor, setSelAnchor] = useState<number | null>(null);
   const [shift, setShift] = useState<{ dx: number; dy: number } | null>(null);
@@ -1136,6 +1158,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
     ctx.fillStyle = c.canvas;
     ctx.fillRect(0, 0, size.w, size.h);
+    if (bg && bgImg && bgImg.height) {
+      ctx.globalAlpha = bg.opacity;
+      ctx.drawImage(bgImg, X(bg.x), Y(bg.y + bg.height), (bgImg.width / bgImg.height) * bg.height * scale, bg.height * scale);
+      ctx.globalAlpha = 1;
+    }
     ctx.font = "10.5px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
     ctx.textBaseline = "bottom";
 
@@ -1705,6 +1732,52 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     withAnchors((list) => [...list, { name, type: newAnchor.type, x: Math.round(width / 2), y }]);
     setSelAnchor(data.anchors.length);
     setSelComp(null);
+  };
+
+  // -- Background image and auto-trace ------------------------------------------
+  const placeImage = async () => {
+    const path = await openDialog({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"] }],
+    });
+    if (!path || Array.isArray(path)) return;
+    try {
+      const { dataUrl: src, name } = await engine.readImage(path);
+      const img = new Image();
+      img.onload = () => {
+        // Fill the height from descender to ascender, centred on the advance width.
+        const height = ascent + descent;
+        const w = (img.width / img.height) * height;
+        setBg({ src, x: Math.round((width - w) / 2), y: -descent, height, opacity: bg?.opacity ?? 0.35, threshold: bg?.threshold ?? 128 });
+      };
+      img.onerror = () => useApp.setState({ error: `Couldn't read ${name} as an image` });
+      img.src = src;
+    } catch (err) {
+      useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+    }
+  };
+  const traceImage = () => {
+    if (!bg || !bgImg) return;
+    // Trace at most about a thousand pixels on the long side: finer adds points, not quality.
+    const k = Math.min(1, 1000 / Math.max(bgImg.width, bgImg.height));
+    const w = Math.max(1, Math.round(bgImg.width * k)), h = Math.max(1, Math.round(bgImg.height * k));
+    const cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h;
+    const cx = cv.getContext("2d", { willReadFrequently: true })!;
+    cx.drawImage(bgImg, 0, 0, w, h);
+    const ink = inkMask(cx.getImageData(0, 0, w, h).data, w, h, bg.threshold);
+    // Curves may stray about 0.4% of the image height (4 units on a 1000-unit em): close enough to see no
+    // difference, loose enough to keep the point count low.
+    const scale = bg.height / h;
+    const traced = traceMask(ink, w, h, { scale, origin: { x: bg.x, y: bg.y }, tolerance: Math.max(1.2, (bg.height * 0.004) / scale) });
+    if (!traced.length) {
+      useApp.setState({ error: "Nothing dark enough to trace: raise the threshold" });
+      return;
+    }
+    setSel(new Set());
+    commit([...contours, ...traced], "Auto-trace");
   };
 
   /** Round corners or cut ink traps at the selected corner points. */
@@ -2357,6 +2430,36 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               </select>
               <button type="submit" disabled={!newAnchor.name.trim()} title="Add an anchor">Add</button>
             </form>
+            <h3>Background image</h3>
+            {bg ? (
+              <>
+                <div className="transform-grid">
+                  <NumberField label="X" value={Math.round(bg.x)} onCommit={(v) => setBg({ ...bg, x: Math.round(v) })} title="Left edge of the image" />
+                  <NumberField label="Y" value={Math.round(bg.y)} onCommit={(v) => setBg({ ...bg, y: Math.round(v) })} title="Bottom edge of the image" />
+                  <NumberField label="H" value={Math.round(bg.height)} onCommit={(v) => v > 0 && setBg({ ...bg, height: Math.round(v) })} title="Height of the image; the width follows" />
+                  <NumberField label="%" value={Math.round(bg.opacity * 100)} onCommit={(v) => setBg({ ...bg, opacity: Math.max(0.05, Math.min(1, v / 100)) })} title="Opacity of the image" />
+                </div>
+                <div className="offset-row">
+                  <NumberField
+                    label="Threshold"
+                    value={bg.threshold}
+                    onCommit={(v) => setBg({ ...bg, threshold: Math.max(1, Math.min(254, Math.round(v))) })}
+                    title="Pixels darker than this (0 to 255) are traced as ink"
+                  />
+                </div>
+                <div className="path-menu">
+                  <button onClick={traceImage} disabled={!bgImg} title="Trace the dark areas of the image into outlines">Auto-trace</button>
+                  <button onClick={placeImage} title="Place another image">Replace image</button>
+                  <button onClick={() => setBg(null)} title="Remove the image">Remove image</button>
+                </div>
+              </>
+            ) : (
+              <div className="path-menu">
+                <button onClick={placeImage} title="Place a picture behind the glyph to draw over or trace. It isn't saved in the font">
+                  Place image
+                </button>
+              </div>
+            )}
           </aside>
         ) : null}
         {data && contours.length === 0 && !data.componentContours.length && (tool === "selection" || tool === "direct") ? (

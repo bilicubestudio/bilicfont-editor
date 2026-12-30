@@ -383,6 +383,7 @@ export const engine = {
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.offset", { fontId, name, distance, join, contours, layer }),
   outlineStroke: (fontId: string, name: string, width: number, join: StrokeJoin, contours?: number[], layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.outlineStroke", { fontId, name, width, join, contours, layer }),
+  readImage: (path: string) => call<{ dataUrl: string; name: string }>("image.read", { path }),
   setComponents: (fontId: string, name: string, components: GlyphComponent[]) =>
     call<GlyphData>("glyph.setComponents", { fontId, name, components }),
   addComponent: (fontId: string, name: string, glyph: string) =>

@@ -84,3 +84,13 @@ def test_saves_and_exports_with_anchors(session, font, tmp_path):
     g = call(session, "glyph.get", fontId=fid, name="Aacute")
     assert [c["glyph"] for c in g["components"]] == ["A", "acute"]
     assert call(session, "glyph.get", fontId=fid, name="A")["anchors"][0]["name"] == "top"
+
+
+def test_image_read(session, tmp_path):
+    p = tmp_path / "a.svg"
+    p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>')
+    r = call(session, "image.read", path=str(p))
+    assert r["dataUrl"].startswith("data:image/svg+xml;base64,") and r["name"] == "a.svg"
+    (tmp_path / "x.txt").write_text("no")
+    with pytest.raises(EngineError):
+        call(session, "image.read", path=str(tmp_path / "x.txt"))

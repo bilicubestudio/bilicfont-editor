@@ -62,3 +62,29 @@ def svg_to_contours(session: Session, svg: str, quadratic: bool = False) -> dict
     finally:
         font.close()
         os.remove(path)
+
+
+_IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+                ".webp": "image/webp", ".bmp": "image/bmp", ".svg": "image/svg+xml"}
+_IMAGE_LIMIT = 25 * 1024 * 1024
+
+
+@command(
+    "image.read",
+    "Read an image file (PNG, JPEG, GIF, WebP, BMP or SVG, up to 25 MB) as a data URL, for placing it behind a glyph "
+    "to trace",
+    path=Param(str),
+)
+def image_read(session: Session, path: str) -> dict[str, Any]:
+    import base64
+
+    kind = _IMAGE_TYPES.get(os.path.splitext(path)[1].lower())
+    if not kind:
+        raise EngineError("not an image file: use PNG, JPEG, GIF, WebP, BMP or SVG", "invalid_params")
+    if not os.path.isfile(path):
+        raise EngineError(f"file not found: {path}", "not_found")
+    if os.path.getsize(path) > _IMAGE_LIMIT:
+        raise EngineError("the image is larger than 25 MB", "invalid_params")
+    with open(path, "rb") as f:
+        data = base64.b64encode(f.read()).decode("ascii")
+    return {"dataUrl": f"data:{kind};base64,{data}", "name": os.path.basename(path)}
