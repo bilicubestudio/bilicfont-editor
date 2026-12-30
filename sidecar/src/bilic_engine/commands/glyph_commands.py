@@ -8,6 +8,7 @@ MCP and the AI agent all share one undo stack per font) and emits
 
 from __future__ import annotations
 
+import math
 from typing import Any, Callable
 
 from ..model import (
@@ -247,6 +248,82 @@ def glyph_path_op(session: Session, fontId: str, name: str, op: str, contours: l
             lambda: _restore(session, entry, name, after))
     payload = _glyph_payload(entry, name, layer)
     payload["resultContours"] = list(range(len(kept), len(kept) + len(result)))
+    return payload
+
+
+def _transform_matrix(scale_x: float, scale_y: float, flip: str | None, skew_x: float, skew_y: float,
+                      rotate: float) -> tuple[float, float, float, float]:
+    """Scale, then flip, skew and rotate, as FontForge's (xx, xy, yx, yy): x' = xx·x + yx·y, y' = xy·x + yy·y."""
+    sx = scale_x * (-1 if flip == "horizontal" else 1)
+    sy = scale_y * (-1 if flip == "vertical" else 1)
+    kx, ky = math.tan(math.radians(skew_x)), math.tan(math.radians(skew_y))
+    r = math.radians(rotate)
+    cos, sin = math.cos(r), math.sin(r)
+    # M = R · K · S, with K = [[1, kx], [ky, 1]] and S = diag(sx, sy).
+    k00, k01, k10, k11 = sx, kx * sy, ky * sx, sy
+    m00, m01 = cos * k00 - sin * k10, cos * k01 - sin * k11
+    m10, m11 = sin * k00 + cos * k10, sin * k01 + cos * k11
+    return m00, m10, m01, m11
+
+
+@command(
+    "glyph.transform",
+    "Move, scale, flip, skew or rotate some or all contours of a glyph layer, in one undo step. Applied in this "
+    "order around the origin: scale, flip, skew, rotate; then the move. origin: [x, y], default the center of "
+    "the chosen contours' outline. Mirroring keeps outer contours clockwise. Contour order is kept",
+    mutates=True,
+    fontId=Param(str), name=Param(str),
+    contours=Param(list, False, "contour indices, default all"), layer=Param(str, False, "default Fore"),
+    dx=Param(float, False, "move right, font units"), dy=Param(float, False, "move up, font units"),
+    scaleX=Param(float, False, "horizontal scale, 1 = unchanged"), scaleY=Param(float, False, "vertical scale"),
+    flip=Param(str, False, "horizontal or vertical"),
+    skewX=Param(float, False, "degrees, slants vertical strokes"), skewY=Param(float, False, "degrees"),
+    rotate=Param(float, False, "degrees, counter-clockwise"),
+    origin=Param(list, False, "[x, y]"),
+)
+def glyph_transform(session: Session, fontId: str, name: str, contours: list | None = None, layer: str | None = None,
+                    dx: float = 0, dy: float = 0, scaleX: float = 1, scaleY: float = 1, flip: str | None = None,
+                    skewX: float = 0, skewY: float = 0, rotate: float = 0,
+                    origin: list | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
+    glyph = _glyph(entry, name)
+    if flip not in (None, "horizontal", "vertical"):
+        raise EngineError("flip must be 'horizontal' or 'vertical'", "invalid_params")
+    if scaleX == 0 or scaleY == 0:
+        raise EngineError("scale cannot be 0", "invalid_params")
+    if (dx, dy, scaleX, scaleY, flip, skewX, skewY, rotate) == (0, 0, 1, 1, None, 0, 0, 0):
+        raise EngineError("nothing to do: give a move, scale, flip, skew or rotate", "invalid_params")
+    if origin is not None and (len(origin) != 2 or not all(isinstance(v, (int, float)) for v in origin)):
+        raise EngineError("origin must be [x, y]", "invalid_params")
+    current = [contour_to_dict(c) for c in glyph.layers[layer]]
+    indices = sorted({i for i in contours if isinstance(i, int)}) if contours else list(range(len(current)))
+    if not indices or any(i < 0 or i >= len(current) for i in indices):
+        raise EngineError("contour index out of range", "invalid_params", {"contours": len(current)})
+
+    quadratic = bool(glyph.layers[layer].is_quadratic)
+    work = contours_to_layer(session.fontforge, [current[i] for i in indices], quadratic)
+    if origin is None:
+        x0, y0, x1, y1 = work.boundingBox()
+        ox, oy = (x0 + x1) / 2, (y0 + y1) / 2
+    else:
+        ox, oy = float(origin[0]), float(origin[1])
+    a, b, c, d = _transform_matrix(scaleX, scaleY, flip, skewX, skewY, rotate)
+    work.transform((a, b, c, d, ox + dx - (a * ox + c * oy), oy + dy - (b * ox + d * oy)))
+    if a * d - b * c < 0:
+        work.reverseDirection()  # a mirror reverses the drawing direction; turn it back
+    work.round()
+    moved = dict(zip(indices, (contour_to_dict(cn) for cn in work)))
+    result = [moved.get(i, cn) for i, cn in enumerate(current)]
+
+    before = _snapshot(glyph, layer)
+    _write(session, entry, name, layer, result)
+    after = _snapshot(entry.font[name], layer)
+    _commit(session, entry, f"Transform in {name}", [name],
+            lambda: _restore(session, entry, name, before),
+            lambda: _restore(session, entry, name, after))
+    payload = _glyph_payload(entry, name, layer)
+    payload["resultContours"] = indices
     return payload
 
 
