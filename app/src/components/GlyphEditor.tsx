@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { engine, type Contour, type GlyphData, type LayerInfo } from "../engine";
+import { engine, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import {
@@ -78,6 +78,8 @@ type Drag =
   // Knife and Eraser: the path dragged so far, in font units.
   | { kind: "trail"; points: Pt[] }
   | { kind: "measure" }
+  // A guide being dragged: `index` -1 is a new one pulled from a ruler; `at` is where it is now.
+  | { kind: "guide"; scope: GuideScope; index: number; at: Guide }
   // Point Reduce Brush: the outline before the stroke and the points brushed so far.
   | { kind: "reduce"; base: Contour[]; picked: Set<PointKey>; sx: number; sy: number }
   | { kind: "shape"; shape: "rectangle" | "ellipse"; fx: number; fy: number; ex: number; ey: number; square: boolean; center: boolean };
@@ -119,6 +121,21 @@ const PATHFINDER_ICONS: Partial<Record<PathOp, LucideIcon>> = {
 };
 
 const HIT = 7; // px
+const RULER = 18; // px, the rulers along the top and left of the canvas
+const RULER_STEPS = [5, 10, 20, 50, 100, 200, 500, 1000, 2000];
+
+/** Distance in screen pixels from a screen point to a guide line. */
+function guideDistance(g: Guide, fx: number, fy: number, scale: number): number {
+  const r = (g.angle * Math.PI) / 180;
+  return Math.abs((fx - g.x) * Math.sin(r) - (fy - g.y) * Math.cos(r)) * scale;
+}
+
+/** The guide moved so it passes through (fx, fy), keeping its angle; whole units for straight guides. */
+function guideThrough(g: Guide, fx: number, fy: number): Guide {
+  if (g.angle === 0) return { x: 0, y: Math.round(fy), angle: 0 };
+  if (g.angle === 90) return { x: Math.round(fx), y: 0, angle: 90 };
+  return { x: Math.round(fx), y: Math.round(fy), angle: g.angle };
+}
 const ERASER_SIZES = [5, 10, 20, 30, 40, 60, 80, 120, 160, 240]; // font units
 const REDUCE_SIZES = [8, 12, 16, 24, 32, 48, 64, 96, 128]; // screen pixels
 
@@ -164,6 +181,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [spaceDown, setSpaceDown] = useState(false);
   const [eraserSize, setEraserSize] = useState(40);
   const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
+  const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
   const [reduceSize, setReduceSize] = useState(32);
   const [reduceTol, setReduceTol] = useState(2);
   const commitChain = useRef<Promise<unknown>>(Promise.resolve());
@@ -391,6 +409,21 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const hit = hitPoint(sx, sy);
     const f = toFont(sx, sy);
 
+    // Pull a new guide out of a ruler: the top one gives a horizontal guide, the left one a vertical guide.
+    if (sy < RULER || sx < RULER) {
+      const at = sy < RULER ? { x: 0, y: Math.round(f.y), angle: 0 } : { x: Math.round(f.x), y: 0, angle: 90 };
+      setDrag({ kind: "guide", scope: "glyph", index: -1, at });
+      return;
+    }
+    // Grab a guide with the selection tools, when no point is under the pointer.
+    if ((tool === "selection" || tool === "direct") && !hit) {
+      const g = guideAt(f.x, f.y);
+      if (g) {
+        setDrag({ kind: "guide", scope: g.scope, index: g.index, at: guides[g.scope][g.index] });
+        return;
+      }
+    }
+
     if (tool === "zoom") {
       zoomAt(e.altKey ? 0.5 : 2, sx, sy);
       return;
@@ -580,7 +613,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const { sx, sy } = pos(e);
     const f = toFont(sx, sy);
     setCursor({ x: Math.round(f.x), y: Math.round(f.y) });
-    if (tool === "freeTransform") setHover({ sx, sy });
+    setHover({ sx, sy });
     if (!drag) return;
     switch (drag.kind) {
       case "pan":
@@ -619,6 +652,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (!drag.moved) setDrag({ ...drag, moved: true });
         break;
       }
+      case "guide":
+        setDrag({ ...drag, at: guideThrough(drag.at, f.x, f.y) });
+        break;
       case "measure":
         if (measure) setMeasure({ a: measure.a, b: e.shiftKey ? constrain45(measure.a.x, measure.a.y, f.x, f.y) : f });
         break;
@@ -663,8 +699,30 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     }
   };
 
-  const onMouseUp = () => {
+  const onMouseUp = (e: React.MouseEvent) => {
     if (!drag || !view) return;
+    if (drag.kind === "guide") {
+      const { sx, sy } = pos(e);
+      const dropped = sy < RULER || sx < RULER; // back onto a ruler: delete
+      const up = toFont(sx, sy);
+      const at = guideThrough(drag.at, up.x, up.y); // where the mouse let go, even without a move event
+      const scope: GuideScope = drag.index < 0 && e.altKey ? "font" : drag.scope;
+      const list = guides[scope].slice();
+      if (drag.index < 0) {
+        if (!dropped) saveGuides(scope, [...list, at], scope === "font" ? "Add font guide" : "Add guide");
+      } else if (dropped) {
+        list.splice(drag.index, 1);
+        saveGuides(scope, list, "Delete guide");
+      } else {
+        const old = list[drag.index];
+        if (old.x !== at.x || old.y !== at.y) {
+          list[drag.index] = at;
+          saveGuides(scope, list, "Move guide");
+        }
+      }
+      setDrag(null);
+      return;
+    }
     if (drag.kind === "move" && !drag.moved && drag.revert) {
       setContours(drag.revert);
       setSel(new Set());
@@ -818,7 +876,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const c = {
       canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
-      hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"),
+      hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), chrome: css("--chrome"),
       ref: css("--reference"),
     };
     const { scale, ox, oy } = view;
@@ -845,7 +903,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.lineTo(size.w, y);
       ctx.stroke();
       ctx.fillStyle = c.faint;
-      ctx.fillText(`${label} ${v}`, 8, y - 2);
+      ctx.fillText(`${label} ${v}`, RULER + 6, y - 2);
     }
     // Advance width.
     for (const x of [0, width]) {
@@ -1032,6 +1090,33 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.stroke();
     }
 
+    // Guides: glyph guides solid, font guides dashed; the one being dragged follows the pointer.
+    const drawGuide = (g: Guide, dashed: boolean) => {
+      const r = (g.angle * Math.PI) / 180;
+      const [ux, uy] = [Math.cos(r), Math.sin(r)];
+      const reach = (size.w + size.h) / scale;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(X(g.x - ux * reach)) + 0.5, Math.round(Y(g.y - uy * reach)) + 0.5);
+      ctx.lineTo(Math.round(X(g.x + ux * reach)) + 0.5, Math.round(Y(g.y + uy * reach)) + 0.5);
+      ctx.setLineDash(dashed ? [6, 4] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    ctx.strokeStyle = c.guide;
+    ctx.lineWidth = 1;
+    for (const scope of ["glyph", "font"] as const) {
+      guides[scope].forEach((g, i) => {
+        if (drag?.kind === "guide" && drag.scope === scope && drag.index === i) return;
+        drawGuide(g, scope === "font");
+      });
+    }
+    if (drag?.kind === "guide") {
+      drawGuide(drag.at, drag.index < 0 ? altDown : drag.scope === "font");
+      const text = drag.at.angle === 0 ? `y ${drag.at.y}` : drag.at.angle === 90 ? `x ${drag.at.x}` : `${drag.at.x}, ${drag.at.y}`;
+      ctx.fillStyle = c.guide;
+      ctx.fillText(text, (hover?.sx ?? 0) + 10, (hover?.sy ?? 0) - 6);
+    }
+
     // Measure: the line, a tick at every crossing with the outline, the length between crossings, and a readout.
     if (measure) {
       const { a, b } = measure;
@@ -1088,6 +1173,44 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       }
     }
 
+    // Rulers along the top and left, in font units.
+    {
+      const step = RULER_STEPS.find((s) => s * scale >= 60) ?? RULER_STEPS[RULER_STEPS.length - 1];
+      const minor = step / 5;
+      ctx.fillStyle = c.chrome;
+      ctx.fillRect(0, 0, size.w, RULER);
+      ctx.fillRect(0, 0, RULER, size.h);
+      ctx.strokeStyle = c.rule;
+      ctx.beginPath();
+      ctx.moveTo(0, RULER - 0.5);
+      ctx.lineTo(size.w, RULER - 0.5);
+      ctx.moveTo(RULER - 0.5, 0);
+      ctx.lineTo(RULER - 0.5, size.h);
+      for (let u = Math.ceil((RULER - ox) / scale / minor) * minor; X(u) < size.w; u += minor) {
+        const x = Math.round(X(u)) + 0.5;
+        const major = Math.abs(u / step - Math.round(u / step)) < 1e-6;
+        ctx.moveTo(x, RULER - (major ? 8 : 4));
+        ctx.lineTo(x, RULER);
+      }
+      for (let u = Math.floor((oy - RULER) / scale / minor) * minor; Y(u) < size.h; u -= minor) {
+        const y = Math.round(Y(u)) + 0.5;
+        const major = Math.abs(u / step - Math.round(u / step)) < 1e-6;
+        ctx.moveTo(RULER - (major ? 8 : 4), y);
+        ctx.lineTo(RULER, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = c.faint;
+      ctx.textBaseline = "top";
+      for (let u = Math.ceil((RULER - ox) / scale / step) * step; X(u) < size.w; u += step) ctx.fillText(`${Math.round(u)}`, Math.round(X(u)) + 3, 2);
+      ctx.save();
+      ctx.rotate(-Math.PI / 2);
+      for (let u = Math.floor((oy - RULER) / scale / step) * step; Y(u) < size.h; u -= step) ctx.fillText(`${Math.round(u)}`, -Math.round(Y(u)) + 3, 2);
+      ctx.restore();
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = c.chrome;
+      ctx.fillRect(0, 0, RULER, RULER);
+    }
+
     if (drag?.kind === "marquee") {
       ctx.setLineDash([3, 3]);
       ctx.strokeStyle = c.select;
@@ -1122,6 +1245,27 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setHistory(fontId, g.history);
         setPen(NO_PEN);
         setSel(target ? contourKeys(g.contours, g.resultContours) : new Set());
+      } catch (err) {
+        useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  };
+
+  // -- Guides (stored by the engine: glyph guides with the glyph, font guides in the font) --
+  const guideAt = (fx: number, fy: number): { scope: GuideScope; index: number } | null => {
+    if (!view) return null;
+    for (const scope of ["glyph", "font"] as const) {
+      const i = guides[scope].findIndex((g) => guideDistance(g, fx, fy, view.scale) <= 4);
+      if (i >= 0) return { scope, index: i };
+    }
+    return null;
+  };
+  const saveGuides = (scope: GuideScope, list: Guide[], _label: string) => {
+    commitChain.current = commitChain.current.then(async () => {
+      try {
+        const g = await engine.setGuides(fontId, glyphName, scope, list);
+        setData(g);
+        setHistory(fontId, g.history);
       } catch (err) {
         useApp.setState({ error: err instanceof Error ? err.message : String(err) });
       }
@@ -1226,15 +1370,28 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const grab = hitTransformBox(selBox, toScreenPt, hover.sx, hover.sy, HIT);
     return grab?.kind === "handle" ? handleCursor(grab.handle) : grab?.kind === "rotate" ? "alias" : grab?.kind === "inside" ? "move" : "default";
   };
+  const guideCursor = (): string | null => {
+    if (!view || !hover) return null;
+    if (drag?.kind === "guide") return drag.at.angle === 0 ? "ns-resize" : drag.at.angle === 90 ? "ew-resize" : "move";
+    if (hover.sy < RULER || hover.sx < RULER) return "default";
+    if (tool !== "selection" && tool !== "direct") return null;
+    const f = toFont(hover.sx, hover.sy);
+    if (hitPoint(hover.sx, hover.sy)) return null;
+    const g = guideAt(f.x, f.y);
+    if (!g) return null;
+    const a = guides[g.scope][g.index].angle;
+    return a === 0 ? "ns-resize" : a === 90 ? "ew-resize" : "move";
+  };
   const cursorStyle =
-    drag?.kind === "pan" ? "grabbing"
+    guideCursor() ??
+    (drag?.kind === "pan" ? "grabbing"
     : spaceDown || tool === "hand" ? "grab"
     : tool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
     : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" || tool === "knife" || tool === "measure" ? "crosshair"
     : tool === "eraser" || tool === "pointReduce" ? "none"
     : tool === "freeTransform" ? freeTransformCursor()
     : tool === "rotate" || tool === "reflect" || tool === "scale" ? (selBox ? "crosshair" : "default")
-    : "default";
+    : "default");
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   return (
@@ -1309,10 +1466,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           onMouseDown={onMouseDown}
           onMouseMove={onMouseMove}
           onMouseUp={onMouseUp}
-          onMouseLeave={() => {
+          onMouseLeave={(e) => {
             setCursor(null);
             setHover(null);
-            if (drag) onMouseUp();
+            if (drag) onMouseUp(e);
           }}
           onDoubleClick={onDoubleClick}
           onKeyDown={onKeyDown}

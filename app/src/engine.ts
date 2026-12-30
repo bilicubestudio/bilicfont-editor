@@ -67,6 +67,14 @@ export type PathOp =
   | "unite" | "minusFront" | "intersect" | "exclude"
   | "removeOverlap" | "addExtrema" | "simplify" | "correctDirection" | "reverse" | "round";
 
+/** An endless guideline through (x, y) at `angle` degrees (0 horizontal, 90 vertical). */
+export interface Guide {
+  x: number;
+  y: number;
+  angle: number;
+}
+export type GuideScope = "glyph" | "font";
+
 export interface GlyphData {
   name: string;
   unicode: number | null;
@@ -80,6 +88,7 @@ export interface GlyphData {
   componentContours: Contour[];
   components: { glyph: string; transform: number[] }[];
   anchors: { name: string; type: string; x: number; y: number }[];
+  guides: Record<GuideScope, Guide[]>;
   history: History;
 }
 
@@ -354,6 +363,8 @@ export const engine = {
   setWidth: (fontId: string, name: string, width: number) => call<GlyphData>("glyph.setWidth", { fontId, name, width }),
   pathOp: (fontId: string, name: string, op: PathOp, opts: { contours?: number[]; layer?: string } = {}) =>
     call<GlyphData & { resultContours: number[] }>("glyph.pathOp", { fontId, name, op, ...opts }),
+  setGuides: (fontId: string, name: string, scope: GuideScope, guides: Guide[]) =>
+    call<GlyphData>("guides.set", { fontId, name, scope, guides }),
   knife: (fontId: string, name: string, path: [number, number][], layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.knife", { fontId, name, path, layer }),
   erase: (fontId: string, name: string, path: [number, number][], width: number, layer?: string) =>

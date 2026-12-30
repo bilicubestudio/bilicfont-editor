@@ -45,6 +45,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Transform panel: X, Y, W, H, rotate, flip | panel | M8 ✅ |
 | Pathfinder: Unite, Minus Front, Intersect, Exclude | panel | M8 ✅ |
 | Remove overlap, Add extrema, Simplify, Correct direction, Reverse, Round | Path menu | M8 ✅ |
+| Guides: drag out of the top ruler (horizontal) or the left ruler (vertical); hold Alt as you let go for a font guide (dashed, in every glyph). Drag a guide with the selection tools to move it, back onto a ruler to delete it | rulers | M9 ✅ |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
 
 ## Modifiers while dragging

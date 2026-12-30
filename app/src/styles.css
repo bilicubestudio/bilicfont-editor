@@ -27,6 +27,7 @@
   --error-rule: #efc6c6;
   --ok: #2e9d4f;
   --glyph-fill: rgba(28, 28, 28, 0.08);
+  --guideline: #c2185b;     /* guidelines: magenta, so they never read as a selection */
   --reference: rgba(28, 28, 28, 0.22);
   --cell: 88px;
 
@@ -65,6 +66,7 @@
   --error-rule: #5c3030;
   --ok: #4fbf6f;
   --glyph-fill: rgba(230, 230, 230, 0.10);
+  --guideline: #e0609a;
   --reference: rgba(230, 230, 230, 0.25);
   color-scheme: dark;
 }

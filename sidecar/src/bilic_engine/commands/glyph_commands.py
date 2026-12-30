@@ -8,7 +8,9 @@ MCP and the AI agent all share one undo stack per font) and emits
 
 from __future__ import annotations
 
+import json
 import math
+import re
 from typing import Any, Callable
 
 from ..model import (
@@ -90,8 +92,82 @@ def _glyph_payload(entry: OpenFont, name: str, layer: str) -> dict[str, Any]:
         n: [contour_to_dict(c) for c in glyph.layers[n]] for n in _layer_names(entry.font) if n != layer
     }
     data["componentContours"] = _component_contours(glyph)
+    data["guides"] = {"glyph": _glyph_guides(glyph), "font": _font_guides(entry.font)}
     data["history"] = entry.history()
     return data
+
+
+# -- guides ------------------------------------------------------------------------
+# A guide is an endless line: a point on it and its angle in degrees (0 = horizontal, 90 = vertical).
+# Font guides live in FontForge's Guide layer as two-point lines, so they are saved and exported to UFO.
+# Glyph guides are JSON between markers in the glyph comment (saved in .sfd and .ufo files): the glyph's
+# persistent data would be simpler, but pickling it crashes the headless FontForge build on save.
+
+_GUIDES = re.compile(r"<bilic-guides>(.*?)</bilic-guides>", re.S)
+
+
+def _clean(v: float) -> float | int:
+    v = round(v, 3) + 0.0  # + 0.0 turns -0.0 into 0.0
+    return int(v) if v == int(v) else v
+
+
+def _glyph_guides(glyph) -> list[dict[str, Any]]:
+    m = _GUIDES.search(glyph.comment or "")
+    try:
+        guides = json.loads(m.group(1)) if m else []
+        return _check_guides(guides)
+    except (ValueError, EngineError):
+        return []
+
+
+def _line_guide(contour) -> dict[str, Any] | None:
+    pts = list(contour)
+    if contour.closed or len(pts) != 2 or not all(p.on_curve for p in pts):
+        return None
+    (x0, y0), (x1, y1) = (pts[0].x, pts[0].y), (pts[1].x, pts[1].y)
+    if math.hypot(x1 - x0, y1 - y0) < 1e-9:
+        return None
+    angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 180
+    angle = round(angle, 4) % 180
+    ux, uy = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    # The point of the line closest to the origin, so the same line always reads the same.
+    along = x0 * ux + y0 * uy
+    return {"x": _clean(x0 - ux * along), "y": _clean(y0 - uy * along), "angle": _clean(angle)}
+
+
+def _font_guides(font) -> list[dict[str, Any]]:
+    return [g for g in (_line_guide(c) for c in font.guide) if g]
+
+
+def _check_guides(guides: Any) -> list[dict[str, Any]]:
+    ok = isinstance(guides, list) and all(
+        isinstance(g, dict) and all(isinstance(g.get(k), (int, float)) and not isinstance(g.get(k), bool)
+                                    for k in ("x", "y", "angle")) for g in guides)
+    if not ok:
+        raise EngineError("guides must be a list of {x, y, angle} numbers", "invalid_params")
+    return [{"x": _clean(g["x"]), "y": _clean(g["y"]), "angle": _clean(g["angle"] % 180)} for g in guides]
+
+
+def _set_font_guides(session: Session, font, guides: list[dict[str, Any]]) -> None:
+    ff = session.fontforge
+    keep = [contour_to_dict(c) for c in font.guide if not _line_guide(c)]
+    layer = contours_to_layer(ff, keep, False) if keep else ff.layer()
+    reach = font.em * 8
+    for g in guides:
+        ux, uy = math.cos(math.radians(g["angle"])), math.sin(math.radians(g["angle"]))
+        c = ff.contour()
+        c.moveTo(g["x"] - ux * reach, g["y"] - uy * reach)
+        c.lineTo(g["x"] + ux * reach, g["y"] + uy * reach)
+        layer += c
+    font.guide = layer
+
+
+def _set_glyph_guides(glyph, guides: list[dict[str, Any]]) -> None:
+    comment = _GUIDES.sub("", glyph.comment or "").rstrip()
+    if guides:
+        blob = "<bilic-guides>" + json.dumps(guides, separators=(",", ":")) + "</bilic-guides>"
+        comment = f"{comment}\n{blob}" if comment else blob
+    glyph.comment = comment
 
 
 # -- reading -------------------------------------------------------------------
@@ -456,6 +532,35 @@ def glyph_erase(session: Session, fontId: str, name: str, path: list, width: flo
     touched = [i for i, c in enumerate(current) if c.get("closed") and c["points"] and touches(c)]
     result = _finish(_minus(ff, [current[i] for i in touched], brush, quadratic)) if touched else []
     return _replace_contours(session, entry, name, layer, current, touched, result, "Erase")
+
+
+@command(
+    "guides.set",
+    "Replace the guidelines of one glyph (scope glyph) or of the whole font (scope font), in one undo step. guides: "
+    "[{x, y, angle}, ...], each an endless line through (x, y) at angle degrees (0 horizontal, 90 vertical). Font "
+    "guides show in every glyph and export to UFO; glyph guides are saved in .sfd files. name: the glyph shown "
+    "(its data is returned)",
+    mutates=True,
+    fontId=Param(str), name=Param(str), scope=Param(str, True, "glyph or font"), guides=Param(list),
+)
+def guides_set(session: Session, fontId: str, name: str, scope: str, guides: list) -> dict[str, Any]:
+    entry = session.get(fontId)
+    glyph = _glyph(entry, name)
+    if scope not in ("glyph", "font"):
+        raise EngineError("scope must be 'glyph' or 'font'", "invalid_params")
+    new = _check_guides(guides)
+    font = entry.font
+    if scope == "font":
+        old = _font_guides(font)
+        apply = lambda value: lambda: _set_font_guides(session, font, value)  # noqa: E731
+        label = "Font guides"
+    else:
+        old = _glyph_guides(glyph)
+        apply = lambda value: lambda: _set_glyph_guides(entry.font[name], value)  # noqa: E731
+        label = f"Guides in {name}"
+    apply(new)()
+    _commit(session, entry, label, [name], apply(old), apply(new))
+    return _glyph_payload(entry, name, DEFAULT_LAYER)
 
 
 @command(
