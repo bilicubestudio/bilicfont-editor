@@ -83,3 +83,23 @@ test("dragging the Tunni line sets both tensions together", () => {
   const far = dragTunni([c], 0, s, -100, 300)[0]; // past the Tunni point: clamped at tension 1
   assert.deepEqual(far.points.slice(1, 3).map((p) => [p.x, p.y]), [[0, 100], [0, 100]]);
 });
+
+test("curvature comb: a quarter circle has even teeth, pointing outward", async () => {
+  const { curvatureComb, curvePieces } = await import("../src/editor/curves.ts");
+  const r = 100;
+  const k = 0.5523 * r;
+  const quarterCircle: Contour = { closed: false, points: [
+    { x: 0, y: 0, type: "move" }, { x: 0, y: k }, { x: r - k, y: r }, { x: r, y: r, type: "curve" },
+  ] }; // centre (100, 0)
+  const comb = curvatureComb(quarterCircle, 1000)[0];
+  const lengths = comb.map((t) => Math.hypot(t.tip.x - t.base.x, t.tip.y - t.base.y));
+  assert.ok(lengths.every((l) => Math.abs(l - 10) < 0.5), lengths.map((l) => l.toFixed(2)).join()); // 1000 / r
+  const mid = comb[12];
+  assert.ok(Math.hypot(mid.tip.x - 100, mid.tip.y) > Math.hypot(mid.base.x - 100, mid.base.y)); // away from the centre
+  // Straight segments have no teeth; a quadratic spline with two off-curves gives two pieces.
+  assert.equal(curvatureComb({ closed: false, points: [{ x: 0, y: 0, type: "move" }, { x: 50, y: 0, type: "line" }] }, 1000).length, 0);
+  const q: Contour = { closed: true, points: [
+    { x: 0, y: 0, type: "qcurve" }, { x: 0, y: 100 }, { x: 100, y: 100 }, { x: 100, y: 0, type: "qcurve" }, { x: 50, y: -50 },
+  ] };
+  assert.equal(curvePieces(q).length, 3);
+});

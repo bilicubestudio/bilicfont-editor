@@ -33,6 +33,7 @@ export type ActionId =
   | "view.actualSize"
   | "view.snap"
   | "view.tunni"
+  | "view.comb"
   | "edit.selectAll"
   | "edit.copy"
   | "edit.cut"
@@ -73,6 +74,7 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "view.actualSize": ["Ctrl+1"],
   "view.snap": ["Ctrl+u"],
   "view.tunni": [],
+  "view.comb": [],
   "edit.selectAll": ["Ctrl+a"],
   "edit.copy": ["Ctrl+c"],
   "edit.cut": ["Ctrl+x"],

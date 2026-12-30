@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { snapPoint, snapTargets } from "../editor/snap";
-import { balanceHandles, cubicSegments, dragTunni, harmonize, tunniLine, type Cubic } from "../editor/curves";
+import { balanceHandles, curvatureComb, cubicSegments, dragTunni, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { inkTraps, roundCorners } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
@@ -221,6 +221,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
   const snapOn = useEditorBus((s) => s.snap);
   const tunniOn = useEditorBus((s) => s.tunni);
+  const combOn = useEditorBus((s) => s.comb);
+  const [combScale, setCombScale] = useState(() => Number(localStorage.getItem("bilic.combScale")) || 1);
   const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
   const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
   const [reduceSize, setReduceSize] = useState(32);
@@ -1000,6 +1002,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.fit": return fit();
       case "view.snap": return useEditorBus.getState().toggleSnap();
       case "view.tunni": return useEditorBus.getState().toggleTunni();
+      case "view.comb": return useEditorBus.getState().toggleComb();
       case "path.balance":
       case "path.harmonize": {
         if (!sel.size) {
@@ -1139,6 +1142,35 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       else ctx.lineTo(X(cursor.x), Y(cursor.y));
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // Curvature comb: teeth outward from each curve, as long as its curvature; their tips joined by a line.
+    if (combOn) {
+      const gain = 4000 * combScale; // font units squared: a 100-unit radius gives 40-unit teeth at scale 1
+      contours.forEach((ct) => {
+        for (const teeth of curvatureComb(ct, gain)) {
+          ctx.fillStyle = c.select;
+          ctx.globalAlpha = 0.08;
+          ctx.beginPath();
+          teeth.forEach((t, i) => (i ? ctx.lineTo(X(t.tip.x), Y(t.tip.y)) : ctx.moveTo(X(t.tip.x), Y(t.tip.y))));
+          for (let i = teeth.length - 1; i >= 0; i--) ctx.lineTo(X(teeth[i].base.x), Y(teeth[i].base.y));
+          ctx.fill();
+          ctx.globalAlpha = 0.35;
+          ctx.strokeStyle = c.select;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          teeth.forEach((t) => {
+            ctx.moveTo(X(t.base.x), Y(t.base.y));
+            ctx.lineTo(X(t.tip.x), Y(t.tip.y));
+          });
+          ctx.stroke();
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          teeth.forEach((t, i) => (i ? ctx.lineTo(X(t.tip.x), Y(t.tip.y)) : ctx.moveTo(X(t.tip.x), Y(t.tip.y))));
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      });
     }
 
     // Tunni lines: handle tip to handle tip, dashed, with a grip at the middle; faint lines to the Tunni point.
@@ -1856,6 +1888,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         ) : null}
         <span className="sep" />
         <NumberField label="Width" value={width} onCommit={commitWidth} />
+        {combOn ? (
+          <NumberField
+            label="Comb"
+            value={combScale}
+            onCommit={(v) => {
+              const s = Math.max(0.05, Math.min(50, Math.round(v * 100) / 100));
+              setCombScale(s);
+              localStorage.setItem("bilic.combScale", String(s));
+            }}
+            title="Height of the curvature comb's teeth, as a factor"
+          />
+        ) : null}
         {tool === "brush" ? (
           <NumberField
             label="Size"

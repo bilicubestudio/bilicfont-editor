@@ -37,10 +37,14 @@ interface EditorBus {
   /** Show Tunni lines on curve segments, with a grip to drag both handles at once. */
   tunni: boolean;
   toggleTunni: () => void;
+  /** Show the curvature comb on every curve. */
+  comb: boolean;
+  toggleComb: () => void;
 }
 
 const SNAP_KEY = "bilic.snap";
 const TUNNI_KEY = "bilic.tunni";
+const COMB_KEY = "bilic.comb";
 
 export const useEditorBus = create<EditorBus>((set, get) => ({
   handler: null,
@@ -49,6 +53,12 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   hasContours: false,
   snap: localStorage.getItem(SNAP_KEY) !== "off",
   tunni: localStorage.getItem(TUNNI_KEY) === "on",
+  comb: localStorage.getItem(COMB_KEY) === "on",
+  toggleComb: () => {
+    const comb = !get().comb;
+    localStorage.setItem(COMB_KEY, comb ? "on" : "off");
+    set({ comb });
+  },
   toggleTunni: () => {
     const tunni = !get().tunni;
     localStorage.setItem(TUNNI_KEY, tunni ? "on" : "off");

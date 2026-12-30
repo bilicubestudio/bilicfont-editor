@@ -130,3 +130,71 @@ export function dragTunni(contours: Contour[], ci: number, s: Cubic, px: number,
   setTension(c, s, t, x);
   return next;
 }
+
+// -- Curvature comb ------------------------------------------------------------------------------
+
+/** Every curved piece of a contour as cubic control points; quadratic splines are split at their implied points. */
+export function curvePieces(c: Contour): Pt[][] {
+  const n = c.points.length;
+  const first = c.points.findIndex(isOn);
+  if (first < 0 || n < 2) return [];
+  const order = c.closed ? Array.from({ length: n + 1 }, (_, i) => c.points[(first + i) % n]) : c.points.slice(first);
+  const out: Pt[][] = [];
+  let start: Pt = order[0];
+  let offs: Pt[] = [];
+  for (let i = 1; i < order.length; i++) {
+    const p = order[i];
+    if (!isOn(p)) {
+      offs.push(p);
+      continue;
+    }
+    if (p.type === "curve" && offs.length === 2) {
+      out.push([start, offs[0], offs[1], p]);
+    } else if (offs.length >= 1 && p.type !== "curve") {
+      // Quadratic spline: between two off-curve points lies an implied on-curve point at their middle.
+      let s = start;
+      offs.forEach((q, k) => {
+        const e = k === offs.length - 1 ? p : { x: (q.x + offs[k + 1].x) / 2, y: (q.y + offs[k + 1].y) / 2 };
+        out.push([s, { x: s.x + (2 / 3) * (q.x - s.x), y: s.y + (2 / 3) * (q.y - s.y) },
+          { x: e.x + (2 / 3) * (q.x - e.x), y: e.y + (2 / 3) * (q.y - e.y) }, e]);
+        s = e;
+      });
+    }
+    start = p;
+    offs = [];
+  }
+  return out;
+}
+
+/** Signed curvature of a cubic at t (positive turning left), with its point and left normal. */
+export function curvatureAt(p: Pt[], t: number): { at: Pt; normal: Pt; k: number } {
+  const u = 1 - t;
+  const at = {
+    x: u * u * u * p[0].x + 3 * u * u * t * p[1].x + 3 * u * t * t * p[2].x + t * t * t * p[3].x,
+    y: u * u * u * p[0].y + 3 * u * u * t * p[1].y + 3 * u * t * t * p[2].y + t * t * t * p[3].y,
+  };
+  const d1 = {
+    x: 3 * u * u * (p[1].x - p[0].x) + 6 * u * t * (p[2].x - p[1].x) + 3 * t * t * (p[3].x - p[2].x),
+    y: 3 * u * u * (p[1].y - p[0].y) + 6 * u * t * (p[2].y - p[1].y) + 3 * t * t * (p[3].y - p[2].y),
+  };
+  const d2 = {
+    x: 6 * u * (p[2].x - 2 * p[1].x + p[0].x) + 6 * t * (p[3].x - 2 * p[2].x + p[1].x),
+    y: 6 * u * (p[2].y - 2 * p[1].y + p[0].y) + 6 * t * (p[3].y - 2 * p[2].y + p[1].y),
+  };
+  const speed = Math.hypot(d1.x, d1.y);
+  if (speed < 1e-9) return { at, normal: { x: 0, y: 0 }, k: 0 };
+  return { at, normal: { x: -d1.y / speed, y: d1.x / speed }, k: (d1.x * d2.y - d1.y * d2.x) / speed ** 3 };
+}
+
+/**
+ * The curvature comb of a contour: for each curved piece, teeth from points on the curve outward (away from the
+ * centre of curvature), as long as the curvature times `gain` (font units squared).
+ */
+export function curvatureComb(c: Contour, gain: number, teeth = 24): { base: Pt; tip: Pt }[][] {
+  return curvePieces(c).map((p) =>
+    Array.from({ length: teeth + 1 }, (_, i) => {
+      const { at, normal, k } = curvatureAt(p, i / teeth);
+      return { base: at, tip: { x: at.x - normal.x * k * gain, y: at.y - normal.y * k * gain } };
+    }),
+  );
+}

@@ -54,6 +54,8 @@ function useMenus(): Menu[] {
   const toggleSnap = useEditorBus((s) => s.toggleSnap);
   const tunni = useEditorBus((s) => s.tunni);
   const toggleTunni = useEditorBus((s) => s.toggleTunni);
+  const comb = useEditorBus((s) => s.comb);
+  const toggleComb = useEditorBus((s) => s.toggleComb);
   const tool = useEditorBus((s) => s.tool);
   const canPathfind = useEditorBus((s) => s.canPathfind);
   const hasContours = useEditorBus((s) => s.hasContours);
@@ -109,6 +111,7 @@ function useMenus(): Menu[] {
         { label: "Actual size", shortcut: label("view.actualSize"), run: act("view.actualSize"), disabled: !editorOpen },
         { label: "Snapping", shortcut: label("view.snap"), run: toggleSnap, checked: snap },
         { label: "Tunni lines", shortcut: label("view.tunni"), run: toggleTunni, checked: tunni },
+        { label: "Curvature comb", shortcut: label("view.comb"), run: toggleComb, checked: comb },
         "sep",
         ...FONT_VIEWS.map(([id, name]): Item => ({
           label: name,
