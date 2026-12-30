@@ -10,6 +10,7 @@ export type ToolId =
   | "deleteAnchor"
   | "anchorPoint"
   | "pointReduce"
+  | "pencil"
   | "rectangle"
   | "ellipse"
   | "knife"
@@ -47,6 +48,7 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "tool.deleteAnchor": ["-"],
   "tool.anchorPoint": ["Shift+c"],
   "tool.pointReduce": ["Shift+b"],
+  "tool.pencil": ["n"],
   "tool.rectangle": ["m"],
   "tool.ellipse": ["l"],
   "tool.knife": ["c"],

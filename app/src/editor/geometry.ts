@@ -508,7 +508,7 @@ export function addAnchor(contours: Contour[], ci: number, node: number, t: numb
  * Handles for one cubic from p0 to p3 that follows `samples` (ordered from p0 to p3), keeping the tangent
  * directions d1 (out of p0) and d2 (out of p3): the two handle lengths by least squares, parameterised by arc length.
  */
-function fitHandles(samples: Pt[], p0: Pt, p3: Pt, d1: Pt, d2: Pt): OutlinePoint[] {
+export function fitHandles(samples: Pt[], p0: Pt, p3: Pt, d1: Pt, d2: Pt): OutlinePoint[] {
   const lens = [0];
   for (let i = 1; i < samples.length; i++) lens.push(lens[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y));
   const total = lens[lens.length - 1] || 1;
@@ -958,7 +958,7 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
 // -- Measure ------------------------------------------------------------------------------
 
 /** A contour flattened into a polyline (closed contours end where they start); handles every curve type. */
-function flattenOutline(c: Contour, steps = 32): Pt[] {
+export function flattenOutline(c: Contour, steps = 32): Pt[] {
   const out: Pt[] = [];
   let at: Pt = { x: 0, y: 0 };
   let start: Pt | null = null;

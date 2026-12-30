@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { snapPoint, snapTargets } from "../editor/snap";
+import { fitPencil } from "../editor/pencil";
 import { contoursToSvg, isOwnSvg, placePasted } from "../editor/clipboard";
 import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge } from "../editor/align";
 import { engine, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
@@ -59,6 +60,7 @@ import {
   Ruler,
   Brush,
   Eraser,
+  Pencil,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   AlignHorizontalSpaceAround, AlignVerticalSpaceAround,
   type LucideIcon,
@@ -109,6 +111,7 @@ const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon: Lucide
   { id: "deleteAnchor", group: "pen", name: "Delete Anchor Point", hint: "click a point to remove it; the curve is refitted", Icon: CircleMinus },
   { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone", Icon: Spline },
   { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
+  { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it", Icon: Pencil },
   { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
   { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
   { id: "knife", group: "cut", name: "Knife", hint: "drag across shapes to cut them; Alt for a straight cut, Alt+Shift snaps to 45°", Icon: Slice },
@@ -204,6 +207,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
   const [reduceSize, setReduceSize] = useState(32);
   const [reduceTol, setReduceTol] = useState(2);
+  const [pencilSmooth, setPencilSmooth] = useState(3); // px: how far the curves may stray from the stroke
   const commitChain = useRef<Promise<unknown>>(Promise.resolve());
 
   // -- loading ------------------------------------------------------------------
@@ -479,7 +483,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
 
-    if (tool === "knife" || tool === "eraser") {
+    if (tool === "knife" || tool === "eraser" || tool === "pencil") {
       setPen(NO_PEN);
       setDrag({ kind: "trail", points: [f] });
       return;
@@ -706,14 +710,15 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       }
       case "trail": {
         const start = drag.points[0];
-        const straight = tool === "knife" ? e.altKey : e.shiftKey;
+        const straight = tool === "knife" ? e.altKey : tool === "eraser" && e.shiftKey;
         if (straight) {
           const snap = tool === "knife" ? e.shiftKey : true;
           setDrag({ ...drag, points: [start, snap ? constrain45(start.x, start.y, f.x, f.y) : f] });
           break;
         }
         const last = drag.points[drag.points.length - 1];
-        if (Math.hypot(f.x - last.x, f.y - last.y) * view.scale >= 3) setDrag({ ...drag, points: [...drag.points, f] });
+        const spacing = tool === "pencil" ? 1.5 : 3; // px; the pencil wants the stroke's detail
+        if (Math.hypot(f.x - last.x, f.y - last.y) * view.scale >= spacing) setDrag({ ...drag, points: [...drag.points, f] });
         break;
       }
       case "shape": {
@@ -790,6 +795,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       if (measure && Math.hypot(measure.b.x - measure.a.x, measure.b.y - measure.a.y) * view.scale < 2) setMeasure(null);
     } else if (drag.kind === "reduce") {
       if (contours !== drag.base) commit(contours, "Reduce points");
+    } else if (drag.kind === "trail" && tool === "pencil") {
+      const drawn = view ? fitPencil(drag.points, pencilSmooth / view.scale, 10 / view.scale) : null;
+      if (drawn) {
+        const next = [...contours, drawn];
+        setSel(contourKeys(next, [contours.length]));
+        commit(next, "Draw with pencil");
+      }
     } else if (drag.kind === "trail") {
       runCut(drag.points);
     } else if (drag.kind === "pen") {
@@ -1603,6 +1615,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         ) : null}
         <span className="sep" />
         <NumberField label="Width" value={width} onCommit={commitWidth} />
+        {tool === "pencil" ? (
+          <NumberField
+            label="Smoothing"
+            value={pencilSmooth}
+            onCommit={(v) => setPencilSmooth(Math.max(0.5, Math.min(30, v)))}
+            title="How far, in screen pixels, the curves may stray from your stroke: higher gives fewer points"
+          />
+        ) : null}
         {tool === "pointReduce" ? (
           <NumberField
             label="Tolerance"
