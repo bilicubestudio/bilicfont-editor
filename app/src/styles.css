@@ -242,6 +242,9 @@ input {
   display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; white-space: nowrap;
 }
 .editor-bar .bar-zone + .bar-zone { border-left: 1px solid var(--bar-sep); }
+.editor-bar fieldset.bar-zone { margin: 0; border-top: 0; border-right: 0; border-bottom: 0; min-width: 0; }
+.editor-bar fieldset.bar-zone:not(.bar-zone + .bar-zone) { border-left: 0; }
+.editor-bar fieldset.bar-zone:disabled > * { opacity: 0.4; }
 .editor-bar .zone-label, .editor-bar .bar-label { color: var(--faint); font-size: 11px; margin-right: 2px; }
 .editor-bar .bar-field { color: var(--faint); font-size: 11px; gap: 4px; }
 .editor-bar .bar-field input, .editor-bar .bar-field select { font-size: 12px; color: var(--ink); }

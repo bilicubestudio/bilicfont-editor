@@ -693,6 +693,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   // The live stroke on open paths: asked of the engine a moment after the paths or the pen stop changing.
   const openIdx = useMemo(() => openPaths(contours), [contours]);
+  // Stroke settings show only where they apply: a stroked path is picked (open, or a closed stroke), the next shape
+  // will be a stroke (Draw as Stroke, the Pencil, an open Pen path in progress), or the Width tool is on.
+  const penOpen = tool === "pen" && !!contours[pen.contour] && !contours[pen.contour].closed;
+  const strokeShown: boolean =
+    tool === "width" ||
+    pickedContours.some((i) => openIdx.includes(i)) ||
+    (!pickedContours.length && (strokeMode || tool === "pencil" || penOpen));
   const strokeAsk = useRef(0);
   useEffect(() => {
     const ask = ++strokeAsk.current;
@@ -1499,8 +1506,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           </span>
           </>
         ) : null}
-        {openIdx.length || strokeMode || tool === "pen" || tool === "pencil" || tool === "width" ? (
-          <span className="bar-zone" role="group" aria-label="Stroke" onMouseDown={keepCanvasFocus}>
+        {/* Always in the bar, so it never jumps; greyed out and locked where it doesn't apply. */}
+        <fieldset
+          className="bar-zone"
+          aria-label="Stroke"
+          disabled={!strokeShown}
+          onMouseDown={keepCanvasFocus}
+          title={strokeShown ? undefined : "Stroke settings apply to strokes: select one, choose Draw as Stroke, or draw with the Pencil"}
+        >
             <span className="zone-label">Stroke</span>
             <NumberField
               label="Weight"
@@ -1555,8 +1568,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             <button onClick={expandStroke} disabled={!openIdx.length} title="Turn the stroke into outlines: the selected stroked paths, or all of them">
               Expand
             </button>
-          </span>
-        ) : null}
+        </fieldset>
         {/* One switch, two jobs: with closed shapes picked it shows and sets what they are; with none, what the next
             closed shape you draw will be. Shift+X does the same from the keyboard. */}
         <span className="bar-zone" role="group" aria-label={pickedKind ? "Selected shapes" : "New shapes"} onMouseDown={keepCanvasFocus}>
