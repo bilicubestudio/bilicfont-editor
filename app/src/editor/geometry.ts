@@ -1415,6 +1415,31 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
 }
 
 /**
+ * The contours to fill, each turned the way its nesting asks: a shape that lies wholly inside an odd number of others
+ * is a counter (a hole), every other shape fills. Filled nonzero, overlapping shapes then both stay filled whichever
+ * way they were drawn, as after Correct Direction; only the editor's view changes, not the contours.
+ */
+export function fillOriented(contours: Contour[]): Contour[] {
+  const area = (r: Pt[]) => r.reduce((a, p, i) => a + p.x * r[(i + 1) % r.length].y - r[(i + 1) % r.length].x * p.y, 0) / 2;
+  const inside = (ring: Pt[], p: Pt) => {
+    let hit = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [a, b] = [ring[i], ring[j]];
+      if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) hit = !hit;
+    }
+    return hit;
+  };
+  const rings = contours.map((c) => flattenOutline(c, 8));
+  return contours.map((c, ci) => {
+    const ring = rings[ci];
+    if (ring.length < 3) return c;
+    const depth = rings.filter((o, oi) => oi !== ci && o.length >= 3 && ring.every((p) => inside(o, p))).length;
+    const want = depth % 2 === 0 ? 1 : -1;
+    return Math.sign(area(ring)) === want ? c : reverseContour(c);
+  });
+}
+
+/**
  * A contour with its counters: the closed contours wholly inside it that run the other way, and so cut holes in it
  * (the inside of an O, the two of a B). A shape inside a counter runs the same way as the outline, so it stays out,
  * as do open paths and shapes that only overlap. A contour that is itself a counter comes alone.

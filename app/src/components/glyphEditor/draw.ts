@@ -6,7 +6,7 @@ import { curvatureComb, cubicSegments, tunniLine } from "../../editor/curves";
 import {
   constrain45,
   ellipseContour, isOn, key, lineCrossings, outlineBounds, rectangleContour, selectedContours, selectionBounds, shapeBox,
-  traceContour, type PenState, type PointKey,
+  fillOriented, traceContour, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
 import { WIDTH_HANDLE_HALF, widthHandleAt } from "../../editor/widthHandle";
@@ -129,7 +129,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.beginPath();
     (data?.componentParts ?? []).forEach((part) => part.forEach((ct) => traceContour(ctx, ct, tx)));
     s.strokePreview.forEach((ct) => traceContour(ctx, ct, tx));
-    contours.forEach((ct) => fills(ct) && traceContour(ctx, ct, tx));
+    fillOriented(contours.filter(fills)).forEach((ct) => traceContour(ctx, ct, tx));
     ctx.fillStyle = c.ink;
     ctx.fill("nonzero");
     drawRulers();
@@ -271,7 +271,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   // The outline: closed shapes are filled, and so is a plain open path (drawn in Shape mode), as if closed, while it
   // stays open. A stroked open path shows as a line over its stroke; a stroke skeleton is drawn dashed.
   ctx.beginPath();
-  contours.forEach((ct) => (fills(ct) || isPlain(ct)) && traceContour(ctx, ct, tx));
+  fillOriented(contours.filter((ct) => fills(ct) || isPlain(ct))).forEach((ct) => traceContour(ctx, ct, tx));
   ctx.fillStyle = c.fill;
   ctx.fill("nonzero");
   ctx.beginPath();
