@@ -112,7 +112,8 @@ export function ToolRail(props: {
         const on = s.tools.includes(tool);
         return (
           <Fragment key={s.id}>
-            {i > 0 && slots[i - 1].group !== s.group ? <span className="rail-sep" aria-hidden="true" /> : null}
+            {/* Two columns run the slots on two to a row, with no separators to leave gaps. */}
+            {!two && i > 0 && slots[i - 1].group !== s.group ? <span className="rail-sep" aria-hidden="true" /> : null}
             <button
               role="radio"
               aria-checked={on}

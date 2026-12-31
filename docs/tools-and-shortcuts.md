@@ -11,7 +11,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 ## Tools
 
 The tool rail left of the canvas shows the tools in one column or two (the toggle at its top; the choice is kept).
-In one column every tool has its own button. In two columns related tools share a slot: Pen with Add, Delete and
+In one column every tool has its own button. In two columns the slots run on two to a row without separators, and related tools share a slot: Pen with Add, Delete and
 Anchor Point; Pencil with Smooth and Point Reduce; Rectangle with Ellipse; Eraser with Scissors and Knife; Rotate with
 Reflect. A slot shows the last tool used from it and has a small mark in its corner; press and hold it, right-click it
 or press the right arrow key for a flyout with all of them and their keys. A tool's key also brings it up in its slot.
