@@ -420,10 +420,41 @@ function EditorStatusSegs() {
         Snap
       </button>
       <button className={`seg seg-button seg-toggle${grid ? " on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={toggleGrid} aria-pressed={grid} title={`Snap to grid (${label("view.grid")})`}>
-        {grid ? `Grid ${gridStep}` : "Grid"}
+        Grid
       </button>
+      {grid ? <GridStepField step={gridStep} /> : null}
       <span className="seg seg-num" title="Zoom">{st.zoom}%</span>
     </>
+  );
+}
+
+/** The grid spacing, typed in the status bar beside the Grid toggle: Enter or leaving the field sets it. */
+function GridStepField({ step }: { step: number }) {
+  const [text, setText] = useState(String(step));
+  useEffect(() => setText(String(step)), [step]);
+  const commit = () => {
+    const v = Number(text);
+    if (Number.isFinite(v) && v > 0) useEditorBus.getState().setGridStep(v);
+    else setText(String(step));
+  };
+  return (
+    <label className="seg seg-grid" title="Grid spacing in font units">
+      <input
+        className="num"
+        value={text}
+        inputMode="numeric"
+        aria-label="Grid spacing"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setText(String(step));
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+    </label>
   );
 }
 

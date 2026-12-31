@@ -58,6 +58,9 @@ function useCursorTheme(): CursorTheme {
 
 const PEN_TOOLS = new Set<Tool>(["pen", "addAnchor", "deleteAnchor", "anchorPoint"]);
 
+/** The Layer list's last entry: copies the outline to the background layer instead of switching to it. */
+const COPY_TO_BACK = "\u0000copy";
+
 export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphName: string }) {
   const fontId = doc.summary.id;
   const { ascent, descent, unitsPerEm, xHeight, capHeight } = doc.summary;
@@ -1345,63 +1348,72 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         <TransformDialog op={numeric.op} origin={numeric.origin} canCopy={wholeContours()} onApply={applyNumeric} onClose={() => setNumeric(null)} />
       ) : null}
       <div className="editor-bar">
-        <button className="back" onClick={closeGlyph} title="Back to the font overview (Esc)">All glyphs</button>
-        <span className="glyph-title">{glyphName}</span>
-        <span className="sep" />
-        <label className="bar-field">
-          Layer
-          <select value={layer} onChange={(e) => setLayer(e.target.value)}>
-            {(layers.length ? layers : [{ name: "Fore", background: false, quadratic: false }]).map((l) => (
-              <option key={l.name} value={l.name}>{l.name === "Fore" ? "Foreground" : l.name === "Back" ? "Background" : l.name}</option>
-            ))}
-          </select>
-        </label>
-        {backLayer ? (
-          <button onClick={copyToBackground} title={`Copy this outline to the ${backLayer.name} layer as a reference`} disabled={!contours.length}>
-            Copy to background
-          </button>
-        ) : null}
-        <span className="sep" />
-        <NumberField label="Width" value={width} onCommit={commitWidth} />
-        {gridOn ? (
-          <NumberField
-            label="Grid"
-            value={gridStep}
-            onCommit={(v) => useEditorBus.getState().setGridStep(v)}
-            title="Grid spacing in font units; points snap to it while Snap to grid is on (View menu)"
-          />
-        ) : null}
-        {combOn ? (
-          <NumberField
-            label="Comb"
-            value={combScale}
-            onCommit={(v) => {
-              const s = Math.max(0.05, Math.min(50, Math.round(v * 100) / 100));
-              setCombScale(s);
-              localStorage.setItem("bilic.combScale", String(s));
-            }}
-            title="Height of the curvature comb's teeth, as a factor"
-          />
-        ) : null}
-        {tool === "brush" ? (
-          <NumberField
-            label="Size"
-            value={brushSize}
-            onCommit={(v) => setBrushSize(Math.max(1, Math.min(1000, Math.round(v))))}
-            title="Brush width in font units; [ and ] step it"
-          />
-        ) : null}
-        {tool === "pencil" || tool === "brush" ? (
-          <NumberField
-            label="Smoothing"
-            value={pencilSmooth}
-            onCommit={(v) => setPencilSmooth(Math.max(0.5, Math.min(30, v)))}
-            title="How far, in screen pixels, the curves may stray from your stroke: higher gives fewer points"
-          />
+        {/* The bar is in zones, each one job: the glyph, the tool's options, the picked points, the stroke, new shapes. */}
+        <span className="bar-zone" role="group" aria-label="Glyph">
+          <button className="back" onClick={closeGlyph} title="Back to the font overview (Esc)">‹ All glyphs</button>
+          <span className="glyph-title">{glyphName}</span>
+          <label className="bar-field" title="Layer being edited; the last entry copies this outline to the background layer as a reference">
+            <select
+              value={layer}
+              aria-label="Layer"
+              onChange={(e) => {
+                if (e.target.value === COPY_TO_BACK) return copyToBackground();
+                setLayer(e.target.value);
+              }}
+            >
+              {(layers.length ? layers : [{ name: "Fore", background: false, quadratic: false }]).map((l) => (
+                <option key={l.name} value={l.name}>{l.name === "Fore" ? "Foreground" : l.name === "Back" ? "Background" : l.name}</option>
+              ))}
+              {backLayer ? (
+                <option value={COPY_TO_BACK} disabled={!contours.length}>{`Copy outline to ${backLayer.name === "Back" ? "background" : backLayer.name}`}</option>
+              ) : null}
+            </select>
+          </label>
+          <NumberField label="Advance" value={width} onCommit={commitWidth} title="Advance width: how far the next glyph starts, in font units" />
+        </span>
+        {combOn || tool === "brush" || tool === "pencil" || tool === "pointReduce" ? (
+          <span className="bar-zone" role="group" aria-label="Tool options">
+          {combOn ? (
+            <NumberField
+              label="Comb"
+              value={combScale}
+              onCommit={(v) => {
+                const s = Math.max(0.05, Math.min(50, Math.round(v * 100) / 100));
+                setCombScale(s);
+                localStorage.setItem("bilic.combScale", String(s));
+              }}
+              title="Height of the curvature comb's teeth, as a factor"
+            />
+          ) : null}
+          {tool === "brush" ? (
+            <NumberField
+              label="Size"
+              value={brushSize}
+              onCommit={(v) => setBrushSize(Math.max(1, Math.min(1000, Math.round(v))))}
+              title="Brush width in font units; [ and ] step it"
+            />
+          ) : null}
+          {tool === "pencil" || tool === "brush" ? (
+            <NumberField
+              label="Smoothing"
+              value={pencilSmooth}
+              onCommit={(v) => setPencilSmooth(Math.max(0.5, Math.min(30, v)))}
+              title="How far, in screen pixels, the curves may stray from your stroke: higher gives fewer points"
+            />
+          ) : null}
+          {tool === "pointReduce" ? (
+            <NumberField
+              label="Tolerance"
+              value={reduceTol}
+              onCommit={(v) => setReduceTol(Math.max(0.1, Math.min(100, v)))}
+              title="How far, in font units, the outline may move when the brush removes points"
+            />
+          ) : null}
+          </span>
         ) : null}
         {selAnchors > 0 ? (
           <span
-            className="bar-group"
+            className="bar-zone"
             role="group"
             aria-label="Selected anchor points"
             // Buttons here don't take the keyboard focus, so tool shortcuts keep reaching the canvas.
@@ -1458,24 +1470,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             <button onClick={() => runCornerRadius(cornerRadius)} title={`Round the selected corners to radius ${cornerRadius}`}>Round</button>
           </span>
         ) : null}
-        <span className="bar-group" role="group" aria-label="Drawing mode" onMouseDown={keepCanvasFocus}>
-          <span className="sep" />
-          <span className="segmented" role="radiogroup" aria-label="Draw closed shapes as">
-            <button role="radio" aria-checked={!strokeMode} className={strokeMode ? "" : "on"} onClick={() => strokeMode && useEditorBus.getState().toggleStrokeMode()} title={`Shape: closed shapes are filled outlines (${label("path.toggleStroke")} switches; on picked closed contours it swaps them)`}>Shape</button>
-            <button role="radio" aria-checked={strokeMode} className={strokeMode ? "on" : ""} onClick={() => !strokeMode && useEditorBus.getState().toggleStrokeMode()} title={`Stroke: closed shapes drawn now are stroke skeletons, stroked with the bar's settings (${label("path.toggleStroke")})`}>Stroke</button>
-          </span>
-        </span>
         {openIdx.length || strokeMode || tool === "pen" || tool === "pencil" || tool === "width" ? (
-          <span
-            className="bar-group"
-            role="group"
-            aria-label="Stroke on open paths"
-            onMouseDown={keepCanvasFocus}
-          >
-            <span className="sep" />
-            <span className="bar-label">Stroke</span>
+          <span className="bar-zone" role="group" aria-label="Stroke" onMouseDown={keepCanvasFocus}>
+            <span className="zone-label">Stroke</span>
             <NumberField
-              label="Width"
+              label="Weight"
               value={strokeStyle.width}
               onCommit={(v) => setStrokeStyle({ width: Math.max(1, Math.min(2000, Math.round(v))) })}
               title="Stroke width in font units (for a flat or oval nib, its long side)"
@@ -1524,19 +1523,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               <input type="checkbox" checked={strokeStyle.preview} onChange={(e) => setStrokeStyle({ preview: e.target.checked })} />
               Preview
             </label>
-            <button onClick={expandStroke} disabled={!openIdx.length} title="Turn the stroke into outlines: the selected open paths, or all of them">
+            <button onClick={expandStroke} disabled={!openIdx.length} title="Turn the stroke into outlines: the selected stroked paths, or all of them">
               Expand
             </button>
           </span>
         ) : null}
-        {tool === "pointReduce" ? (
-          <NumberField
-            label="Tolerance"
-            value={reduceTol}
-            onCommit={(v) => setReduceTol(Math.max(0.1, Math.min(100, v)))}
-            title="How far, in font units, the outline may move when the brush removes points"
-          />
-        ) : null}
+        <span className="bar-zone" role="group" aria-label="New shapes" onMouseDown={keepCanvasFocus}>
+          <span className="zone-label">New shapes</span>
+          <span className="segmented" role="radiogroup" aria-label="Draw new closed shapes as">
+            <button role="radio" aria-checked={!strokeMode} className={strokeMode ? "" : "on"} onClick={() => strokeMode && useEditorBus.getState().toggleStrokeMode()} title={`Closed shapes you draw next are filled outlines. To change shapes already drawn, pick them and press ${label("path.toggleStroke")}.`}>Fill</button>
+            <button role="radio" aria-checked={strokeMode} className={strokeMode ? "on" : ""} onClick={() => !strokeMode && useEditorBus.getState().toggleStrokeMode()} title={`Closed shapes you draw next are stroke paths, stroked with the Stroke settings. To change shapes already drawn, pick them and press ${label("path.toggleStroke")}.`}>Stroke</button>
+          </span>
+        </span>
         <span className="spacer" />
         <button onClick={() => zoomBy(0.8)} title={`Zoom out (${label("view.zoomOut")})`} aria-label="Zoom out">−</button>
         <button onClick={fit} title={`Fit glyph (${label("view.fit")})`}>Fit</button>

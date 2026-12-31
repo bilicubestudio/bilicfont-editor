@@ -37,7 +37,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Tunni lines | View menu | On every curve segment, a dashed line joins the two handle tips; drag its small square grip with a selection tool to lengthen or shorten both handles together, at equal tension. | M11 ✅ |
 | Curvature comb | View menu | Teeth drawn outward from every curve, as long as its curvature, with their tips joined; a jump in the comb shows a seam that Harmonize can smooth. Comb (top bar) sets the height. | M11 ✅ |
 | Glyph preview | `` ` `` (View menu) | The glyph drawn solid, as it sets in text: no points, handles, boxes or other editing marks, metric lines faint. Press again to go back. Ctrl+Y stays redo. | M13 ✅ |
-| Shape / Stroke | `Shift+X` (editor bar) | Shape: closed shapes are filled outlines. Stroke: closed shapes drawn from now on (Pen, Rectangle, Ellipse) are stroke skeletons, drawn dashed and stroked with the bar's Stroke settings like open paths, so a monoline O can be one closed path. Shift+X with closed contours picked swaps them between outline and skeleton; with none picked it switches the mode. Expand turns skeletons into outlines; skeletons not expanded are left out of exported fonts, with a warning. The mark is kept in the font file. | M13 ✅ |
+| New shapes: Fill / Stroke | `Shift+X` (editor bar) | Fill: closed shapes you draw are filled outlines. Stroke: closed shapes drawn from now on (Pen, Rectangle, Ellipse) are stroke skeletons, drawn dashed and stroked with the bar's Stroke settings like open paths, so a monoline O can be one closed path. Shift+X with closed contours picked swaps them between outline and skeleton; with none picked it switches the mode. Expand turns skeletons into outlines; skeletons not expanded are left out of exported fonts, with a warning. The mark is kept in the font file. | M13 ✅ |
 | Balance handles | Path menu | Give both handles of each curve segment touched by the selection the same tension (how far each reaches toward the point where the handle lines meet). | M11 ✅ |
 | Harmonize | Path menu | Slide each selected smooth point along its handles until the curvature is the same on both sides, for a seamless join. The handles stay where they are. | M11 ✅ |
 | Round corners | Side panel, Corners | Round the selected corner points: the corner is cut Size font units along each side and replaced by an arc tangent to both, at any angle; a curved side is split. Smooth points stay. | M11 ✅ |
@@ -57,7 +57,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Nudge 1 unit / 10 units | arrows / Shift+arrows | M2 ✅ |
 | Zoom in / out | `Ctrl+=` / `Ctrl+-` | M8 ✅ |
 | Fit glyph | `Ctrl+0` | M2 ✅ |
-| Advance width: drag the small diamond under the foot of the right-hand line with the selection tools (the pointer shows ↔). The line itself can't be grabbed, so clicks near the right of a glyph don't move it; Width in the editor bar and the Metrics panel set it exactly | canvas | M2, handle M13 |
+| Advance width: drag the small diamond under the foot of the right-hand line with the selection tools (the pointer shows ↔). The line itself can't be grabbed, so clicks near the right of a glyph don't move it; Advance in the editor bar and the Metrics panel set it exactly | canvas | M2, handle M13 |
 | Actual size (1 unit = 1 pixel) | `Ctrl+1` | M8 ✅ |
 | Join two end points | `Ctrl+J` | M8 ✅ |
 | Transform panel: X, Y, W, H, rotate, flip | panel | M8 ✅ |
@@ -144,13 +144,15 @@ With anchor points selected, the editor bar shows **Convert** (corner, smooth) a
 
 ## Stroke on open paths
 
-While the glyph has open paths, or the Pen or Pencil is active, the editor bar shows **Stroke**:
+The editor bar is in zones, each a box of its own: the **glyph** (back to all glyphs, the glyph's name, the layer, and **Advance**, its width), the active tool's options, the picked points (**Convert**, **Handles**, **Anchors**, **Corners**), **Stroke**, and **New shapes** (Fill or Stroke). The layer list ends with **Copy outline to background**. The grid spacing is typed in the status bar, beside the Grid toggle.
 
-- **Width**, **Cap** (butt, round, square) and **Join** (miter, round, bevel).
+While the glyph has open paths or stroke skeletons, Stroke mode is on, or the Pen, Pencil or Width tool is active, the editor bar shows **Stroke**:
+
+- **Weight** (the stroke width), **Cap** (butt, round, square) and **Join** (miter, round, bevel).
 - **Nib**: Round, Flat (a broad calligraphy pen: thick and thin strokes) or Oval. Flat and Oval add **Angle** (degrees) and **Thickness %** (the thin stroke as a share of the width).
 - **Preview** shows the stroke on every open path while you draw and edit it; the path stays editable.
 - **Expand** turns the stroke into outlines: the selected open paths, or all of them when none is selected.
 
 ### Width tool (Shift+W)
 
-Drag across an open path to set the stroke width there: on an anchor, or anywhere along the path (an anchor is added). Between width points the width changes smoothly along the path; an end without one takes the bar's **Width**. Alt+click a width point to remove it. Widths are kept in the font file (as point names), so they survive saving and undo. A path with width points is stroked with a round pen; **Expand** turns it into a smooth closed outline. The outline is the edge of everything the pen sweeps, so a curve much tighter than the stroke still comes out clean, both in the preview and after Expand; where the stroke closes off a gap (say between the legs of an arch) that gap becomes a counter.
+Drag across an open path to set the stroke width there: on an anchor, or anywhere along the path (an anchor is added). Between width points the width changes smoothly along the path; an end without one takes the bar's stroke **Weight**. Alt+click a width point to remove it. Widths are kept in the font file (as point names), so they survive saving and undo. A path with width points is stroked with a round pen; **Expand** turns it into a smooth closed outline. The outline is the edge of everything the pen sweeps, so a curve much tighter than the stroke still comes out clean, both in the preview and after Expand; where the stroke closes off a gap (say between the legs of an arch) that gap becomes a counter.
