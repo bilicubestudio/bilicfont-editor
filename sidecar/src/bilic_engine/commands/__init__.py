@@ -21,6 +21,7 @@ from . import autokern as _autokern  # noqa: F401,E402
 from . import family as _family  # noqa: F401,E402
 from . import master_compat as _master_compat  # noqa: F401,E402
 from . import interpolation as _interpolation  # noqa: F401,E402
+from . import variable_export as _variable_export  # noqa: F401,E402
 from . import quality_commands as _quality_commands  # noqa: F401,E402
 from . import designkit_commands as _designkit_commands  # noqa: F401,E402
 from . import mcp_commands as _mcp_commands  # noqa: F401,E402

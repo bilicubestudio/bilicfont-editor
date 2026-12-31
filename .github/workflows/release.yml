@@ -77,6 +77,8 @@ jobs:
             git
             mingw-w64-ucrt-x86_64-pyinstaller
             mingw-w64-ucrt-x86_64-python-pip
+            mingw-w64-ucrt-x86_64-python-fonttools
+            mingw-w64-ucrt-x86_64-python-brotli
             mingw-w64-ucrt-x86_64-rust
       - name: Cache ccache
         uses: actions/cache@v4
@@ -160,7 +162,7 @@ jobs:
             libfreetype-dev libxml2-dev libglib2.0-dev libpng-dev libjpeg-dev libtiff-dev \
             libgif-dev libspiro-dev libuninameslist-dev libwoff-dev \
             libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf file
-          python -m pip install pyinstaller "anthropic>=2.25"
+          python -m pip install pyinstaller "anthropic>=2.25" "fonttools>=4.50" brotli
       - name: Cache ccache
         uses: actions/cache@v4
         with:
@@ -228,7 +230,7 @@ jobs:
           brew install cmake ninja ccache pkg-config gettext glib freetype libpng jpeg-turbo \
             libtiff giflib libxml2 libspiro libuninameslist woff2
           echo "$(brew --prefix gettext)/bin" >> "$GITHUB_PATH"
-          python -m pip install pyinstaller "anthropic>=2.25"
+          python -m pip install pyinstaller "anthropic>=2.25" "fonttools>=4.50" brotli
       - name: Signing identity
         if: env.APPLE_CERTIFICATE != ''
         env:

@@ -84,7 +84,7 @@ See [scripts/windows/README.md](scripts/windows/README.md).
 The [Release workflow](.github/workflows/README.md#release-releaseyml) builds and publishes them when a version tag is pushed. To build the Windows installer locally after building FontForge:
 
 ```powershell
-C:\msys64\ucrt64\bin\python.exe sidecar\packaging\build_engine.py   # needs pyinstaller and anthropic in that Python
+C:\msys64\ucrt64\bin\python.exe sidecar\packaging\build_engine.py   # needs pyinstaller, anthropic, fonttools and brotli in that Python
 cd app
 npx tauri build --bundles msi --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.unsigned.conf.json
 ```

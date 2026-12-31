@@ -24,6 +24,8 @@ The installers bundle the following components. Their full license texts ship wi
 | OpenSSL, mpdecimal, PCRE2, libyaml | Python standard library and GLib | Apache-2.0, BSD-2-Clause, BSD-3-Clause, MIT |
 | GCC runtime (libgcc, libstdc++, winpthreads) | compiler runtime (Windows) | GPL-3.0 with the GCC Runtime Library Exception, MIT/BSD |
 | Anthropic Python SDK and its dependencies (httpx2, httpcore2, pydantic, pydantic-core, anyio, jiter, h11, idna, sniffio, typing-extensions, truststore, docstring-parser, opentelemetry-api, ...) | AI designer | MIT, BSD-3-Clause, Apache-2.0, PSF |
+| [fontTools](https://github.com/fonttools/fonttools) | variable font export | MIT |
+| Brotli (Python module) | WOFF2 compression of variable fonts | MIT |
 | [Tauri](https://tauri.app) and its Rust dependencies | app shell | MIT or Apache-2.0 |
 | React, zustand and the other npm packages of the UI | user interface | MIT |
 | [Lucide](https://lucide.dev) (`lucide-react`) | tool and panel icons | ISC |

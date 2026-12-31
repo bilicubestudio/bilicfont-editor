@@ -13,6 +13,9 @@ interface FamilyState {
   /** The last compatibility check of each family. */
   compat: Record<string, CompatReport>;
   setCompat: (report: CompatReport) => void;
+  /** The result of the last variable font export of each family, shown in the Masters panel. */
+  exported: Record<string, string>;
+  setExported: (familyId: string, text: string) => void;
 }
 
 export const useFamily = create<FamilyState>((set, get) => ({
@@ -27,6 +30,8 @@ export const useFamily = create<FamilyState>((set, get) => ({
   },
   compat: {},
   setCompat: (report) => set((s) => ({ compat: { ...s.compat, [report.familyId]: report } })),
+  exported: {},
+  setExported: (familyId, text) => set((s) => ({ exported: { ...s.exported, [familyId]: text } })),
   put: (family) =>
     set((s) => {
       const byFont = { ...s.byFont };
@@ -40,7 +45,7 @@ export const useFamily = create<FamilyState>((set, get) => ({
 export function useFontFamily(fontId: string) {
   const fam = useFamily((s) => s.byFont[fontId]);
   useEffect(() => {
-    if (fam === undefined) useFamily.getState().load(fontId);
+    if (fontId && fam === undefined) useFamily.getState().load(fontId);
   }, [fam, fontId]);
   return fam ?? null;
 }

@@ -35,7 +35,15 @@ def _mark_changed(session: Session, entry: OpenFont, **details: Any) -> None:
 @command("engine.info", "Engine and FontForge versions, and the list of commands")
 def engine_info(session: Session) -> dict[str, Any]:
     ff = session.fontforge
-    return {"engineVersion": __version__, "fontforgeVersion": ff.version(), "commands": REGISTRY.names()}
+    try:  # variable font export (M15) needs fontTools, and brotli for WOFF2
+        import brotli  # noqa: F401
+        import fontTools
+
+        variable = fontTools.version
+    except ImportError:
+        variable = None
+    return {"engineVersion": __version__, "fontforgeVersion": ff.version(), "commands": REGISTRY.names(),
+            "variableFonts": variable}
 
 
 @command("engine.commands", "Describe every command with its parameter schema", mcp=False)

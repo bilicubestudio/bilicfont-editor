@@ -11,6 +11,8 @@ import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
 import { centerInWidth, useSpacingDialog } from "./SpacingDialog";
 import { useKernTab } from "./KerningPanel";
+import { exportVariableFont } from "./MastersPanel";
+import { useFontFamily } from "../family";
 import { usePalette } from "../palette";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
@@ -76,6 +78,7 @@ export function useMenus(): Menu[] {
   const marked = !!doc?.grid?.glyphs.some((g) => g.color && targets.includes(g.name));
   const history = doc?.history;
   const hasDoc = !!doc;
+  const family = useFontFamily(activeId ?? "");
   const hasGlyphs = !!doc?.grid?.glyphs.length;
   const act = (id: ActionId) => () => sendEditorCommand({ kind: "action", id });
   const panel = (id: PanelId) => () => useDock.getState().reveal(id, true);
@@ -329,6 +332,15 @@ export function useMenus(): Menu[] {
       items: [
         { label: "Masters…", run: panel("masters"), disabled: !hasDoc },
         { label: "Open family (.designspace)…", run: () => openFont() },
+        {
+          label: "Export variable font…",
+          run: () => {
+            if (!family) return;
+            panel("masters")();
+            exportVariableFont(family);
+          },
+          disabled: !family || family.masters.length < 2 || family.masters.some((m) => !m.fontId),
+        },
       ],
     },
     {

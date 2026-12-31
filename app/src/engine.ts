@@ -611,6 +611,11 @@ export const engine = {
     call<Preview & { location: Record<string, number>; incompatible: string[] }>("family.preview", { familyId, text, location, kerning }),
   familyExportInstance: (familyId: string, path: string, target: { instance?: string; location?: Record<string, number>; name?: string }) =>
     call<{ path: string; format: string; style: string; skipped: string[] }>("family.exportInstance", { familyId, path, ...target }),
+  familyExportVariable: (familyId: string, path: string) =>
+    call<{ path: string; format: string; size: number; axes: string[]; instances: string[]; static: string[]; warnings: string[] }>(
+      "family.exportVariable",
+      { familyId, path },
+    ),
   familySave: (familyId: string, path?: string) => call<Family>("family.save", { familyId, path }),
   familyOpen: (path: string) => call<Family & { fonts: (FontSummary & { alreadyOpen?: boolean })[]; alreadyOpen?: boolean }>("family.open", { path }),
   kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),

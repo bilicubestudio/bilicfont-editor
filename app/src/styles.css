@@ -1060,3 +1060,6 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .compat-ok { color: var(--faint); font-size: 11px; margin: 0; }
 .axis-sliders { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
+
+/* Long file names and glyph lists in the Masters panel wrap instead of widening it. */
+.masters .dock-hint { overflow-wrap: anywhere; }

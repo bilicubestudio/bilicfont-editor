@@ -20,6 +20,12 @@ try:
 except ImportError:
     print("warning: the anthropic package is not installed; the AI designer will be unavailable")
 
+# Variable font export (M15): fontTools loads its table modules by name, so all of them are listed; brotli for WOFF2.
+import fontTools  # noqa: E402,F401  (required)
+import brotli  # noqa: E402,F401  (required)
+
+hidden += collect_submodules("fontTools") + ["brotli"]
+
 a = Analysis(
     [str(SIDECAR / "packaging" / "engine_main.py")],
     pathex=[str(SIDECAR / "src")],

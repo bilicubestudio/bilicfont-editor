@@ -43,6 +43,7 @@ def smoke_test(exe: Path) -> None:
         ("designkit.start", {"fontId": "f1", "archetype": "geometric-sans"}),
         ("qa.report", {"fontId": "f1"}),
         ("agent.status", {}),
+        ("engine.info", {}),
     ]
     results = {}
     try:
@@ -70,6 +71,8 @@ def smoke_test(exe: Path) -> None:
         raise SystemExit("smoke test failed")
     if not sdk:
         raise SystemExit("smoke test failed: the anthropic package was not bundled")
+    if not results["engine.info"].get("variableFonts"):
+        raise SystemExit("smoke test failed: fontTools or brotli was not bundled (variable font export)")
 
 
 def _copy_tree_files(src: Path, dest: Path) -> int:

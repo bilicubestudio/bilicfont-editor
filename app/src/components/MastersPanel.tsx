@@ -186,6 +186,7 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
         </button>
       </div>
       <Instances fam={fam} update={update} />
+      <VariableFont fam={fam} />
 
       <Compatibility fam={fam} />
 
@@ -291,6 +292,51 @@ function Compatibility({ fam }: { fam: Family }) {
   );
 }
 
+/** Export the family as one variable font (.ttf or .woff2); the result is kept for the panel to show. */
+export async function exportVariableFont(fam: Family) {
+  const base = fam.masters.find((m) => m.isDefault)?.path;
+  const file = `${fam.familyName.replace(/\s+/g, "")}-VF.ttf`;
+  const path = await save({
+    defaultPath: base ? `${dirOf(base)}${sep(base)}${file}` : file,
+    filters: [
+      { name: "Variable TrueType", extensions: ["ttf"] },
+      { name: "Variable web font", extensions: ["woff2"] },
+    ],
+  });
+  if (!path) return;
+  const r = await useApp.getState().run("Exporting variable font", () => engine.familyExportVariable(fam.id, path));
+  if (!r) return;
+  const kb = Math.max(1, Math.round(r.size / 1024));
+  const parts = [`Variable font exported: ${r.path.split(/[\\/]/).pop()} (${kb} KB, ${r.instances.length} named instances).`];
+  if (r.static.length)
+    parts.push(`${r.static.length} glyphs do not match every master and keep the default master's outline: ${r.static.slice(0, 10).join(", ")}${r.static.length > 10 ? " …" : ""}`);
+  parts.push(...r.warnings.map((w) => w[0].toUpperCase() + w.slice(1) + "."));
+  useFamily.getState().setExported(fam.id, parts.join(" "));
+}
+
+/** One variable font from all the masters. */
+function VariableFont({ fam }: { fam: Family }) {
+  const note = useFamily((s) => s.exported[fam.id]);
+  if (fam.masters.length < 2) return null;
+  const closed = fam.masters.filter((m) => !m.fontId).length;
+  return (
+    <>
+      <div className="masters-head">
+        <h4>Variable font</h4>
+      </div>
+      <p className="dock-hint">
+        One font holding every style between the masters, with the masters and instances as named styles. TrueType outlines; .woff2 for the web.
+      </p>
+      <div className="master-row">
+        <button onClick={() => exportVariableFont(fam)} disabled={closed > 0} title={closed ? "Open every master first" : "Export the family as a variable font"}>
+          Export variable font…
+        </button>
+      </div>
+      {note ? <p className="dock-hint">{note}</p> : null}
+    </>
+  );
+}
+
 const WEIGHTS: [number, string][] = [
   [100, "Thin"], [200, "ExtraLight"], [300, "Light"], [400, "Regular"], [500, "Medium"], [600, "SemiBold"], [700, "Bold"], [800, "ExtraBold"], [900, "Black"],
 ];
@@ -328,7 +374,7 @@ function Instances({ fam, update }: { fam: Family; update: (changes: Parameters<
       setNote(
         r.skipped.length
           ? `${inst.name} exported. ${r.skipped.length} glyphs do not match every master and were taken from the default master: ${r.skipped.slice(0, 10).join(", ")}${r.skipped.length > 10 ? " …" : ""}`
-          : `${inst.name} exported to ${r.path}.`,
+          : `${inst.name} exported: ${r.path.split(/[\\/]/).pop()}.`,
       );
   };
   return (
