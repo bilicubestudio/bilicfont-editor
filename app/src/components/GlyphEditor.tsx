@@ -16,6 +16,7 @@ import { alignObjectCount, alignSelection, distributeSelection, type AlignEdge }
 import { engine, type GlyphAnchor, type GlyphBackground, type GlyphComponent, type StrokeJoin, type Contour, type GlyphData, type Guide, type GuideScope, type LayerInfo } from "../engine";
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
+import PreviewStrip from "./PreviewStrip";
 import { DockPortals } from "../dock/DockPortals";
 import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
@@ -72,6 +73,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const fontId = doc.summary.id;
   const { ascent, descent, unitsPerEm, xHeight, capHeight } = doc.summary;
   const closeGlyph = useApp((s) => s.closeGlyph);
+  const openGlyph = useApp((s) => s.openGlyph);
   const setHistory = useApp((s) => s.setHistory);
   const revision = useApp((s) => s.revisions[revisionKey(fontId, glyphName)] ?? 0);
 
@@ -1800,6 +1802,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         ) : null}
       </div>
       </div>
+      {data ? (
+        <PreviewStrip doc={doc} glyphName={glyphName} contours={contours} componentContours={data.componentContours} width={width} open={openGlyph} />
+      ) : null}
     </section>
   );
 }

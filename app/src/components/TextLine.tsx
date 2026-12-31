@@ -8,10 +8,12 @@ interface Props {
   selected?: number | null;
   onGlyph?: (index: number, open: boolean) => void;
   boxes?: boolean;
+  /** A glyph name to draw in the selection colour (the glyph being edited). */
+  current?: string;
 }
 
 /** One laid-out line of the preview, drawn as SVG in font units. */
-export default function TextLine({ preview, line, size, selected = null, onGlyph, boxes = false }: Props) {
+export default function TextLine({ preview, line, size, selected = null, onGlyph, boxes = false, current }: Props) {
   const { ascent, descent, unitsPerEm, paths } = preview;
   const l = preview.lines[line];
   if (!l) return null;
@@ -42,7 +44,7 @@ export default function TextLine({ preview, line, size, selected = null, onGlyph
               />
             ) : null}
             <path
-              className={g.missing ? "missing" : undefined}
+              className={[g.missing ? "missing" : "", current && g.name === current ? "current" : ""].filter(Boolean).join(" ") || undefined}
               d={paths[g.name]}
               transform="scale(1,-1)"
               onMouseDown={onGlyph ? () => onGlyph(i, false) : undefined}

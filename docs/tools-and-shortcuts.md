@@ -136,6 +136,8 @@ A Unicode value another glyph already has asks before moving it over; the other 
 
 ## Layout
 
+A text strip under the glyph canvas shows a line of text in the font (default `Hamburgefonstiv`; type your own, `/name` for a glyph by name such as `/a.alt`). The glyph being edited is drawn in blue from the editor's own outline, so the strip follows every drag before anything is saved, and the glyphs after it move when its width changes. Spacing and kerning come from the engine, as in the Preview tab. Click another glyph in the strip to edit it; the chevron folds the strip. The text and whether the strip is shown are remembered (M13 ✅).
+
 Tools sit in a vertical sidebar left of the glyph canvas. The menu bar (File, Edit, View, Tools, Path, Glyph, Window, Help) lists every command with its shortcut.
 
 Panels sit in a dock on the right edge of the workspace, beside the canvas rather than over it. Panels are grouped as tabs (by default Transform | Align | Pathfinder, Path | Offset | Corners, Components | Anchors, Background, Glyph, Font | Metrics). Font, Metrics and Glyph are always there; the editing panels join while a glyph is open. A panel that has nothing to act on stays in place and says what to select. In the dock:

@@ -253,7 +253,7 @@ input {
 .grid-empty { padding: 40px 24px; color: var(--muted); }
 
 /* Glyph editor ---------------------------------------------------------------- */
-.editor { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; }
+.editor { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
 .editor-bar {
   display: flex; align-items: center; gap: 4px; flex-wrap: wrap; row-gap: 2px;
   min-height: 32px; padding: 3px 8px; background: var(--bar); border-bottom: 1px solid var(--rule);
@@ -394,6 +394,15 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .text-line { display: block; overflow: visible; }
 .text-line path { fill: var(--ink); }
 .text-line path.missing { fill: var(--faint); }
+.text-line path.current { fill: var(--select); }
+/* The text strip under the glyph editor. */
+.preview-strip { display: flex; flex-direction: column; border-top: 1px solid var(--rule); background: var(--canvas); min-width: 0; }
+.preview-strip .strip-bar { display: flex; align-items: center; gap: 4px; padding: 3px 8px; background: var(--bar); border-bottom: 1px solid var(--rule); }
+.preview-strip.folded .strip-bar { border-bottom: 0; }
+.preview-strip .strip-text { flex: 1; min-width: 0; max-width: 420px; height: 22px; }
+.preview-strip .strip-toggle { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; }
+.preview-strip .strip-stage { overflow-x: auto; overflow-y: hidden; padding: 6px 12px; height: 92px; box-sizing: border-box; }
+.preview-strip .strip-stage path { cursor: pointer; }
 .text-line .advance-box { fill: transparent; stroke: var(--guide); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .text-line .advance-box:hover { fill: var(--cell-hover); }
 .text-line .advance-box.selected { fill: var(--select-soft); stroke: var(--select); }
