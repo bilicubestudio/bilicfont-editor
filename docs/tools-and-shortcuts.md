@@ -14,7 +14,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 |---|---|---|---|
 | Selection | `V` | Click a contour (its outline or its inside) to select the whole contour; Shift adds or removes; drag to move; Alt+drag duplicates; a marquee selects every contour it touches. | M8 ✅ |
 | Direct Selection | `A` | Select and move points and handles; Shift adds; double-click an anchor makes it smooth; Alt+drag a handle breaks a smooth point. | M8 ✅ |
-| Pen | `P` | Click for corners, drag for curves, click the first point to close. Shift keeps lines and handles at 45° steps. | M2, M8 ✅ |
+| Pen | `P` | Click for corners, drag for curves, click the first point to close. Click the last point to make it a corner so the next segment is straight; drag out of it for a new outgoing handle alone. Shift keeps lines and handles at 45° steps (the preview follows). Alt while dragging breaks the handle so only the outgoing side moves. Hold Ctrl to move points with Direct Selection without leaving the pen. The cursor's badge shows what a click does: × new path, / carry on an open path, ○ close, ^ corner. | M2, M8 ✅, M13 |
 | Rectangle | `M` | Drag a rectangle. Shift makes a square, Alt draws from the center. Clockwise, like every outer contour. | M8 ✅ |
 | Ellipse | `L` | Drag an ellipse. Shift makes a circle, Alt draws from the center. On-curve points sit on the extrema. | M8 ✅ |
 | Hand | `H` | Drag to pan. Holding `Space` gives the hand in any tool. | M8 ✅ |
@@ -66,6 +66,8 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Snap to grid: points, handles, pen clicks and new shapes land on a grid (spacing in font units, the Grid field in the top bar, default 10); guides, metrics and points still win when they are within reach | `Ctrl+'` (View menu) | M12 ✅ |
 | Move at 45°: Shift while dragging points keeps the move horizontal, vertical or diagonal | `Shift` + drag | M12 ✅ |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
+
+Ctrl+W in the glyph editor closes the glyph and goes back to the grid; in the font window it closes the font.
 
 ## Managing glyphs
 

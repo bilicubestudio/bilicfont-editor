@@ -7,7 +7,7 @@ import { constrainMove } from "../../editor/snap";
 import { continueStroke, fitPencil } from "../../editor/pencil";
 import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
-  moveSelection, nearestOnContour, penAdd, penClose, penDrag, pullHandles, rectangleContour, reducePoints,
+  moveSelection, nearestOnContour, penAdd, penClose, penCorner, penDrag, pullHandles, rectangleContour, reducePoints,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { boxCenter, hitTransformBox, type Box, type Transform } from "../../editor/transform";
@@ -282,6 +282,14 @@ const onMouseDown = (e: React.MouseEvent) => {
       commit(r.contours, "Close contour");
       return;
     }
+    if (active && !active.closed && hit && hit[0] === pen.contour && hit[1] === active.points.length - 1) {
+      // The last point: drop its outgoing handle (a corner, so the next segment is straight); drag for a new one.
+      const r = penCorner(contours, pen);
+      setPen(r.pen);
+      if (r.contours !== contours) commit(r.contours, "Corner point");
+      setDrag({ kind: "pen", sx, sy, dragging: false, outOnly: true });
+      return;
+    }
     if (pen.contour < 0 && hit) {
       // Continue an open contour from its last point.
       const c = contours[hit[0]];
@@ -437,7 +445,7 @@ const onMouseMove = (e: React.MouseEvent) => {
         const c = contours[pen.contour];
         const p = c?.points[c.points.length - 1];
         const at = e.shiftKey && p ? constrain45(p.x, p.y, f.x, f.y) : f;
-        const r = penDrag(contours, pen, at.x, at.y);
+        const r = penDrag(contours, pen, at.x, at.y, !!drag.outOnly || e.altKey);
         setContours(r.contours);
         setPen(r.pen);
         if (!drag.dragging) setDrag({ ...drag, dragging: true });
@@ -520,7 +528,7 @@ const onMouseUp = (e: React.MouseEvent) => {
   } else if (drag.kind === "trail") {
     runCut(drag.points);
   } else if (drag.kind === "pen") {
-    commit(contours, "Draw");
+    if (!drag.outOnly) commit(contours, "Draw");
   } else if (drag.kind === "width" && width !== drag.base) {
     commitWidth(width);
   } else if (drag.kind === "marquee") {

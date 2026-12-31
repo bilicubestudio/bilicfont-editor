@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { DIRECT_CURSOR, SELECTION_CURSOR, penCursor } from "../editor/cursors";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { inkTraps, roundCorners } from "../editor/corners";
@@ -37,6 +38,8 @@ function strokeMeetsOpenPath(contours: Contour[], points: Pt[], reach: number): 
 /** Images read for backgrounds, by file: glyph updates don't read the same file again. */
 const imageCache = new Map<string, string>();
 
+const PEN_TOOLS = new Set<Tool>(["pen", "addAnchor", "deleteAnchor", "anchorPoint"]);
+
 export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphName: string }) {
   const fontId = doc.summary.id;
   const { ascent, descent, unitsPerEm, xHeight, capHeight } = doc.summary;
@@ -57,6 +60,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [sel, setSel] = useState<Set<PointKey>>(new Set());
   const [tool, setTool] = useState<Tool>("direct");
   const [altDown, setAltDown] = useState(false);
+  const [shiftDown, setShiftDown] = useState(false);
+  const [ctrlDown, setCtrlDown] = useState(false);
+  // Holding Ctrl in a pen tool works as Direct Selection, as in Illustrator; a drag keeps the tool it began with.
+  const dragTool = useRef<Tool | null>(null);
   const [pen, setPen] = useState<PenState>(NO_PEN);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
@@ -440,6 +447,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const onKeyDown = (e: React.KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === "Alt") setAltDown(true);
+    if (e.key === "Shift") setShiftDown(true);
+    if (e.key === "Control" || e.key === "Meta") setCtrlDown(true);
     if (e.key === " ") {
       setSpaceDown(true);
       e.preventDefault();
@@ -536,6 +545,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const onKeyUp = (e: React.KeyboardEvent) => {
     if (e.key === " ") setSpaceDown(false);
     if (e.key === "Alt") setAltDown(false);
+    if (e.key === "Shift") setShiftDown(false);
+    if (e.key === "Control" || e.key === "Meta") setCtrlDown(false);
   };
 
   // -- drawing ------------------------------------------------------------------
@@ -544,9 +555,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     [data],
   );
 
+  const effTool: Tool =
+    drag && dragTool.current ? dragTool.current : ctrlDown && PEN_TOOLS.has(tool) ? "direct" : tool;
+
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong
     });
   });
 
@@ -1045,7 +1059,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (!view || !hover) return null;
     if (drag?.kind === "guide") return drag.at.angle === 0 ? "ns-resize" : drag.at.angle === 90 ? "ew-resize" : "move";
     if (hover.sy < RULER || hover.sx < RULER) return "default";
-    if (tool !== "selection" && tool !== "direct") return null;
+    if (effTool !== "selection" && effTool !== "direct") return null;
     const f = toFont(hover.sx, hover.sy);
     if (hitPoint(hover.sx, hover.sy)) return null;
     const g = guideAt(f.x, f.y);
@@ -1053,21 +1067,57 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const a = guides[g.scope][g.index].angle;
     return a === 0 ? "ns-resize" : a === 90 ? "ew-resize" : "move";
   };
+  // The pen's badge says what a click does here: close the path, make the last point a corner, carry on an open
+  // path from its end, or start a new one.
+  const penBadgeCursor = () => {
+    const at = hover && !drag ? hitPoint(hover.sx, hover.sy) : null;
+    const active = contours[pen.contour];
+    if (active && !active.closed) {
+      if (at && at[0] === pen.contour && at[1] === 0 && active.points.length > 1) return penCursor("close");
+      if (at && at[0] === pen.contour && at[1] === active.points.length - 1) return penCursor("corner");
+      return penCursor();
+    }
+    if (at && !contours[at[0]].closed && at[1] === contours[at[0]].points.length - 1) return penCursor("continue");
+    return penCursor("start");
+  };
   const cursorStyle =
     guideCursor() ??
     (drag?.kind === "pan" ? "grabbing"
-    : spaceDown || tool === "hand" ? "grab"
-    : tool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
-    : tool === "pen" || tool === "rectangle" || tool === "ellipse" || tool === "addAnchor" || tool === "deleteAnchor" || tool === "knife" || tool === "measure" ? "crosshair"
-    : tool === "eraser" || tool === "pointReduce" || tool === "brush" ? "none"
-    : tool === "freeTransform" ? freeTransformCursor()
-    : tool === "rotate" || tool === "reflect" || tool === "scale" ? (selBox ? "crosshair" : "default")
+    : spaceDown || effTool === "hand" ? "grab"
+    : effTool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
+    : effTool === "selection" ? SELECTION_CURSOR
+    : effTool === "direct" ? DIRECT_CURSOR
+    : effTool === "pen" ? penBadgeCursor()
+    : effTool === "addAnchor" ? penCursor("plus")
+    : effTool === "deleteAnchor" ? penCursor("minus")
+    : effTool === "anchorPoint" ? penCursor("corner")
+    : effTool === "rectangle" || effTool === "ellipse" || effTool === "knife" || effTool === "measure" ? "crosshair"
+    : effTool === "eraser" || effTool === "pointReduce" || effTool === "brush" ? "none"
+    : effTool === "freeTransform" ? freeTransformCursor()
+    : effTool === "rotate" || effTool === "reflect" || effTool === "scale" ? (selBox ? "crosshair" : "default")
     : "default");
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
-  const { onMouseDown, onMouseMove, onMouseUp, onDoubleClick } = createMouseHandlers({
-    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
+  const mouse = createMouseHandlers({
+    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn, view, width, zoomAt
   });
+  const syncMods = (e: React.MouseEvent) => {
+    if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);
+    if ((e.ctrlKey || e.metaKey) !== ctrlDown) setCtrlDown(e.ctrlKey || e.metaKey);
+  };
+  const onMouseDown = (e: React.MouseEvent) => {
+    dragTool.current = effTool;
+    mouse.onMouseDown(e);
+  };
+  const onMouseMove = (e: React.MouseEvent) => {
+    syncMods(e);
+    mouse.onMouseMove(e);
+  };
+  const onMouseUp = (e: React.MouseEvent) => {
+    mouse.onMouseUp(e);
+    dragTool.current = null;
+  };
+  const { onDoubleClick } = mouse;
 
   return (
     <section className="editor">
@@ -1179,6 +1229,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           onBlur={() => {
             setSpaceDown(false);
             setAltDown(false);
+            setShiftDown(false);
+            setCtrlDown(false);
           }}
           aria-label={`Outline of ${glyphName}`}
         />

@@ -129,10 +129,12 @@ function useShortcuts() {
         e: exportFont,
       };
       if (key === "w") {
-        const id = useApp.getState().activeId;
+        // In the glyph editor Ctrl+W closes the glyph and goes back to the grid; in the font window it closes the font.
+        const { activeId: id, docs: all, closeGlyph } = useApp.getState();
         if (id) {
           e.preventDefault();
-          closeFont(id);
+          if (all[id]?.editing) closeGlyph();
+          else closeFont(id);
         }
         return;
       }

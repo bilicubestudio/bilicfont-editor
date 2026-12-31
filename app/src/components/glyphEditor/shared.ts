@@ -22,7 +22,7 @@ export type Drag =
   | { kind: "marquee"; sx: number; sy: number; ex: number; ey: number; additive: boolean }
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   | { kind: "width"; base: number }
-  | { kind: "pen"; sx: number; sy: number; dragging: boolean }
+  | { kind: "pen"; sx: number; sy: number; dragging: boolean; outOnly?: boolean }
   // Knife and Eraser: the path dragged so far, in font units.
   | { kind: "trail"; points: Pt[] }
   | { kind: "measure" }

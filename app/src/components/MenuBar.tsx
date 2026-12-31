@@ -94,7 +94,10 @@ function useMenus(): Menu[] {
         { label: "Save as…", shortcut: "Ctrl+Shift+S", run: saveFontAs, disabled: !hasDoc },
         { label: "Export…", shortcut: "Ctrl+E", run: exportFont, disabled: !hasDoc },
         "sep",
-        { label: "Close font", shortcut: "Ctrl+W", run: () => activeId && closeFont(activeId), disabled: !hasDoc },
+        ...(doc?.editing
+          ? [{ label: `Close ${doc.editing}`, shortcut: "Ctrl+W", run: () => useApp.getState().closeGlyph() }]
+          : []),
+        { label: "Close font", shortcut: doc?.editing ? undefined : "Ctrl+W", run: () => activeId && closeFont(activeId), disabled: !hasDoc },
         "sep",
         { label: "Exit", run: () => getCurrentWindow().close() },
       ],

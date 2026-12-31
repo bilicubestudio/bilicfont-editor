@@ -264,8 +264,13 @@ export function penAdd(contours: Contour[], pen: PenState, x: number, y: number)
   return { contours: next, pen: { contour: pen.contour, out: null } };
 }
 
-/** While dragging after placing a point: shape the curve into it and its outgoing handle. */
-export function penDrag(contours: Contour[], pen: PenState, hx: number, hy: number): { contours: Contour[]; pen: PenState } {
+/**
+ * While dragging after placing a point: shape the curve into it and its outgoing handle. With `independent`
+ * (Alt, or dragging out of the last point) only the outgoing handle moves and the point becomes a corner.
+ */
+export function penDrag(
+  contours: Contour[], pen: PenState, hx: number, hy: number, independent = false,
+): { contours: Contour[]; pen: PenState } {
   const next = clone(contours);
   const c = next[pen.contour];
   if (!c) return { contours, pen };
@@ -273,6 +278,10 @@ export function penDrag(contours: Contour[], pen: PenState, hx: number, hy: numb
   const p = c.points[li];
   hx = round(hx);
   hy = round(hy);
+  if (independent) {
+    p.smooth = false;
+    return { contours: next, pen: { contour: pen.contour, out: { x: hx, y: hy } } };
+  }
   const inX = round(2 * p.x - hx);
   const inY = round(2 * p.y - hy);
   if (li > 0) {
@@ -287,6 +296,17 @@ export function penDrag(contours: Contour[], pen: PenState, hx: number, hy: numb
     p.smooth = true;
   }
   return { contours: next, pen: { contour: pen.contour, out: { x: hx, y: hy } } };
+}
+
+/** A click on the last point while drawing: drop its outgoing handle, so it is a corner and the next segment is straight. */
+export function penCorner(contours: Contour[], pen: PenState): { contours: Contour[]; pen: PenState } {
+  const c = contours[pen.contour];
+  const last = c?.points[c.points.length - 1];
+  if (!last) return { contours, pen };
+  if (!last.smooth) return { contours, pen: { contour: pen.contour, out: null } };
+  const next = clone(contours);
+  next[pen.contour].points[c.points.length - 1].smooth = false;
+  return { contours: next, pen: { contour: pen.contour, out: null } };
 }
 
 /** Close the contour being drawn back onto its first point. */

@@ -4,6 +4,7 @@ import type { Contour, GlyphBackground, GlyphData, Guide, GuideScope } from "../
 import type { OpenDoc } from "../../store";
 import { curvatureComb, cubicSegments, tunniLine } from "../../editor/curves";
 import {
+  constrain45,
   ellipseContour, isOn, key, lineCrossings, outlineBounds, rectangleContour, selectedContours, selectionBounds, shapeBox,
   traceContour, type PenState, type PointKey,
 } from "../../editor/geometry";
@@ -28,6 +29,8 @@ export interface DrawState {
   gridOn: boolean;
   gridStep: number;
   shift: { dx: number; dy: number } | null;
+  /** Shift held: the pen preview snaps to 45° steps like the click will. */
+  shiftDown: boolean;
   snapLine: { x: number | null; y: number | null } | null;
   ascent: Summary["ascent"];
   descent: Summary["descent"];
@@ -58,7 +61,7 @@ export interface DrawState {
 
 export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) {
   const {
-    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong
+    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong
   } = s;
   if (!canvas || !view || !size.w) return;
   const dpr = window.devicePixelRatio || 1;
@@ -192,13 +195,14 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   const active = contours[pen.contour];
   if (tool === "pen" && active && !active.closed && cursor && !drag) {
     const last = active.points[active.points.length - 1];
+    const to = shiftDown ? constrain45(last.x, last.y, cursor.x, cursor.y) : cursor;
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = c.muted;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(X(last.x), Y(last.y));
-    if (pen.out) ctx.bezierCurveTo(X(pen.out.x), Y(pen.out.y), X(cursor.x), Y(cursor.y), X(cursor.x), Y(cursor.y));
-    else ctx.lineTo(X(cursor.x), Y(cursor.y));
+    if (pen.out) ctx.bezierCurveTo(X(pen.out.x), Y(pen.out.y), X(to.x), Y(to.y), X(to.x), Y(to.y));
+    else ctx.lineTo(X(to.x), Y(to.y));
     ctx.stroke();
     ctx.setLineDash([]);
   }
