@@ -5,6 +5,7 @@ import { engine, onEngineEvent, onEngineExited } from "./engine";
 import { useApp, type FontView, type OpenDoc } from "./store";
 import { applyTheme, loadTheme, type Theme } from "./theme";
 import GlyphGrid from "./components/GlyphGrid";
+import ErrorBoundary from "./components/ErrorBoundary";
 import Dock from "./dock/Dock";
 import GlyphEditor from "./components/GlyphEditor";
 import MetricsView from "./components/MetricsView";
@@ -601,10 +602,21 @@ export default function App() {
             <div className="doc-pane">
             <GlyphTabs doc={doc} />
             {doc.editing ? (
-              <GlyphEditor key={`${doc.summary.id}/${doc.editing}`} doc={doc} glyphName={doc.editing} />
+              <ErrorBoundary
+                key={`${doc.summary.id}/${doc.editing}`}
+                what={`The glyph ${doc.editing}`}
+                back={{ label: "Back to glyphs", onClick: () => useApp.getState().closeGlyph() }}
+              >
+                <GlyphEditor doc={doc} glyphName={doc.editing} />
+              </ErrorBoundary>
             ) : (
               <div className="font-window">
                 <ViewTabs doc={doc} />
+                <ErrorBoundary
+                  key={`${doc.summary.id}/${doc.view}`}
+                  what={doc.view === "glyphs" ? "The glyph grid" : `The ${doc.view[0].toUpperCase()}${doc.view.slice(1)} view`}
+                  back={doc.view === "glyphs" ? undefined : { label: "Back to glyphs", onClick: () => useApp.getState().setView("glyphs") }}
+                >
                 {doc.view === "metrics" ? (
                   <MetricsView key={doc.summary.id} doc={doc} />
                 ) : doc.view === "preview" ? (
@@ -618,11 +630,18 @@ export default function App() {
                 ) : (
                   <GlyphGrid grid={doc.grid} onOpen={openGlyph} />
                 )}
+                </ErrorBoundary>
               </div>
             )}
             </div>
-            {aiPanel ? <AiPanel doc={doc} /> : null}
-            <Dock doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />
+            {aiPanel ? (
+              <ErrorBoundary key={doc.summary.id} what="The AI panel" compact>
+                <AiPanel doc={doc} />
+              </ErrorBoundary>
+            ) : null}
+            <ErrorBoundary key={doc.summary.id} what="The side panels" compact>
+              <Dock doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />
+            </ErrorBoundary>
           </>
         ) : (
           <Welcome />

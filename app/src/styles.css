@@ -576,6 +576,16 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .hint-inline { color: var(--faint); }
 .dialog .bar-check { display: flex; margin-bottom: 6px; }
 .dialog-warning { color: var(--unsaved); }
+/* A part of the app that failed to draw: a plain message in its place, the rest keeps working. */
+.error-boundary { padding: 40px 48px; max-width: 560px; background: var(--canvas); }
+.error-boundary h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+.error-boundary p { margin: 0 0 10px; color: var(--muted); }
+.error-boundary-detail { margin: 0 0 14px; padding: 6px 8px; max-height: 120px; overflow: auto; white-space: pre-wrap; font-size: 11px; color: var(--error-ink); background: var(--error-bg); border: 1px solid var(--error-rule); border-radius: 2px; }
+.error-boundary .buttons { display: flex; gap: 6px; }
+.error-boundary .buttons button { border-color: var(--rule); background: var(--bar); padding: 4px 12px; }
+.error-boundary .buttons button.default { border-color: var(--select); }
+.error-boundary.compact { padding: 12px; max-width: none; }
+.error-boundary.compact h2 { font-size: 12px; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
 /* Glyph › Add glyphs › Custom. */
 .add-glyphs-dialog { width: 460px; }
@@ -621,6 +631,16 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .proof-missing { margin: 8px 0 0; color: var(--faint); }
 .qa-score { padding: 1px 8px; border: 1px solid var(--rule); border-radius: 10px; color: var(--ok); background: var(--canvas); }
 .qa-score.low { color: var(--unsaved); }
+/* A part of the app that failed to draw: a plain message in its place, the rest keeps working. */
+.error-boundary { padding: 40px 48px; max-width: 560px; background: var(--canvas); }
+.error-boundary h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+.error-boundary p { margin: 0 0 10px; color: var(--muted); }
+.error-boundary-detail { margin: 0 0 14px; padding: 6px 8px; max-height: 120px; overflow: auto; white-space: pre-wrap; font-size: 11px; color: var(--error-ink); background: var(--error-bg); border: 1px solid var(--error-rule); border-radius: 2px; }
+.error-boundary .buttons { display: flex; gap: 6px; }
+.error-boundary .buttons button { border-color: var(--rule); background: var(--bar); padding: 4px 12px; }
+.error-boundary .buttons button.default { border-color: var(--select); }
+.error-boundary.compact { padding: 12px; max-width: none; }
+.error-boundary.compact h2 { font-size: 12px; }
 .design-bottom { flex: 0 0 36%; min-height: 170px; display: grid; grid-template-rows: auto minmax(0, 1fr); border-top: 1px solid var(--rule); }
 .view-tabs.sub { height: 26px; background: var(--bar); }
 .design-list { overflow: auto; background: var(--grid-bg); padding: 10px 12px; }
