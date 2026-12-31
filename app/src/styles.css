@@ -440,6 +440,22 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .metric-edit.kern .num { color: var(--muted); }
 .metric-edit.kern.set .num { color: var(--select); border-color: var(--select); background: var(--select-soft); }
 .metric-edit.side.right { transform: translateX(-100%); }
+.metrics-stage:focus { outline: none; }
+.metrics-stage:focus-visible .metrics-line { border-color: var(--select); }
+/* The text and what sits over it: edge handles, the gap cursor, kerning bands, the drag guide. */
+.metrics-text { position: relative; }
+.metrics-text > svg { display: block; }
+.edge-handle { position: absolute; top: 0; bottom: 0; width: 9px; transform: translateX(-50%); cursor: ew-resize; z-index: 1; }
+.edge-handle:hover { background: linear-gradient(to right, transparent 4px, var(--select) 4px, var(--select) 5px, transparent 5px); }
+.drag-guide, .gap-cursor { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--select); pointer-events: none; z-index: 2; }
+.gap-cursor { border-left-width: 2px; transform: translateX(-1px); }
+.kern-band { position: absolute; top: 0; bottom: 0; pointer-events: none; opacity: .28; }
+.kern-band.neg { background: #d4473a; }
+.kern-band.pos { background: #2f9e57; }
+.mode-kerning .metric-gap.set { color: var(--ink); }
+.metric-gap { touch-action: none; }
+.metric-gap.current { background: var(--select-soft); }
+.metric-num.live { color: var(--select); font-weight: 600; }
 .metric-name { text-align: center; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .metric-name.selected { color: var(--select); }
 

@@ -194,6 +194,17 @@ Drag across an open path to set the stroke width there: on an anchor, or anywher
 
 Type text to space it. Under each glyph, the first row is its left sidebearing (at the glyph's left edge), the second its right sidebearing (at its right edge), then its name. Kerning sits between two glyphs, in blue when a pair has some; a short tick marks a gap without kerning. Numbers that would run into each other are hidden at small sizes. Click a glyph, or its name or numbers, to get fields for its sidebearings; click a gap to get a field for its kerning. Double-click a glyph to draw it (M14 ✅).
 
+| Action | Keys / mouse |
+|---|---|
+| Move the cursor glyph → gap → glyph | `←` `→` (after clicking the line); `Esc` clears it |
+| Kerning of the gap at the cursor | `Alt+←` / `Alt+→`: −10 / +10; with `Shift`: ±1 |
+| Right sidebearing of the glyph at the cursor | `Alt+←` / `Alt+→` (±10, `Shift` ±1) |
+| Left sidebearing of the glyph at the cursor | `Ctrl+←` / `Ctrl+→` (±10, `Shift` ±1) |
+| Change a sidebearing by dragging | Drag the glyph's left or right edge (steps of 5 units, free with `Shift`) |
+| Change kerning by dragging | Drag the gap's number or tick under the text |
+
+**Show** picks advance boxes, plain text, or kerning colors (red where kerning tightens a pair, green where it loosens it). **Spacing strings** lists ready-made strings plus your own: **Save this text** keeps the current text in the list, **Remove this text** drops it.
+
 ### Kerning panel
 
 The **Kerning** panel (next to Font and Metrics in the dock) lists every kerning pair of the font with its value. Filter by glyph name or character: one word matches either side (`A`, `acute`), two words match left then right (`T o`). Sort by left, right or value; **±100+** keeps only large pairs. Change a value in the table, select pairs (Ctrl+click for several) and press Delete to remove them; both are one undo step. Double-click a pair to show it in the Metrics view between control glyphs (`HHAVHH`, `HHTonn`). A struck-through pair is covered by an earlier pair in the font, so its value never applies (M14 ✅).

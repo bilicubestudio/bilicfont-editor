@@ -41,3 +41,42 @@ export function visibleLabels(labels: Label[], keep: (i: number) => boolean = ()
   });
   return shown;
 }
+
+/** The Metrics view cursor: a glyph, or the gap before glyph `index` (between it and the glyph on its left). */
+export type MetricsCursor = { kind: "glyph" | "gap"; index: number };
+
+/** Every place the cursor can go, left to right: the gap before a glyph comes just before that glyph. */
+export function cursorStops(glyphs: { name: string | null }[]): MetricsCursor[] {
+  const out: MetricsCursor[] = [];
+  glyphs.forEach((g, i) => {
+    if (!g.name) return;
+    if (i > 0 && glyphs[i - 1]?.name) out.push({ kind: "gap", index: i });
+    out.push({ kind: "glyph", index: i });
+  });
+  return out;
+}
+
+/** The cursor one stop left (-1) or right (+1); from nothing it goes to the first or last stop. */
+export function stepCursor(stops: MetricsCursor[], cur: MetricsCursor | null, dir: -1 | 1): MetricsCursor | null {
+  if (!stops.length) return null;
+  const at = cur ? stops.findIndex((s) => s.kind === cur.kind && s.index === cur.index) : -1;
+  if (at < 0) return dir > 0 ? stops[0] : stops[stops.length - 1];
+  return stops[Math.min(stops.length - 1, Math.max(0, at + dir))];
+}
+
+/**
+ * What an arrow key with modifiers changes at the cursor, and by how much: Alt on a gap changes its kerning,
+ * Alt on a glyph its right sidebearing, Ctrl on a glyph its left sidebearing; 10 units, 1 with Shift. ← lowers
+ * the value, → raises it. Null when the keys change nothing here (plain arrows move the cursor instead).
+ */
+export function arrowChange(
+  cur: MetricsCursor | null,
+  key: string,
+  mods: { alt: boolean; ctrl: boolean; shift: boolean },
+): { what: "kern" | "left" | "right"; delta: number } | null {
+  if (!cur || (key !== "ArrowLeft" && key !== "ArrowRight")) return null;
+  const delta = (key === "ArrowLeft" ? -1 : 1) * (mods.shift ? 1 : 10);
+  if (mods.alt && !mods.ctrl) return { what: cur.kind === "gap" ? "kern" : "right", delta };
+  if (mods.ctrl && !mods.alt && cur.kind === "glyph") return { what: "left", delta };
+  return null;
+}
