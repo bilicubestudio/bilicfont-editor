@@ -4,6 +4,7 @@ import { addBasicLatin } from "../actions";
 import { clickSelect, dragSelect, NO_SELECTION, type GridSelection } from "../gridSelection";
 import { useContextMenu } from "../contextMenu";
 import { useApp } from "../store";
+import { useIncompatible } from "../family";
 import { copyGlyphsToClipboard, pasteIntoGlyphs } from "../glyphOps";
 
 function printable(cell: GlyphCell) {
@@ -23,19 +24,20 @@ interface CellProps {
   grid: Grid;
   selected: boolean;
   primary: boolean;
+  incompatible: boolean;
   onPress: (name: string, e: React.PointerEvent) => void;
   onEnter: (name: string) => void;
   onOpen: (name: string) => void;
   onMenu: (name: string, e: React.MouseEvent) => void;
 }
 
-const Cell = memo(function Cell({ cell, grid, selected, primary, onPress, onEnter, onOpen, onMenu }: CellProps) {
+const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, onPress, onEnter, onOpen, onMenu }: CellProps) {
   // Square viewBox one em tall, centred on the advance width, y flipped (font units are y-up).
   const em = grid.ascent + grid.descent;
   const x0 = cell.width / 2 - em / 2;
   return (
     <button
-      className={`glyph-cell${selected ? " selected" : ""}${primary ? " primary" : ""}${cell.color ? " marked" : ""}`}
+      className={`glyph-cell${selected ? " selected" : ""}${primary ? " primary" : ""}${cell.color ? " marked" : ""}${incompatible ? " incompatible" : ""}`}
       style={cell.color ? { ["--mark" as string]: cell.color } : undefined}
       data-glyph={cell.name}
       onPointerDown={(e) => e.button === 0 && onPress(cell.name, e)}
@@ -44,7 +46,7 @@ const Cell = memo(function Cell({ cell, grid, selected, primary, onPress, onEnte
       onContextMenu={(e) => onMenu(cell.name, e)}
       onKeyDown={(e) => e.key === "Enter" && onOpen(cell.name)}
       aria-pressed={selected}
-      title={`${cell.name} ${codepoint(cell.unicode)}, width ${cell.width}`}
+      title={`${cell.name} ${codepoint(cell.unicode)}, width ${cell.width}${incompatible ? "\nDoes not match every master (see Masters)" : ""}`}
     >
       <span className="glyph-caption">
         <span className="char">{printable(cell) ?? ""}</span>
@@ -75,6 +77,7 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
   const [size, setSize] = useState(88);
   const selection = useApp((s) => s.selection);
   const primary = useApp((s) => s.selectedGlyph);
+  const incompatible = useIncompatible(grid?.fontId);
   const setGridSelection = useApp((s) => s.setGridSelection);
   const selected = useMemo(() => new Set(selection), [selection]);
   // A drag across cells: where it started, the selection before it, and whether Ctrl adds to that.
@@ -205,6 +208,7 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
               grid={grid}
               selected={selected.has(cell.name)}
               primary={cell.name === primary && selection.length > 1}
+              incompatible={incompatible.has(cell.name)}
               onPress={onPress}
               onEnter={onEnter}
               onOpen={onOpen}

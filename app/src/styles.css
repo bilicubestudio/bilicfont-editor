@@ -1047,4 +1047,12 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .master-row .num { width: 52px; }
 .master-row.current .master-name { font-weight: 600; }
 .master-default { font-size: 10px; color: var(--text-2, #666); }
+/* A glyph that does not interpolate between the masters: a small orange corner. */
+.glyph-cell.incompatible { position: relative; }
+.glyph-cell.incompatible::after { content: ""; position: absolute; top: 0; right: 0; border: 5px solid transparent; border-top-color: #c26a00; border-right-color: #c26a00; pointer-events: none; }
+.compat-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; font-size: 11px; }
+.compat-list .compat-issue { display: flex; gap: 6px; align-items: baseline; }
+.compat-list .compat-issue .msg { color: var(--faint); }
+.compat-list .compat-issue.fixable .msg { color: inherit; }
+.compat-ok { color: var(--faint); font-size: 11px; margin: 0; }
 

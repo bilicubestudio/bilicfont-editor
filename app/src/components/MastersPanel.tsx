@@ -185,6 +185,8 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
           <Plus aria-hidden="true" />
         </button>
       </div>
+      <Compatibility fam={fam} />
+
       {linkable.length ? (
         <div className="master-row">
           <select className="master-name" value={link} onChange={(e) => setLink(e.target.value)} aria-label="Open font to add as a master">
@@ -208,3 +210,82 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
     </div>
   );
 }
+
+const KIND_LABEL: Record<string, string> = {
+  missing: "Missing",
+  extra: "Extra",
+  contourCount: "Contours",
+  pointStructure: "Points",
+  contourOrder: "Order",
+  startPoint: "Start point",
+  direction: "Direction",
+  components: "Components",
+  anchors: "Anchors",
+  kerningGroups: "Kerning",
+};
+
+/** Compatibility between the masters: what keeps glyphs from interpolating, with the safe fixes one click away. */
+function Compatibility({ fam }: { fam: Family }) {
+  const run = useApp((s) => s.run);
+  const report = useFamily((s) => s.compat[fam.id]);
+  const setCompat = useFamily((s) => s.setCompat);
+  const check = () => run("Checking masters", () => engine.familyCheck(fam.id)).then((r) => r && setCompat(r));
+  const fix = () => run("Matching masters", () => engine.familyFix(fam.id)).then((r) => r && setCompat(r));
+  const show = (fontId: string, glyph: string | null) => {
+    const app = useApp.getState();
+    app.setActive(fontId);
+    if (glyph) app.openGlyph(glyph);
+  };
+  const fixable = report?.masters.reduce((n, m) => n + m.fixable, 0) ?? 0;
+  if (fam.masters.length < 2) return null;
+  return (
+    <>
+      <div className="masters-head">
+        <h4>Compatibility</h4>
+        <button className="link" onClick={check} title="Check that every glyph can be interpolated between the masters">
+          {report ? "Check again" : "Check"}
+        </button>
+      </div>
+      {!report ? (
+        <p className="dock-hint">Check that every glyph has the same contours and points in every master, so it can be interpolated.</p>
+      ) : report.compatible ? (
+        <p className="compat-ok">All open masters are compatible.</p>
+      ) : (
+        <>
+          <p className="dock-hint">
+            {Object.keys(report.incompatible).length} glyphs do not match every master; they have an orange corner in the grid.
+          </p>
+          {fixable ? (
+            <button onClick={fix} title="Turn, reverse and reorder contours of the other masters to follow the default master; shapes do not change">
+              Fix start points, direction and order ({fixable})
+            </button>
+          ) : null}
+          {report.masters
+            .filter((m) => m.issues.length)
+            .map((m) => (
+              <div key={m.fontId} className="compat-list" aria-label={`Issues in ${m.name}`}>
+                <strong>
+                  {m.name} ({m.glyphs} glyphs)
+                </strong>
+                {m.issues.slice(0, 200).map((i, k) => (
+                  <div key={k} className={`compat-issue${i.fixable ? " fixable" : ""}`}>
+                    {i.glyph ? (
+                      <button className="link" onClick={() => show(m.fontId, i.glyph)} disabled={i.kind === "missing"} title={`Open ${i.glyph} in ${m.name}`}>
+                        {i.glyph}
+                      </button>
+                    ) : null}
+                    <span className="msg" title={KIND_LABEL[i.kind]}>
+                      {i.message}
+                    </span>
+                  </div>
+                ))}
+                {m.issues.length > 200 ? <span className="dock-hint">and {m.issues.length - 200} more</span> : null}
+              </div>
+            ))}
+        </>
+      )}
+      {report?.notOpen.length ? <p className="dock-hint">Not checked (closed): {report.notOpen.join(", ")}.</p> : null}
+    </>
+  );
+}
+

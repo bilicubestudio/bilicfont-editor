@@ -141,6 +141,24 @@ export interface Family {
   defaultFontId: string | null;
 }
 
+export interface CompatIssue {
+  glyph: string | null;
+  kind: "missing" | "extra" | "contourCount" | "pointStructure" | "contourOrder" | "startPoint" | "direction" | "components" | "anchors" | "kerningGroups";
+  message: string;
+  fixable: boolean;
+}
+
+export interface CompatReport {
+  familyId: string;
+  defaultFontId: string;
+  masters: { fontId: string; name: string; issues: CompatIssue[]; fixable: number; glyphs: number }[];
+  /** Glyph → the masters it does not interpolate with. */
+  incompatible: Record<string, string[]>;
+  notOpen: string[];
+  compatible: boolean;
+  fixed?: Record<string, string[]>;
+}
+
 export interface KernSuggestion {
   left: string;
   right: string;
@@ -585,6 +603,8 @@ export const engine = {
   familyUpdate: (familyId: string, changes: { axes?: FamilyAxis[]; masters?: { fontId: string; name?: string; location?: Record<string, number> }[]; instances?: Family["instances"]; familyName?: string }) =>
     call<Family>("family.update", { familyId, ...changes }),
   familyRemoveMaster: (familyId: string, fontId: string) => call<Family | { id: string; removed: true }>("family.removeMaster", { familyId, fontId }),
+  familyCheck: (familyId: string) => call<CompatReport>("family.checkCompatibility", { familyId }),
+  familyFix: (familyId: string, glyphs?: string[]) => call<CompatReport>("family.fixCompatibility", { familyId, glyphs }),
   familySave: (familyId: string, path?: string) => call<Family>("family.save", { familyId, path }),
   familyOpen: (path: string) => call<Family & { fonts: (FontSummary & { alreadyOpen?: boolean })[]; alreadyOpen?: boolean }>("family.open", { path }),
   kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),
