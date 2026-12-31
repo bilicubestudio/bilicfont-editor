@@ -20,6 +20,8 @@ def _summary(entry: OpenFont) -> dict[str, Any]:
         "sourcePath": entry.source_path,
         "savePath": entry.save_path,
         **font_to_dict(entry.font),
+        # FontForge moves a font's own path to wherever it was last saved, recovery copies included; ours stays put.
+        "path": entry.save_path or entry.source_path,
     }
 
 
@@ -79,6 +81,12 @@ def font_open(session: Session, path: str) -> dict[str, Any]:
     # a second entry would share it, and closing one would close both.
     for existing in session.fonts.values():
         if existing.font is font:
+            return {**_summary(existing), "alreadyOpen": True}
+    # A file we already have open, which FontForge no longer links to its font once a recovery copy was saved.
+    same = os.path.normcase(os.path.abspath(path))
+    for existing in session.fonts.values():
+        if any(p and os.path.normcase(os.path.abspath(p)) == same for p in (existing.save_path, existing.source_path)):
+            session.close_font(font)  # the newest font: closed the safe way
             return {**_summary(existing), "alreadyOpen": True}
     save_path = path if path.lower().endswith(".sfd") else None
     entry = session.add_font(font, path, save_path)

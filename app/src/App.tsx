@@ -25,6 +25,9 @@ import UpdateDialog from "./components/UpdateDialog";
 import MenuBar from "./components/MenuBar";
 import ContextMenu from "./components/ContextMenu";
 import Palette from "./components/Palette";
+import RecoveryDialog from "./components/RecoveryDialog";
+import { autosaveNow, checkRecovery } from "./autosaveRunner";
+import { AUTOSAVE_MS } from "./autosave";
 import { usePalette } from "./palette";
 import { startUpdateChecks, useUpdater } from "./updater";
 import { useEditorBus } from "./editorBus";
@@ -162,6 +165,28 @@ function useShortcuts() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}
+
+/** Autosave every few minutes and as the window closes; offer copies left by a crash whenever the engine starts. */
+function useAutosaveLoop() {
+  useEffect(() => {
+    const timer = window.setInterval(() => void autosaveNow(), AUTOSAVE_MS);
+    let was = useApp.getState().engineStatus;
+    if (was === "ready") void checkRecovery();
+    const unsub = useApp.subscribe((s) => {
+      if (s.engineStatus === "ready" && was !== "ready") void checkRecovery();
+      was = s.engineStatus;
+    });
+    // The window closes once this resolves; a slow engine gets three seconds.
+    const closing = getCurrentWindow().onCloseRequested(async () => {
+      await Promise.race([autosaveNow(), new Promise((r) => setTimeout(r, 3000))]);
+    });
+    return () => {
+      window.clearInterval(timer);
+      unsub();
+      closing.then((off) => off()).catch(() => {});
+    };
   }, []);
 }
 
@@ -534,6 +559,7 @@ export default function App() {
   useEngineConnection();
   useShortcuts();
   useWindowTitle();
+  useAutosaveLoop();
   useEffect(() => startUpdateChecks(), []);
   // On Windows a lone Alt (or F10) puts the window into menu mode: the pointer turns into an arrow and the page stops
   // getting mouse moves until the next click, so brush cursors freeze mid-way after Alt+scroll zooming. The app has
@@ -559,6 +585,7 @@ export default function App() {
       <MenuBar />
       <ContextMenu />
       <Palette />
+      <RecoveryDialog />
       <Toolbar />
       <EngineBanner />
       <Tabs />

@@ -957,3 +957,12 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
   position: absolute; top: 0; right: 100%; z-index: 20; width: 240px; max-height: 100%; overflow-y: auto;
   background: var(--bar); border: 1px solid var(--rule); box-shadow: -2px 2px 8px rgba(0, 0, 0, 0.12);
 }
+/* Recovery after a crash: the fonts autosave kept. */
+.dialog.recovery-dialog { width: 520px; }
+.recovery-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--cell-border); border-radius: 4px; background: var(--canvas); max-height: 40vh; overflow-y: auto; }
+.recovery-list li + li { border-top: 1px solid var(--hair); }
+.recovery-list label { display: grid; grid-template-columns: auto 1fr auto; column-gap: 8px; align-items: center; padding: 6px 10px; }
+.recovery-list input { margin: 0; accent-color: var(--select); }
+.recovery-name { font-weight: 600; }
+.recovery-meta { color: var(--muted); font-size: 11px; }
+.recovery-file { grid-column: 2 / 4; color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

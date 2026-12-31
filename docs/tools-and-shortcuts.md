@@ -121,6 +121,10 @@ Engine command: `glyph.buildComposites` (M13 ✅).
 
 A Unicode value another glyph already has asks before moving it over; the other glyph is left without one. Engine commands for AI apps and the AI designer: `glyph.create`, `glyph.rename`, `glyph.setUnicode`, `glyph.duplicate`, `glyph.delete`, `glyph.setColor`, `glyph.pasteOutline`.
 
+### Autosave and recovery
+
+Every 3 minutes, and as the window closes, each font with unsaved changes is copied to the app's data folder (`recovery` under the app's local data folder). Your own files are never written by autosave. A copy is deleted once you save the font or close it on purpose. If the app or the engine went down before you saved, the next start (or Restart engine) asks **Recover unsaved work?**: ticked fonts reopen as unsaved and save back to their own file, unticked ones are deleted, and Later keeps them for next time.
+
 ## Modifiers while dragging
 
 | Key | Effect |

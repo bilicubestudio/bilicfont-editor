@@ -74,6 +74,17 @@ export interface History {
 }
 
 /** Pathfinder and clean-up operations of glyph.pathOp. */
+/** A recovery copy of a font that wasn't saved, kept by autosave in the app's data folder. */
+export interface RecoveryCopy {
+  key: string;
+  familyName: string;
+  glyphCount: number;
+  savePath: string | null;
+  sourcePath: string | null;
+  /** Seconds since 1970. */
+  savedAt: number;
+}
+
 export type GlyphBackground = { path: string; x: number; y: number; height: number; opacity: number; threshold: number };
 export type GlyphComponent = { glyph: string; transform: number[] };
 export type GlyphAnchor = { name: string; type: string; x: number; y: number };
@@ -475,6 +486,11 @@ export const engine = {
   fix: (fontId: string, names: string[], operations: string[]) =>
     call<{ fixed: string[]; history: History }>("glyph.fix", { fontId, names, operations }),
   close: (fontId: string, force = false) => call<{ fontId: string; closed: boolean }>("font.close", { fontId, force }),
+  recoverySave: (fontId: string, folder: string, key: string) =>
+    call<{ key: string; savedAt: number }>("recovery.save", { fontId, folder, key }),
+  recoveryList: (folder: string) => call<RecoveryCopy[]>("recovery.list", { folder }),
+  recoveryDiscard: (folder: string, key: string) => call<{ key: string; removed: boolean }>("recovery.discard", { folder, key }),
+  recoveryOpen: (folder: string, key: string) => call<FontSummary>("recovery.open", { folder, key }),
   agentStatus: () => call<AgentStatus>("agent.status"),
   agentConfigure: (change: { model?: string; effort?: string }) => call<AgentStatus>("agent.configure", change),
   agentSend: (fontId: string, text: string) => call<AgentConversation>("agent.send", { fontId, text }),

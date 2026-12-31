@@ -1,6 +1,7 @@
 // File-level actions shared by the toolbar, keyboard shortcuts and menus.
 
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { dropCopy } from "./autosaveRunner";
 import { engine } from "./engine";
 import { useApp } from "./store";
 
@@ -60,6 +61,7 @@ export async function saveFontAs() {
   await run("Saving", async () => {
     await engine.save(doc.summary.id, target);
     await refreshDoc(doc.summary.id);
+    await dropCopy(doc.summary.id);
   });
 }
 
@@ -71,6 +73,7 @@ export async function saveFont() {
   await run("Saving", async () => {
     await engine.save(doc.summary.id);
     await refreshDoc(doc.summary.id);
+    await dropCopy(doc.summary.id);
   });
 }
 
@@ -116,6 +119,7 @@ export async function closeFont(fontId: string) {
   await run("Closing", async () => {
     await engine.close(fontId, true);
     removeDoc(fontId);
+    await dropCopy(fontId);
   });
 }
 
