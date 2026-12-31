@@ -20,7 +20,7 @@ import { fills, isSkeleton } from "../../editor/stroke";
  */
 const POINT_SIZE = 6;
 const PICKED_SIZE = 7;
-const HANDLE_R = 2;
+const HANDLE_R = 3;
 const POINT_GAP = 3;
 import { RULER, RULER_STEPS, TRANSFORM_TOOLS, css, type Drag, type Pt, type Tool, type View } from "./shared";
 

@@ -355,6 +355,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   );
 
   // -- hit testing --------------------------------------------------------------
+  const HANDLE_SLACK = 3; // px
   const hitPoint = useCallback(
     (sx: number, sy: number): [number, number] | null => {
       if (!view) return null;
@@ -362,8 +363,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       let bestD = HIT;
       contours.forEach((c, ci) =>
         c.points.forEach((p, pi) => {
-          const d = Math.hypot(view.ox + p.x * view.scale - sx, view.oy - p.y * view.scale - sy);
           if (!handlesShown && !isOn(p)) return;
+          // Handles are small dots, so they reach a little further than anchors.
+          const d = Math.hypot(view.ox + p.x * view.scale - sx, view.oy - p.y * view.scale - sy) - (isOn(p) ? 0 : HANDLE_SLACK);
           // Prefer on-curve points when a handle sits on top of its anchor.
           if (d < bestD || (d === bestD && isOn(p))) {
             bestD = d;
@@ -373,7 +375,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       );
       return best;
     },
-    [contours, view],
+    [contours, view, handlesShown],
   );
 
   /** Topmost contour under a screen point: on its outline, or inside it when it is closed. */
