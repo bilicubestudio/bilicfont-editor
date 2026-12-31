@@ -1004,23 +1004,36 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .kern-bar .count { flex: 1; text-align: right; color: var(--muted); font-size: 11px; }
 .kern-table { max-height: 320px; overflow-y: auto; border: 1px solid var(--cell-border); border-radius: 3px; background: var(--canvas); outline: none; }
 .kern-table:focus-visible { border-color: var(--select); }
-.kern-item { display: grid; grid-template-columns: 1fr 1fr 64px; align-items: center; gap: 4px; padding: 1px 4px 1px 8px; border-bottom: 1px solid var(--hair); cursor: default; }
+/* The pair list and the add row share one set of columns (left, right, value, icon) and one control height,
+   so names, values and the + line up; the add row sits 1px in to match the list's border. */
+.kern-panel { --kern-cols: minmax(0, 1fr) minmax(0, 1fr) 56px 22px; --ctl-h: 24px; }
+.kern-panel input, .kern-panel select { height: var(--ctl-h); box-sizing: border-box; }
+.kern-panel .segmented { align-self: stretch; }
+.kern-panel .segmented button { flex: 1; height: calc(var(--ctl-h) - 2px); }
+.kern-item { display: grid; grid-template-columns: var(--kern-cols); align-items: center; gap: 4px; min-height: 26px; padding: 1px 0; border-bottom: 1px solid var(--hair); cursor: default; }
+.kern-item:last-child { border-bottom: 0; }
+.kern-item .kern-left, .kern-item .kern-right { padding-left: 7px; }
 .kern-item.picked { background: var(--select-soft); }
 .kern-item.inactive .kern-left, .kern-item.inactive .kern-right { color: var(--faint); text-decoration: line-through; }
 .kern-left, .kern-right { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kern-value input { width: 100%; text-align: right; }
+.kern-add-value { text-align: right; }
 .kern-empty { padding: 8px; color: var(--faint); }
 /* Kerning panel tabs, group rows, the add row and the group editor (M14.3). */
-.kern-tabs { align-self: flex-start; }
+
 .kern-item.group .kern-left, .kern-item.group .kern-right { font-weight: 600; }
 .kern-tag { margin-left: 4px; padding: 0 3px; border-radius: 3px; font-size: 10px; color: var(--muted); border: 1px solid var(--cell-border); }
-.kern-add { display: grid; grid-template-columns: 1fr 1fr 56px auto; gap: 4px; }
+.kern-add { display: grid; grid-template-columns: var(--kern-cols); align-items: center; gap: 4px; padding: 0 1px; }
+.kern-add button.icon { justify-self: center; }
 .kern-add input { min-width: 0; }
 .kern-groups { display: flex; flex-direction: column; gap: 3px; max-height: 280px; overflow-y: auto; }
 .kern-group { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 4px; }
 .kern-group input { min-width: 0; }
 .kern-group-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kern-bar button svg { width: 14px; height: 14px; vertical-align: -2px; }
+.kern-bar { min-height: var(--ctl-h); }
+.kern-bar > button.icon { margin-right: 1px; }
+.kern-bar .bar-check { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.kern-bar .bar-check input { height: auto; margin: 0; }
 .kern-suggest { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--hair); padding-top: 4px; }
 .kern-suggest-row { display: grid; grid-template-columns: auto 52px 1fr; align-items: center; gap: 4px; }
 .kern-suggest-glyphs { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

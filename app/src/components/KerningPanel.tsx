@@ -191,6 +191,7 @@ function PairList({ doc, list, groups }: { doc: OpenDoc; list: KerningList | nul
               <span className={`kern-value${p.value < 0 ? " neg" : " pos"}`} onClick={(e) => e.stopPropagation()}>
                 <NumberField value={p.value} onCommit={(v) => setValue(p, v)} title={`Kerning ${p.left} ${p.right}`} />
               </span>
+              <span aria-hidden="true" />
             </div>
           );
         })}
@@ -207,7 +208,7 @@ function PairList({ doc, list, groups }: { doc: OpenDoc; list: KerningList | nul
       >
         <input value={add.left} onChange={(e) => setAdd({ ...add, left: e.target.value })} placeholder="Left" aria-label="Left glyph or @group" title="Left glyph, or @group" />
         <input value={add.right} onChange={(e) => setAdd({ ...add, right: e.target.value })} placeholder="Right" aria-label="Right glyph or @group" title="Right glyph, or @group" />
-        <input value={add.value} onChange={(e) => setAdd({ ...add, value: e.target.value })} placeholder="0" aria-label="Kerning value" inputMode="numeric" />
+        <input value={add.value} onChange={(e) => setAdd({ ...add, value: e.target.value })} placeholder="0" aria-label="Kerning value" inputMode="numeric" className="kern-add-value" />
         <button type="submit" className="icon" title="Add the pair (a glyph with a @group adds a pair for every glyph of the group)" aria-label="Add pair">
           <Plus aria-hidden="true" />
         </button>
