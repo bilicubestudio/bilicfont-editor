@@ -7,7 +7,7 @@ import { constrainMove } from "../../editor/snap";
 import { continueStroke, fitPencil } from "../../editor/pencil";
 import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
-  moveSelection, nearestOnContour, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
+  bendSegment, moveSelection, nearestOnContour, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
@@ -257,7 +257,19 @@ const onMouseDown = (e: React.MouseEvent) => {
   }
 
   if (tool === "anchorPoint") {
-    if (!hit) return;
+    if (!hit) {
+      // Off the points: grab the nearest segment to bend it.
+      let found: { ci: number; node: number; t: number; dist: number } | null = null;
+      for (let ci = 0; ci < contours.length; ci++) {
+        const near = nearestOnContour(contours[ci], f.x, f.y);
+        if (near && (!found || near.dist < found.dist)) found = { ci, ...near };
+      }
+      if (found && found.dist * view.scale <= HIT) {
+        setSel(new Set());
+        setDrag({ kind: "bend", ci: found.ci, node: found.node, t: found.t, at: f, base: contours, moved: false });
+      }
+      return;
+    }
     const [ci, pi] = hit;
     if (isOn(contours[ci].points[pi])) {
       setSel(new Set());
@@ -475,6 +487,12 @@ const onMouseMove = (e: React.MouseEvent) => {
       if (!drag.moved) setDrag({ ...drag, moved: true });
       break;
     }
+    case "bend": {
+      if (!drag.moved && Math.hypot(f.x - drag.at.x, f.y - drag.at.y) * view.scale < 3) break;
+      setContours(bendSegment(drag.base, drag.ci, drag.node, drag.t, f.x - drag.at.x, f.y - drag.at.y));
+      if (!drag.moved) setDrag({ ...drag, moved: true });
+      break;
+    }
     case "anchor": {
       const a = drag.base[drag.ci].points[drag.pi];
       if (!drag.moved && Math.hypot(f.x - a.x, f.y - a.y) * view.scale < 3) break;
@@ -612,6 +630,8 @@ const onMouseUp = (e: React.MouseEvent) => {
     setShift(null);
   } else if (drag.kind === "tunni" && drag.moved) {
     commit(contours, "Move Tunni line");
+  } else if (drag.kind === "bend") {
+    if (drag.moved) commit(contours, "Bend segment");
   } else if (drag.kind === "anchor") {
     if (drag.moved) commit(contours, "Convert to smooth point");
     else commit(retractHandles(drag.base, drag.ci, drag.pi), "Convert to corner point");

@@ -18,6 +18,7 @@ export type Drag =
   // `independent` (Anchor Point tool) moves one handle without its smooth partner.
   | { kind: "handle"; ci: number; pi: number; base: Contour[]; moved: boolean; independent?: boolean }
   | { kind: "anchor"; ci: number; pi: number; base: Contour[]; moved: boolean }
+  | { kind: "bend"; ci: number; node: number; t: number; at: { x: number; y: number }; base: Contour[]; moved: boolean }
   | { kind: "transform"; op: TransformOp; handle: BoxHandle | null; box: Box; origin: Pt; from: Pt; base: Contour[]; moved: boolean }
   // The reference point of Rotate, Reflect or Scale, dragged to a new place.
   | { kind: "refPoint" }

@@ -630,6 +630,37 @@ export function nearestOnContour(c: Contour, x: number, y: number): { node: numb
   return best;
 }
 
+/**
+ * Bend the segment ending at `node` so its point at parameter t moves by (dx, dy), the way the Anchor Point
+ * tool reshapes a segment: a line becomes a curve, and the two handles share the move by where it was grabbed
+ * (near one end, mostly that end's handle). The end points stay put.
+ */
+export function bendSegment(contours: Contour[], ci: number, node: number, t: number, dx: number, dy: number): Contour[] {
+  const next = clone(contours);
+  const c = next[ci];
+  const nodes = toNodes(c);
+  const a = nodes[(node - 1 + nodes.length) % nodes.length].on;
+  const b = nodes[node];
+  if (b.handles.length !== 2) {
+    if (b.handles.length) return contours; // a quadratic segment: leave it
+    const h1 = lerp(a, b.on, 1 / 3), h2 = lerp(a, b.on, 2 / 3);
+    b.handles = [{ x: h1.x, y: h1.y }, { x: h2.x, y: h2.y }];
+    b.on.type = "curve";
+  }
+  const s = Math.min(0.95, Math.max(0.05, t));
+  const u = 1 - s;
+  // How much of the move the second handle takes: none near the start, all of it near the end.
+  const w = s <= 1 / 6 ? 0 : s <= 0.5 ? (((6 * s - 1) / 2) ** 3) / 2 : s <= 5 / 6 ? (1 - ((6 * u - 1) / 2) ** 3) / 2 + 0.5 : 1;
+  const k1 = (1 - w) / (3 * s * u * u), k2 = w / (3 * s * s * u);
+  const [p1, p2] = b.handles;
+  b.handles = [
+    { ...p1, x: round(p1.x + dx * k1), y: round(p1.y + dy * k1) },
+    { ...p2, x: round(p2.x + dx * k2), y: round(p2.y + dy * k2) },
+  ];
+  next[ci] = { ...c, ...fromNodes(c.closed, nodes) };
+  return next;
+}
+
 /** Add an on-curve point on the segment ending at `node`, at parameter t, without changing the shape. */
 export function addAnchor(contours: Contour[], ci: number, node: number, t: number): { contours: Contour[]; point: number } {
   const next = clone(contours);

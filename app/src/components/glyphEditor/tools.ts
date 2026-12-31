@@ -17,7 +17,7 @@ export const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon:
   { id: "pen", group: "pen", name: "Pen", hint: "click for corners, drag for curves", Icon: PenTool },
   { id: "addAnchor", group: "pen", name: "Add Anchor Point", hint: "click a segment to add a point without changing the shape", Icon: CirclePlus },
   { id: "deleteAnchor", group: "pen", name: "Delete Anchor Point", hint: "click a point to remove it; the curve is refitted", Icon: CircleMinus },
-  { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone", Icon: Spline },
+  { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone; drag a segment to bend it", Icon: Spline },
   { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
   { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it; start or end on the end of an open path to carry it on", Icon: Pencil },
   { id: "brush", group: "pen", name: "Brush", hint: "paint a filled shape at the brush size; overlapping shapes join it (hold Alt as you let go to keep it apart). [ and ] change the size", Icon: Paintbrush },
