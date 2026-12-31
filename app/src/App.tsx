@@ -16,6 +16,7 @@ import SaveWorkspaceDialog from "./dock/SaveWorkspaceDialog";
 import GlyphDialog from "./components/GlyphDialog";
 import AddGlyphsDialog from "./components/AddGlyphsDialog";
 import { deleteGlyphs, duplicateGlyphs, openRenameGlyph, stepGlyph } from "./glyphOps";
+import GlyphTabs from "./components/GlyphTabs";
 import DesignView from "./components/DesignView";
 import AiDialog from "./components/AiDialog";
 import AiPanel from "./components/AiPanel";
@@ -553,6 +554,8 @@ export default function App() {
       <main className={`workspace${doc ? (aiPanel ? " with-ai" : "") : " empty"}`}>
         {doc ? (
           <>
+            <div className="doc-pane">
+            <GlyphTabs doc={doc} />
             {doc.editing ? (
               <GlyphEditor key={`${doc.summary.id}/${doc.editing}`} doc={doc} glyphName={doc.editing} />
             ) : (
@@ -573,6 +576,7 @@ export default function App() {
                 )}
               </div>
             )}
+            </div>
             {aiPanel ? <AiPanel doc={doc} /> : null}
             <Dock doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />
           </>

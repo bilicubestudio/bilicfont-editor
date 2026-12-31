@@ -17,6 +17,7 @@ import { engine, type GlyphAnchor, type GlyphBackground, type GlyphComponent, ty
 import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import PreviewStrip from "./PreviewStrip";
+import { stepGlyph } from "../glyphOps";
 import { DockPortals } from "../dock/DockPortals";
 import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
@@ -72,7 +73,7 @@ const remember = (t: RepeatTransform) => {
 export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphName: string }) {
   const fontId = doc.summary.id;
   const { ascent, descent, unitsPerEm, xHeight, capHeight } = doc.summary;
-  const closeGlyph = useApp((s) => s.closeGlyph);
+  const showGrid = useApp((s) => s.showGrid);
   const openGlyph = useApp((s) => s.openGlyph);
   const setHistory = useApp((s) => s.setHistory);
   const revision = useApp((s) => s.revisions[revisionKey(fontId, glyphName)] ?? 0);
@@ -545,6 +546,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       else setReduceSize(stepSize(REDUCE_SIZES, reduceSize, dir));
       return;
     }
+    // Other tools: [ and ] show the glyph before / after this one in the grid's order, in this tab.
+    if ((e.key === "[" || e.key === "]") && !e.altKey) {
+      e.preventDefault();
+      stepGlyph(e.key === "]" ? 1 : -1);
+      return;
+    }
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
     if (arrows[e.key] && sel.size) {
       e.preventDefault();
@@ -573,7 +580,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       if (measure) setMeasure(null);
       else if (pen.contour >= 0) setPen(NO_PEN);
       else if (sel.size) setSel(new Set());
-      else closeGlyph();
+      else showGrid();
       return;
     }
   };
@@ -1459,7 +1466,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       <div className="editor-bar">
         {/* The bar is in zones, each one job: the glyph, the tool's options, the picked points, the stroke, new shapes. */}
         <span className="bar-zone" role="group" aria-label="Glyph">
-          <button className="back" onClick={closeGlyph} title="Back to the font overview (Esc)" aria-label="All glyphs"><ChevronLeft aria-hidden="true" /></button>
+          <button className="back" onClick={showGrid} title="Back to the font overview (Esc); the glyph stays open as a tab" aria-label="All glyphs"><ChevronLeft aria-hidden="true" /></button>
           <span className="glyph-title">{glyphName}</span>
           <label className="bar-field" title="Layer being edited; the last entry copies this outline to the background layer as a reference">
             <select

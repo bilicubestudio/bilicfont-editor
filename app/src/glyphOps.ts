@@ -8,6 +8,7 @@ import { contoursToSvg, isOwnSvg, placePasted } from "./editor/clipboard";
 import { useApp, type OpenDoc } from "./store";
 
 import { formatUnicode } from "./glyphNames";
+import { renameTab, replaceTab } from "./glyphTabs";
 
 export { formatUnicode, nameProblem, parseUnicode } from "./glyphNames";
 
@@ -42,7 +43,13 @@ export function stepGlyph(by: 1 | -1) {
   if (!doc || !names.length) return;
   const at = names.indexOf(doc.editing ?? useApp.getState().selectedGlyph ?? "");
   const next = names[at < 0 ? (by > 0 ? 0 : names.length - 1) : (at + by + names.length) % names.length];
-  if (doc.editing) useApp.getState().openGlyph(next);
+  if (doc.editing) {
+    // Quick switching shows the glyph in the active tab instead of opening a tab for each one.
+    useApp.setState((s) => ({
+      selectedGlyph: next, selection: [next], selectionAnchor: next,
+      docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: next, tabs: replaceTab(doc.tabs, doc.editing, next) } },
+    }));
+  }
   else useApp.setState({ selectedGlyph: next, selection: [next], selectionAnchor: next });
 }
 
@@ -56,7 +63,7 @@ function follow(fontId: string, from: string, to: string | null) {
       selectedGlyph: swap(s.selectedGlyph),
       selectionAnchor: swap(s.selectionAnchor),
       selection: s.selection.flatMap((n) => (n === from ? (to ? [to] : []) : [n])),
-      docs: { ...s.docs, [fontId]: { ...doc, editing: swap(doc.editing) } },
+      docs: { ...s.docs, [fontId]: { ...doc, editing: swap(doc.editing), tabs: renameTab(doc.tabs, from, to) } },
     };
   });
 }

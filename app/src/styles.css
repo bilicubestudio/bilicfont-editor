@@ -361,6 +361,21 @@ input {
 
 /* Font window views ----------------------------------------------------------- */
 .font-window { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; }
+/* Glyph tabs over the editor and the font window. */
+.doc-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
+.glyph-tabs {
+  display: flex; align-items: stretch; gap: 1px; height: 28px; padding: 0 8px; overflow-x: auto; overflow-y: hidden;
+  background: var(--chrome); border-bottom: 1px solid var(--rule);
+}
+.glyph-tab { display: flex; align-items: center; flex-shrink: 0; border-bottom: 2px solid transparent; color: var(--muted); }
+.glyph-tab:hover { background: var(--hover); color: var(--ink); }
+.glyph-tab.on { color: var(--ink); border-bottom-color: var(--select); }
+.glyph-tab button { border: none; border-radius: 0; background: none; color: inherit; height: 100%; }
+.glyph-tab button[role="tab"] { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; }
+.glyph-tab .tab-glyph { height: 16px; width: auto; max-width: 24px; fill: currentColor; }
+.glyph-tab .tab-close { display: inline-flex; align-items: center; padding: 0 6px; opacity: 0; }
+.glyph-tab:hover .tab-close, .glyph-tab.on .tab-close { opacity: 0.7; }
+.glyph-tab .tab-close:hover { opacity: 1; background: none; }
 .font-window > section { min-height: 0; min-width: 0; }
 .view-tabs {
   display: flex; gap: 0; height: 28px; padding: 0 8px;

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { prune, type GridSelection } from "./gridSelection";
+import { closeTab, openTab } from "./glyphTabs";
 import { engine, EngineError, type FontSummary, type GlyphGrid, type History } from "./engine";
 
 export interface OpenDoc {
@@ -7,6 +8,8 @@ export interface OpenDoc {
   grid: GlyphGrid | null;
   /** Glyph open in the editor, or null for the font window views. */
   editing: string | null;
+  /** Glyphs open as tabs above the editor, in order; they stay while the font window is shown. */
+  tabs: string[];
   view: FontView;
   history: History;
   /** Counts font.changed events from any caller (the app or an AI app), so views can reload. */
@@ -54,7 +57,12 @@ interface AppState {
   setView: (view: FontView) => void;
   exportOpen: boolean;
   setExportOpen: (open: boolean) => void;
+  /** Close the active glyph tab (Ctrl+W); the next tab opens, or the font window when none is left. */
   closeGlyph: () => void;
+  /** Close one glyph tab. */
+  closeTab: (name: string) => void;
+  /** Back to the font window, glyph tabs kept (Esc, the back arrow). */
+  showGrid: () => void;
   setHistory: (fontId: string, history: History) => void;
   noteChange: (fontId: string) => void;
   updateCells: (fontId: string, names: string[]) => Promise<void>;
@@ -112,7 +120,7 @@ export const useApp = create<AppState>((set, get) => ({
       return;
     }
     set((s) => ({
-      docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, view: "glyphs", history: NO_HISTORY, changes: 0 } },
+      docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, tabs: [], view: "glyphs", history: NO_HISTORY, changes: 0 } },
       order: s.order.includes(summary.id) ? s.order : [...s.order, summary.id],
       activeId: summary.id,
       ...CLEAR,
@@ -131,11 +139,12 @@ export const useApp = create<AppState>((set, get) => ({
       // A glyph renamed or deleted (also by undo or an AI app) is no longer open or selected.
       const has = (n: string | null) => !grid || !n || grid.glyphs.some((g) => g.name === n);
       const editing = has(current.editing) ? current.editing : null;
+      const tabs = current.tabs.filter((n) => has(n));
       const picked =
         s.activeId === fontId && grid
           ? prune({ selection: s.selection, primary: s.selectedGlyph, anchor: s.selectionAnchor }, (n) => has(n))
           : { selection: s.selection, primary: s.selectedGlyph, anchor: s.selectionAnchor };
-      return { selection: picked.selection, selectedGlyph: picked.primary, selectionAnchor: picked.anchor, docs: { ...s.docs, [fontId]: { ...current, summary, grid: grid ?? current.grid, editing } } };
+      return { selection: picked.selection, selectedGlyph: picked.primary, selectionAnchor: picked.anchor, docs: { ...s.docs, [fontId]: { ...current, summary, grid: grid ?? current.grid, editing, tabs } } };
     });
   },
 
@@ -169,7 +178,7 @@ export const useApp = create<AppState>((set, get) => ({
     set((s) => {
       const doc = s.activeId ? s.docs[s.activeId] : null;
       if (!doc) return s;
-      return { selectedGlyph: name, selection: [name], selectionAnchor: name, docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: name } } };
+      return { selectedGlyph: name, selection: [name], selectionAnchor: name, docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: name, tabs: openTab(doc.tabs, doc.editing, name) } } };
     }),
 
   setView: (view) =>
@@ -179,11 +188,27 @@ export const useApp = create<AppState>((set, get) => ({
       return { docs: { ...s.docs, [doc.summary.id]: { ...doc, view, editing: null } } };
     }),
 
-  closeGlyph: () =>
+  closeGlyph: () => {
+    const doc = get().activeId ? get().docs[get().activeId!] : null;
+    if (doc?.editing) get().closeTab(doc.editing);
+  },
+
+  closeTab: (name) =>
     set((s) => {
       const doc = s.activeId ? s.docs[s.activeId] : null;
       if (!doc) return s;
-      return { docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: null } } };
+      const shown = doc.editing;
+      const next = closeTab(doc.tabs, doc.editing, name);
+      // From the font window, closing a tab keeps the font window.
+      const editing = shown ? next.active : null;
+      return { docs: { ...s.docs, [doc.summary.id]: { ...doc, tabs: next.tabs, editing } } };
+    }),
+
+  showGrid: () =>
+    set((s) => {
+      const doc = s.activeId ? s.docs[s.activeId] : null;
+      if (!doc) return s;
+      return { docs: { ...s.docs, [doc.summary.id]: { ...doc, view: "glyphs", editing: null } } };
     }),
 
   setHistory: (fontId, history) =>

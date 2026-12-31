@@ -61,7 +61,7 @@ or press the right arrow key for a flyout with all of them and their keys. A too
 |---|---|---|
 | Select all | `Ctrl+A` | M2 ✅ |
 | Deselect (Edit → Select) | `Ctrl+Shift+A` | M13 ✅ |
-| Next / previous glyph (View) | `Ctrl+]` / `Ctrl+[` | M13 ✅ |
+| Next / previous glyph (View), in the same tab | `]` / `[` (except with brush tools, where they change the size), `Ctrl+]` / `Ctrl+[` | M13 ✅ |
 | Copy, cut, paste. The clipboard holds SVG, so shapes go between glyphs (same position) and to and from Illustrator, VectorCraft and other vector apps (pasted artwork lands on the baseline at x 0; 1 SVG unit = 1 font unit). In Illustrator, turn on SVG code in the clipboard preferences | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | M9 ✅ |
 | Delete selection: a selected anchor goes with both segments beside it, so a closed path opens there and an open one splits or gets shorter (a path selected whole goes; the Delete Anchor tool `-` removes a point and keeps the path closed) | `Delete`, `Backspace` | M2 ✅ |
 | Nudge 1 unit / 10 units | arrows / Shift+arrows | M2 ✅ |
@@ -83,7 +83,7 @@ or press the right arrow key for a flyout with all of them and their keys. A too
 | Move at 45°: Shift while dragging points keeps the move horizontal, vertical or diagonal | `Shift` + drag | M12 ✅ |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
 
-Ctrl+W in the glyph editor closes the glyph and goes back to the grid; in the font window it closes the font.
+Each glyph you open gets a tab above the editor; the tabs stay when you go back to the font window (Esc or the back arrow), so you can jump between glyphs. A new tab opens right of the active one. Ctrl+W, the × on a tab or a middle click closes it, and the next tab opens; with no tab left you are back in the font window. `[` and `]` show the glyph before or after in the active tab instead of opening more tabs. In the font window with no glyph open, Ctrl+W closes the font.
 
 ## Managing glyphs
 
