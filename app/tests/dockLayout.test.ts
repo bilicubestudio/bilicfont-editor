@@ -45,7 +45,7 @@ test("moveGroup: a whole group to another gap", () => {
 
 test("visible groups: chosen tab, folding, closed and editor-only panels", () => {
   let l = { ...DEFAULT_LAYOUT, hidden: ["metrics" as const] };
-  assert.deepEqual(visibleGroups(l, false).map((g) => g.panels), [["glyph"], ["font", "kerning"]]);
+  assert.deepEqual(visibleGroups(l, false).map((g) => g.panels), [["glyph"], ["font", "kerning", "masters"]]);
   l = { ...l, active: activate(l, "align") };
   const first = visibleGroups(l, true)[0];
   assert.equal(first.active, "align");
@@ -76,7 +76,7 @@ test("normalize: floating groups are kept, and a panel lives in one place only",
   assert.deepEqual(l.floats, [{ panels: ["align"], x: 13, y: 0 }]);
   assert.deepEqual(l.groups[0].slice(0, 1), ["transform"]);
   assert.ok(!l.groups.flat().includes("align"));
-  assert.equal(new Set([...l.groups.flat(), ...l.floats.flatMap((f) => f.panels)]).size, 13);
+  assert.equal(new Set([...l.groups.flat(), ...l.floats.flatMap((f) => f.panels)]).size, 14);
 });
 
 test("visible floats and raising one to the top", () => {
@@ -91,7 +91,7 @@ test("workspaces: built-in names are reserved, names unique, layouts made safe",
   assert.deepEqual(ws.map((w) => w.name), ["Mine"]);
   assert.equal(ws[0].layout.icons, true);
   assert.deepEqual(normalizeWorkspaces("junk"), []);
-  assert.ok(BUILTIN_WORKSPACES.every((w) => normalize(w.layout).groups.flat().length === 13));
+  assert.ok(BUILTIN_WORKSPACES.every((w) => normalize(w.layout).groups.flat().length === 14));
 });
 
 test("place: a tab joins a floating group, and leaving one empty removes it", () => {

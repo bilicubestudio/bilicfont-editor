@@ -113,6 +113,34 @@ export interface MetricsKeys {
   broken: { glyph: string; side: string; key: string; error: string }[];
 }
 
+export interface FamilyAxis {
+  tag: string;
+  name: string;
+  minimum: number;
+  default: number;
+  maximum: number;
+}
+
+export interface FamilyMaster {
+  /** The open font, or null when the master's file is not open. */
+  fontId: string | null;
+  name: string;
+  location: Record<string, number>;
+  path: string | null;
+  isDefault: boolean;
+  dirty: boolean;
+}
+
+export interface Family {
+  id: string;
+  path: string | null;
+  familyName: string;
+  axes: FamilyAxis[];
+  masters: FamilyMaster[];
+  instances: { name: string; location: Record<string, number> }[];
+  defaultFontId: string | null;
+}
+
 export interface KernSuggestion {
   left: string;
   right: string;
@@ -421,6 +449,7 @@ export type EngineEvent = Origin &
     | { type: "font.saved"; fontId: string; path: string }
     | { type: "font.exported"; fontId: string; path: string }
     | { type: "font.closed"; fontId: string }
+    | { type: "family.changed"; familyId: string }
     | { type: "mcp.connected" }
     | { type: "mcp.activity"; tool: string; ok: boolean }
     | { type: "mcp.status"; running: boolean }
@@ -546,6 +575,18 @@ export const engine = {
     call<{ pairs: KernSuggestion[]; total: number; checked: number }>("kerning.suggest", { fontId, ...opts }),
   applyKerning: (fontId: string, pairs: { left: string; right: string; value: number }[]) =>
     call<{ applied: number; history: History }>("kerning.applySuggestions", { fontId, pairs }),
+  familyOfFont: (fontId: string) => call<Family | null>("family.ofFont", { fontId }),
+  familyCreate: (fontId: string, axes: Partial<FamilyAxis>[], location?: Record<string, number>) =>
+    call<Family>("family.create", { fontId, axes, location }),
+  familyAddMaster: (familyId: string, fromFontId: string, name: string, location: Record<string, number>, path: string) =>
+    call<Family & { font: FontSummary }>("family.addMaster", { familyId, fromFontId, name, location, path }),
+  familyLinkMaster: (familyId: string, fontId: string, location: Record<string, number>) =>
+    call<Family>("family.linkMaster", { familyId, fontId, location }),
+  familyUpdate: (familyId: string, changes: { axes?: FamilyAxis[]; masters?: { fontId: string; name?: string; location?: Record<string, number> }[]; instances?: Family["instances"]; familyName?: string }) =>
+    call<Family>("family.update", { familyId, ...changes }),
+  familyRemoveMaster: (familyId: string, fontId: string) => call<Family | { id: string; removed: true }>("family.removeMaster", { familyId, fontId }),
+  familySave: (familyId: string, path?: string) => call<Family>("family.save", { familyId, path }),
+  familyOpen: (path: string) => call<Family & { fonts: (FontSummary & { alreadyOpen?: boolean })[]; alreadyOpen?: boolean }>("family.open", { path }),
   kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),
   setKernGroups: (fontId: string, side: "left" | "right", groups: string[][]) =>
     call<KernGroups & { history: History }>("kerning.setGroups", { fontId, side, groups: groups.map((glyphs) => ({ glyphs })) }),

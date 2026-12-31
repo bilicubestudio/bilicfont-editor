@@ -13,6 +13,7 @@ import FeaturesView from "./components/FeaturesView";
 import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
 import SaveWorkspaceDialog from "./dock/SaveWorkspaceDialog";
+import { useFamily } from "./family";
 import SpacingDialog from "./components/SpacingDialog";
 import GlyphDialog from "./components/GlyphDialog";
 import AddGlyphsDialog from "./components/AddGlyphsDialog";
@@ -61,6 +62,7 @@ function useEngineConnection() {
         }
         if (e.type === "engine.ready") connect();
         if (e.type === "mcp.status") app.setAiRunning(e.running);
+        if (e.type === "family.changed") useFamily.getState().refreshAll();
         if ((e.type === "font.changed" || e.type === "font.saved") && docs[e.fontId]) {
           refreshDoc(e.fontId, e.type === "font.changed" && !!e.reload);
         }

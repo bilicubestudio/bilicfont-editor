@@ -326,8 +326,10 @@ export function useMenus(): Menu[] {
     },
     {
       title: "MM",
-      later: "Masters and interpolation come in a later version (variable fonts)",
-      items: [later("Create masters…")],
+      items: [
+        { label: "Masters…", run: panel("masters"), disabled: !hasDoc },
+        { label: "Open family (.designspace)…", run: () => openFont() },
+      ],
     },
     {
       title: "Window",

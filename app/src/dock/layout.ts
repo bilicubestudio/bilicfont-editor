@@ -6,6 +6,7 @@ export type PanelId =
   | "font"
   | "metrics"
   | "kerning"
+  | "masters"
   | "glyph"
   | "transform"
   | "align"
@@ -34,6 +35,7 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   font: "Font",
   metrics: "Metrics",
   kerning: "Kerning",
+  masters: "Masters",
   glyph: "Glyph",
   transform: "Transform",
   align: "Align",
@@ -75,7 +77,7 @@ export const DEFAULT_LAYOUT: DockLayout = {
     ["components", "anchors"],
     ["background"],
     ["glyph"],
-    ["font", "metrics", "kerning"],
+    ["font", "metrics", "kerning", "masters"],
   ],
   active: [],
   hidden: [],

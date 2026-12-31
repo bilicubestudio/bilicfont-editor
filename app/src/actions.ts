@@ -1,12 +1,14 @@
 // File-level actions shared by the toolbar, keyboard shortcuts and menus.
 
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { useFamily } from "./family";
 import { dropCopy } from "./autosaveRunner";
 import { engine } from "./engine";
 import { useApp } from "./store";
 
 const FONT_FILTERS = [
-  { name: "Fonts", extensions: ["sfd", "otf", "ttf", "woff", "woff2", "ufo", "pfa", "pfb"] },
+  { name: "Fonts", extensions: ["sfd", "otf", "ttf", "woff", "woff2", "ufo", "pfa", "pfb", "designspace"] },
+  { name: "Families of masters", extensions: ["designspace"] },
   { name: "All files", extensions: ["*"] },
 ];
 
@@ -28,12 +30,24 @@ export async function openFont() {
   const path = await open({ multiple: false, directory: false, filters: FONT_FILTERS });
   if (!path || Array.isArray(path)) return;
   const { run, addDoc, docs, setActive } = useApp.getState();
+  if (path.toLowerCase().endsWith(".designspace")) return openFamily(path);
   const already = Object.values(docs).find((d) => d.summary.sourcePath === path);
   if (already) {
     setActive(already.summary.id);
     return;
   }
   await run("Opening font", async () => addDoc(await engine.open(path)));
+}
+
+/** Open a .designspace family: every master becomes an open font, the default master in front. */
+export async function openFamily(path: string) {
+  const { run, addDoc, setActive } = useApp.getState();
+  await run("Opening family", async () => {
+    const fam = await engine.familyOpen(path);
+    for (const f of fam.fonts) if (!useApp.getState().docs[f.id]) await addDoc(f);
+    useFamily.getState().put(fam);
+    if (fam.defaultFontId) setActive(fam.defaultFontId);
+  });
 }
 
 /** Open fonts passed on the command line, once, after the engine is ready. */
@@ -44,6 +58,10 @@ export async function openStartupFiles() {
   const paths = await engine.startupPaths().catch(() => [] as string[]);
   const { run, addDoc } = useApp.getState();
   for (const path of paths) {
+    if (path.toLowerCase().endsWith(".designspace")) {
+      await openFamily(path);
+      continue;
+    }
     await run("Opening font", async () => addDoc(await engine.open(path)));
   }
 }

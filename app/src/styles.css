@@ -1035,3 +1035,16 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .kern-item.suggest { grid-template-columns: auto 1fr 1fr 36px 64px; }
 .kern-was { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .font-issues .issue-action { margin-left: 8px; }
+
+/* Masters panel (M15) */
+.masters h4 { margin: 6px 0 0; font-size: 11px; font-weight: 600; color: var(--text-2, #555); }
+.masters-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.axis-range { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; }
+.axis-range:has(.axis-name) { grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); }
+.axis-range .axis-name { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.master-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.master-row .master-name { flex: 1 1 70px; min-width: 60px; }
+.master-row .num { width: 52px; }
+.master-row.current .master-name { font-weight: 600; }
+.master-default { font-size: 10px; color: var(--text-2, #666); }
+
