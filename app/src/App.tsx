@@ -29,6 +29,7 @@ import AiPanel from "./components/AiPanel";
 import { useAgent } from "./agentStore";
 import UpdateDialog from "./components/UpdateDialog";
 import AboutDialog from "./components/AboutDialog";
+import AppMark from "./components/AppMark";
 import { engineLabel } from "./about";
 import MenuBar from "./components/MenuBar";
 import ContextMenu from "./components/ContextMenu";
@@ -373,19 +374,6 @@ function Tabs() {
   );
 }
 
-/** The app's mark, the same B as the app icon, in the logo's own colours. */
-function AppMark() {
-  return (
-    <svg className="welcome-mark" viewBox="0 0 1020 1020" aria-hidden="true">
-      <rect width="1020" height="1020" rx="250" fill="#37b1ff" />
-      <path
-        fill="#fff"
-        d="M583.885 501.475c24.367-6.673 44.489-13.675 60.508-20.058 52.337-20.855 87.999-70.641 89.198-126.967.024-1.147.037-2.297.037-3.45 0-87.813-71.187-159-159-159H340.353c-34.346 0-59.952 31.663-52.766 65.249l52.536 245.57a34.4 34.4 0 0 1 0 14.362l-52.536 245.57c-7.186 33.586 18.42 65.249 52.766 65.249h234.275c87.813 0 159-71.187 159-159 0-1.153-.013-2.303-.037-3.45-1.199-56.327-36.863-106.113-89.202-126.968-16.019-6.383-36.14-13.385-60.504-20.057-8.684-2.378-8.684-14.672 0-17.05ZM567.961 351c0 76.952-32.73 139.333-73.105 139.333l-3.259.04c-10.76.132-19.413 8.892-19.413 19.653 0 10.855 8.804 19.652 19.659 19.643l3.013-.002c40.375 0 73.105 62.381 73.105 139.333 0 76.952-32.73 139.333-73.105 139.333h-43.084c-13.703 0-24.811-11.108-24.811-24.811V236.478c0-13.703 11.108-24.811 24.811-24.811h43.084c40.375 0 73.105 62.381 73.105 139.333Z"
-      />
-    </svg>
-  );
-}
-
 function Welcome() {
   const ready = useApp((s) => s.engineStatus === "ready");
   const recent = useRecent((s) => s.fonts);
@@ -398,7 +386,7 @@ function Welcome() {
     <div className="welcome">
       <div className="welcome-inner">
         <header className="welcome-head">
-          <AppMark />
+          <AppMark className="welcome-mark" />
           <div>
             <h1>BilicFont Editor</h1>
             <p>{version ? `Version ${version}` : "\u00a0"}</p>

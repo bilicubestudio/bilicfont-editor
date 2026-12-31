@@ -646,8 +646,10 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 /* Help > About: the legal notices, the source address and credit for the engine. */
 .about-dialog { width: 460px; }
 .about-dialog.wide { width: min(640px, 90vw); }
+.about-head { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+.about-mark { width: 48px; height: 48px; flex: none; }
 .about-dialog h2 { font-size: 15px; margin-bottom: 2px; }
-.dialog p.about-version { color: var(--muted); margin-bottom: 12px; }
+.dialog p.about-version { color: var(--muted); margin: 0; }
 .about-row { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; margin: 0 0 4px; }
 .about-label { color: var(--muted); }
 .about-url { display: flex; align-items: center; gap: 4px; min-width: 0; }

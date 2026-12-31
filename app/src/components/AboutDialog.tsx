@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import license from "../../../LICENSE?raw";
+import AppMark from "./AppMark";
 import { COPYRIGHT, FONTFORGE_URL, GPL_URL, SOURCE_URL, useAbout } from "../about";
 import { useApp } from "../store";
 import { useUpdater } from "../updater";
@@ -50,8 +51,13 @@ export default function AboutDialog() {
       onClose={() => setOpen(false)}
       aria-labelledby="about-title"
     >
-      <h2 id="about-title">BilicFont Editor</h2>
-      <p className="about-version">{appVersion ? `Version ${appVersion}` : "Version unknown"}</p>
+      <header className="about-head">
+        <AppMark className="about-mark" />
+        <div>
+          <h2 id="about-title">BilicFont Editor</h2>
+          <p className="about-version">{appVersion ? `Version ${appVersion}` : "Version unknown"}</p>
+        </div>
+      </header>
       <p>{COPYRIGHT}</p>
       <p>
         This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
