@@ -654,12 +654,13 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       ctx.setLineDash([]);
     });
   }
-  if ((tool === "eraser" || tool === "pointReduce" || tool === "smooth" || tool === "brush") && cursor && !spaceDown) {
+  // Brush circles follow the pointer on screen, so scrolling or zooming without moving the mouse keeps them under it.
+  if ((tool === "eraser" || tool === "pointReduce" || tool === "smooth" || tool === "brush") && hover && !spaceDown) {
     ctx.strokeStyle = c.select;
     ctx.lineWidth = 1;
     ctx.beginPath();
     const r = tool === "eraser" ? (eraserSize * scale) / 2 : tool === "brush" ? (brushSize * scale) / 2 : reduceSize / 2;
-    ctx.arc(X(cursor.x), Y(cursor.y), Math.max(2, r), 0, Math.PI * 2);
+    ctx.arc(hover.sx, hover.sy, Math.max(2, r), 0, Math.PI * 2);
     ctx.stroke();
   }
 

@@ -525,6 +525,20 @@ export default function App() {
   useShortcuts();
   useWindowTitle();
   useEffect(() => startUpdateChecks(), []);
+  // On Windows a lone Alt (or F10) puts the window into menu mode: the pointer turns into an arrow and the page stops
+  // getting mouse moves until the next click, so brush cursors freeze mid-way after Alt+scroll zooming. The app has
+  // its own menu bar, so that mode is never wanted.
+  useEffect(() => {
+    const noMenuMode = (e: KeyboardEvent) => {
+      if (e.key === "Alt" || e.key === "F10") e.preventDefault();
+    };
+    window.addEventListener("keydown", noMenuMode, true);
+    window.addEventListener("keyup", noMenuMode, true);
+    return () => {
+      window.removeEventListener("keydown", noMenuMode, true);
+      window.removeEventListener("keyup", noMenuMode, true);
+    };
+  }, []);
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));
   const selectedGlyph = useApp((s) => s.selectedGlyph);
   const openGlyph = useApp((s) => s.openGlyph);
