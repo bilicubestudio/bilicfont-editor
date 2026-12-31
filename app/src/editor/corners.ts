@@ -222,3 +222,53 @@ function sideFor(c: Contour, pi: number, radius: number): number | null {
   if (angle < 0.01 || angle > Math.PI - 0.01) return null;
   return radius / Math.tan(angle / 2);
 }
+
+/** A corner widget: drag it into the corner to round the selected corners (Direct Selection). */
+export interface CornerWidget {
+  ci: number;
+  pi: number;
+  /** The corner point, in font units. */
+  at: Pt;
+  /** Unit direction into the angle, along its bisector (font units, y up). */
+  dir: Pt;
+  /**
+   * Radius per font unit of drag along `dir`: the arc's middle sits r / sin(a/2) - r from the corner, so
+   * dragging the widget that far gives radius r.
+   */
+  k: number;
+}
+
+/** The widgets for the selected corner points: none for smooth points, ends of open paths or straight runs. */
+export function cornerWidgets(contours: Contour[], sel: Set<PointKey>, max = 40): CornerWidget[] {
+  const out: CornerWidget[] = [];
+  for (const k of sel) {
+    if (out.length >= max) break;
+    const [ci, pi] = parseKey(k);
+    const c = contours[ci];
+    const p = c?.points[pi];
+    if (!p || !isOn(p) || p.smooth || c.points.some((q) => q.type === "qcurve")) continue;
+    const n = c.points.length;
+    const near = (step: 1 | -1): Pt | null => {
+      for (let s = 1; s < n; s++) {
+        const j = pi + step * s;
+        if (!c.closed && (j < 0 || j >= n)) return null;
+        const q = c.points[((j % n) + n) % n];
+        if (q.x !== p.x || q.y !== p.y) return q;
+      }
+      return null;
+    };
+    const a = near(-1);
+    const b = near(1);
+    if (!a || !b) continue;
+    const u = unit(sub(a, p));
+    const v = unit(sub(b, p));
+    const angle = Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y)));
+    if (angle < 0.05 || angle > Math.PI - 0.05) continue;
+    const dir = unit({ x: u.x + v.x, y: u.y + v.y });
+    out.push({ ci, pi, at: { x: p.x, y: p.y }, dir, k: 1 / (1 / Math.sin(angle / 2) - 1) });
+  }
+  return out;
+}
+
+/** Screen pixels from the corner to its widget while nothing is rounded. */
+export const CORNER_WIDGET_OFFSET = 18;

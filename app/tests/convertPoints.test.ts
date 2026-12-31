@@ -61,3 +61,19 @@ test("rounding to a radius: a square corner of radius 20 starts 20 along each si
   const ons = r.contours[0].points.filter((p) => p.type).map((p) => [p.x, p.y]);
   for (const p of [[80, 0], [100, 20], [100, 80], [80, 100]]) assert.ok(ons.some((q) => q[0] === p[0] && q[1] === p[1]), `missing ${p}`);
 });
+
+test("corner widgets sit on the bisector of selected corners only", async () => {
+  const { cornerWidgets } = await import("../src/editor/corners.ts");
+  const c: Contour = {
+    closed: true,
+    points: [
+      { x: 0, y: 0, type: "line", smooth: false },
+      { x: 100, y: 0, type: "line", smooth: false },
+      { x: 100, y: 100, type: "line", smooth: true },
+    ],
+  };
+  const ws = cornerWidgets([c], new Set([key(0, 0), key(0, 2)]));
+  assert.equal(ws.length, 1); // the smooth point gets none
+  // The corner at the origin is 45 degrees between (100,0) and (100,100): bisector at 22.5 degrees.
+  assert.ok(Math.abs(Math.atan2(ws[0].dir.y, ws[0].dir.x) - Math.PI / 8) < 1e-9);
+});

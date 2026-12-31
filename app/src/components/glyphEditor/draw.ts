@@ -9,6 +9,7 @@ import {
   traceContour, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
+import { CORNER_WIDGET_OFFSET, cornerWidgets } from "../../editor/corners";
 import { RULER, RULER_STEPS, TRANSFORM_TOOLS, css, type Drag, type Pt, type Tool, type View } from "./shared";
 
 type Summary = OpenDoc["summary"];
@@ -330,6 +331,32 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       }
     });
   });
+
+  // Corner widgets (Direct Selection): drag one into its corner to round the selected corners.
+  if (tool === "direct" && (!drag || drag.kind === "cornerRadius")) {
+    if (drag?.kind === "cornerRadius") {
+      if (hover) {
+        ctx.fillStyle = c.select;
+        ctx.fillText(`Radius ${drag.r}`, hover.sx + 12, hover.sy - 8);
+      }
+    } else if (sel.size) {
+      ctx.lineWidth = 1;
+      for (const w of cornerWidgets(contours, sel)) {
+        const x = X(w.at.x) + w.dir.x * CORNER_WIDGET_OFFSET;
+        const y = Y(w.at.y) - w.dir.y * CORNER_WIDGET_OFFSET;
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = c.canvas;
+        ctx.fill();
+        ctx.strokeStyle = c.select;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+        ctx.fillStyle = c.select;
+        ctx.fill();
+      }
+    }
+  }
 
   // Shape being dragged out.
   if (drag?.kind === "shape") {

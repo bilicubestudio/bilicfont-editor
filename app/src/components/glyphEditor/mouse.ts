@@ -10,6 +10,7 @@ import {
   moveSelection, nearestOnContour, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
 } from "../../editor/geometry";
+import { CORNER_WIDGET_OFFSET, cornerWidgets, roundCornersToRadius } from "../../editor/corners";
 import { boxCenter, hitTransformBox, type Box, type Transform } from "../../editor/transform";
 import {
   HIT, NO_PEN, RULER, TRANSFORM_LABELS, TRANSFORM_TOOLS, guideThrough, picksContours,
@@ -103,6 +104,17 @@ const onMouseDown = (e: React.MouseEvent) => {
     const at = sy < RULER ? { x: 0, y: Math.round(f.y), angle: 0 } : { x: Math.round(f.x), y: 0, angle: 90 };
     setDrag({ kind: "guide", scope: "glyph", index: -1, at });
     return;
+  }
+  // Drag a corner widget (Direct Selection) to round the selected corners.
+  if (tool === "direct" && sel.size && !e.shiftKey) {
+    for (const w of cornerWidgets(contours, sel)) {
+      const p = toScreenPt(w.at);
+      const rest = { x: p.x + w.dir.x * CORNER_WIDGET_OFFSET, y: p.y - w.dir.y * CORNER_WIDGET_OFFSET };
+      if (Math.hypot(sx - rest.x, sy - rest.y) <= 6) {
+        setDrag({ kind: "cornerRadius", base: contours, keys: new globalThis.Set(sel), rest, dir: w.dir, k: w.k, r: 0 });
+        return;
+      }
+    }
   }
   // Grab a Tunni line grip with the selection tools.
   if ((tool === "selection" || tool === "direct") && !hit && tunniOn) {
@@ -443,6 +455,16 @@ const onMouseMove = (e: React.MouseEvent) => {
     case "width":
       setWidth(Math.max(0, Math.round(f.x)));
       break;
+    case "cornerRadius": {
+      // Along the bisector, in font units: how far the arc's middle has moved into the corner.
+      const along = ((sx - drag.rest.x) * drag.dir.x - (sy - drag.rest.y) * drag.dir.y) / view.scale;
+      const r = Math.max(0, Math.round(along * drag.k));
+      if (r !== drag.r) {
+        setContours(r ? roundCornersToRadius(drag.base, drag.keys, r).contours : drag.base);
+        setDrag({ ...drag, r });
+      }
+      break;
+    }
     case "penClose":
       if (drag.dragging || Math.hypot(sx - drag.sx, sy - drag.sy) > 3) {
         const p0 = drag.base[drag.ci].points[0];
@@ -540,6 +562,11 @@ const onMouseUp = (e: React.MouseEvent) => {
     runCut(drag.points);
   } else if (drag.kind === "penClose") {
     commit(contours, "Close contour");
+  } else if (drag.kind === "cornerRadius") {
+    if (drag.r) {
+      setSel(new globalThis.Set());
+      commit(contours, `Round corners ${drag.r}`);
+    }
   } else if (drag.kind === "pen") {
     if (!drag.outOnly) commit(contours, "Draw");
   } else if (drag.kind === "width" && width !== drag.base) {

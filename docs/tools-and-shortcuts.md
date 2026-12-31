@@ -130,4 +130,5 @@ With anchor points selected, the editor bar shows **Convert** (corner, smooth) a
 
 - **Convert to corner** pulls the handles into the point; a segment left without handles becomes straight.
 - **Convert to smooth** gives the point handles in line with its neighbours (also in the Path menu).
+- **Corner widget**: with Direct Selection, each selected corner point shows a small circle inside the corner. Drag it into the corner to round all selected corners; the radius shows by the pointer.
 - **Corners**: type a radius in font units and press Enter (or click Round) to round the selected corner points to that radius.
