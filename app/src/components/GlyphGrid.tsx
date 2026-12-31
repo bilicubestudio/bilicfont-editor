@@ -1,11 +1,12 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { GlyphCell, GlyphGrid as Grid } from "../engine";
-import { addBasicLatin } from "../actions";
+import { addGlyphs } from "../actions";
+import { STARTER_SETS } from "../glyphSets";
 import { clickSelect, dragSelect, NO_SELECTION, type GridSelection } from "../gridSelection";
 import { useContextMenu } from "../contextMenu";
 import { useApp } from "../store";
 import { useIncompatible } from "../family";
-import { copyGlyphsToClipboard, pasteIntoGlyphs } from "../glyphOps";
+import { copyGlyphsToClipboard, openAddGlyphs, pasteIntoGlyphs } from "../glyphOps";
 import { sampleText } from "../glyphNames";
 
 function printable(cell: GlyphCell) {
@@ -63,6 +64,35 @@ const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, o
     </button>
   );
 });
+
+/** An empty font: pick the character set to start from. Each set adds empty glyphs, named and ready to draw. */
+function StarterSets() {
+  const [pick, setPick] = useState(STARTER_SETS[1].id);
+  const set = STARTER_SETS.find((s) => s.id === pick)!;
+  return (
+    <div className="grid-empty starter">
+      <h2>Start with a character set</h2>
+      <p>This font has no glyphs yet. Pick the languages it should cover; you can add more any time from Glyph › Add glyphs.</p>
+      <div className="starter-sets" role="radiogroup" aria-label="Character set">
+        {STARTER_SETS.map((s) => (
+          <label key={s.id} className={`starter-set${s.id === pick ? " on" : ""}`}>
+            <input type="radio" name="starter" checked={s.id === pick} onChange={() => setPick(s.id)} />
+            <span className="starter-name">{s.label}</span>
+            <span className="starter-count">{s.unicodes.length} glyphs</span>
+            <span className="starter-covers">{s.covers}</span>
+            <span className="starter-sample" aria-hidden="true">{s.sample}</span>
+          </label>
+        ))}
+      </div>
+      <div className="starter-actions">
+        <button className="default" onClick={() => addGlyphs(set.unicodes)}>
+          Add {set.unicodes.length} glyphs
+        </button>
+        <button className="link" onClick={openAddGlyphs}>Choose characters yourself…</button>
+      </div>
+    </div>
+  );
+}
 
 interface Props {
   grid: Grid | null;
@@ -191,11 +221,7 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
         </label>
       </div>
       {grid.glyphs.length === 0 ? (
-        <div className="grid-empty">
-          <p>This font has no glyphs yet.</p>
-          <button className="default" onClick={addBasicLatin}>Add Basic Latin glyphs</button>
-          <p className="formats">Adds the 95 printable ASCII characters, from space to tilde, ready to draw.</p>
-        </div>
+        <StarterSets />
       ) : (
         <div className="glyph-grid" onKeyDown={onGridKey} aria-multiselectable="true">
           {cells.map((cell) => (

@@ -1120,3 +1120,19 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .kern-head.suggest > span:nth-child(4) { padding-right: 0; }
 .masters select { width: 100%; min-width: 0; }
 .panel-action.default:not(:disabled) { border-color: var(--select); }
+/* Empty font: the character sets to start from, as a list of choices with a sample of each. */
+.grid-empty.starter { max-width: 620px; }
+.starter h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.starter-sets { display: flex; flex-direction: column; margin: 14px 0; border: 1px solid var(--rule); border-radius: 4px; background: var(--canvas); overflow: hidden; }
+.starter-set { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: "radio name count" ". covers covers" ". sample sample"; gap: 2px 8px; padding: 9px 12px; border-bottom: 1px solid var(--hair); cursor: default; }
+.starter-set:last-child { border-bottom: 0; }
+.starter-set:hover { background: var(--hover); }
+.starter-set.on { background: var(--select-soft); }
+.starter-set input { grid-area: radio; margin: 2px 0 0; }
+.starter-name { grid-area: name; font-weight: 600; color: var(--ink); }
+.starter-count { grid-area: count; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.starter-covers { grid-area: covers; font-size: 11px; color: var(--muted); }
+.starter-sample { grid-area: sample; margin-top: 3px; font-size: 16px; color: var(--ink); letter-spacing: 0.04em; }
+.starter-actions { display: flex; align-items: center; gap: 14px; }
+.starter-actions button.default { margin: 0; }
+

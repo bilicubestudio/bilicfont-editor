@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CUSTOM_LIMIT, GLYPH_SETS, parseCustom } from "../src/glyphSets.ts";
+import { CUSTOM_LIMIT, GLYPH_SETS, parseCustom, STARTER_SETS } from "../src/glyphSets.ts";
 
 test("glyph sets have the sizes of their Unicode blocks and no repeats", () => {
   const size = Object.fromEntries(GLYPH_SETS.map((s) => [s.id, s.unicodes.length]));
@@ -27,4 +27,19 @@ test("parseCustom refuses ranges that are backwards, too big or beyond Unicode",
   assert.match(parseCustom("U+0200-0100").error!, /ends before/);
   assert.match(parseCustom("U+4E00-9FFF").error!, new RegExp(String(CUSTOM_LIMIT)));
   assert.match(parseCustom("U+110000").error!, /10FFFF/);
+});
+
+test("starter sets grow one into the next, without repeats", () => {
+  for (let i = 0; i < STARTER_SETS.length; i++) {
+    const s = STARTER_SETS[i];
+    assert.equal(new Set(s.unicodes).size, s.unicodes.length, `${s.id} repeats a character`);
+    if (i) {
+      const bigger = new Set(s.unicodes);
+      assert.ok(STARTER_SETS[i - 1].unicodes.every((u) => bigger.has(u)), `${s.id} drops something of ${STARTER_SETS[i - 1].id}`);
+    }
+  }
+  const counts = Object.fromEntries(STARTER_SETS.map((s) => [s.id, s.unicodes.length]));
+  assert.equal(counts["basic-latin"], 95);
+  assert.ok(counts.western > 200 && counts.western < 260, `western ${counts.western}`);
+  assert.ok(STARTER_SETS.find((s) => s.id === "western")!.unicodes.includes(0x20ac)); // €
 });

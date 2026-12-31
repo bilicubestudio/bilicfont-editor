@@ -46,6 +46,45 @@ export const GLYPH_SETS: GlyphSet[] = [
 ];
 
 /** The most code points one custom list may add: a whole CJK block is far beyond a font editor's grid. */
+/** What text fonts for Western Europe carry beyond Latin-1: the Windows Western letters (Œ œ Š š Ž ž Ÿ ƒ),
+ * dotless i, the spacing accents that accented letters are built from, and the common punctuation and currency. */
+const WESTERN_EXTRAS = [
+  0x152, 0x153, 0x160, 0x161, 0x178, 0x17d, 0x17e, 0x192, 0x131, // Œ œ Š š Ÿ Ž ž ƒ ı
+  0x2c6, 0x2c7, 0x2d8, 0x2d9, 0x2da, 0x2db, 0x2dc, 0x2dd, // ˆ ˇ ˘ ˙ ˚ ˛ ˜ ˝
+  0x2013, 0x2014, 0x2018, 0x2019, 0x201a, 0x201c, 0x201d, 0x201e, // dashes and quotes
+  0x2020, 0x2021, 0x2022, 0x2026, 0x2030, 0x2039, 0x203a, 0x2044, // † ‡ • … ‰ ‹ › ⁄
+  0x20ac, 0x2122, 0x2212, // € ™ −
+];
+
+/** A starting set for a new font; each one holds everything of the ones before it. */
+export interface StarterSet {
+  id: string;
+  label: string;
+  /** Who it is for, in a few words. */
+  covers: string;
+  unicodes: number[];
+  /** A few characters to show what is in it. */
+  sample: string;
+}
+
+const union = (...lists: number[][]) => [...new Set(lists.flat())].sort((a, b) => a - b);
+const WESTERN = union(BASIC_LATIN, range(0xa0, 0xff), WESTERN_EXTRAS);
+const PAN_EUROPEAN = union(WESTERN, range(0x100, 0x17f), [0x218, 0x219, 0x21a, 0x21b]); // with Ș ș Ț ț for Romanian
+
+export const STARTER_SETS: StarterSet[] = [
+  { id: "basic-latin", label: "Basic Latin", covers: "English, code and URLs", unicodes: BASIC_LATIN, sample: "Aa Bb 0 1 & ? @" },
+  { id: "western", label: "Western European", covers: "French, German, Spanish, Portuguese, Italian, Dutch, the Nordic languages; the usual retail set", unicodes: WESTERN, sample: "À é ñ ö ß Œ € “ ” …" },
+  { id: "pan-european", label: "Pan-European Latin", covers: "adds Central and Eastern Europe and Turkish: Polish, Czech, Hungarian, Romanian, Croatian, Turkish, Baltic", unicodes: PAN_EUROPEAN, sample: "Ą č ę ğ ł ő ř ș ž" },
+  { id: "pan-european-vi", label: "Pan-European + Vietnamese", covers: "adds Vietnamese, with its tone marks", unicodes: union(PAN_EUROPEAN, VIETNAMESE), sample: "Ạ ầ ế ỗ ư ợ ₫" },
+  {
+    id: "everything",
+    label: "Everything",
+    covers: "adds arrows, maths, more currencies, superior and inferior figures, fractions and the combining accents",
+    unicodes: union(PAN_EUROPEAN, VIETNAMESE, SYMBOLS, range(0x300, 0x36f)),
+    sample: "₹ ∞ ≠ ⅓ ² ← ◌́",
+  },
+];
+
 export const CUSTOM_LIMIT = 5000;
 
 /**
