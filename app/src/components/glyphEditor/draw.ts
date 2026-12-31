@@ -12,6 +12,7 @@ import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
 import { WIDTH_HANDLE_HALF, widthHandleAt } from "../../editor/widthHandle";
 import { CORNER_WIDGET_OFFSET, cornerWidgets, widgetAnchor } from "../../editor/corners";
 import { widthMarks } from "../../editor/widthStroke";
+import { fills, isSkeleton } from "../../editor/stroke";
 
 /**
  * On-canvas point markers, in CSS pixels: anchors one size (selected ones a little bigger), handles smaller; points
@@ -126,7 +127,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.beginPath();
     (data?.componentParts ?? []).forEach((part) => part.forEach((ct) => traceContour(ctx, ct, tx)));
     s.strokePreview.forEach((ct) => traceContour(ctx, ct, tx));
-    contours.forEach((ct) => ct.closed && traceContour(ctx, ct, tx));
+    contours.forEach((ct) => fills(ct) && traceContour(ctx, ct, tx));
     ctx.fillStyle = c.ink;
     ctx.fill("nonzero");
     drawRulers();
@@ -247,15 +248,23 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   }
 
   // The outline: only closed contours are filled, so an open path shows as a line and is not mistaken for a shape.
+  // A stroke skeleton (closed, in Stroke mode) is not filled either: it is drawn dashed, over its stroke.
   ctx.beginPath();
-  contours.forEach((ct) => ct.closed && traceContour(ctx, ct, tx));
+  contours.forEach((ct) => fills(ct) && traceContour(ctx, ct, tx));
   ctx.fillStyle = c.fill;
   ctx.fill("nonzero");
   ctx.beginPath();
-  contours.forEach((ct) => traceContour(ctx, ct, tx));
+  contours.forEach((ct) => !isSkeleton(ct) && traceContour(ctx, ct, tx));
   ctx.strokeStyle = c.ink;
   ctx.lineWidth = 1.25;
   ctx.stroke();
+  if (contours.some(isSkeleton)) {
+    ctx.beginPath();
+    contours.forEach((ct) => isSkeleton(ct) && traceContour(ctx, ct, tx));
+    ctx.setLineDash([6, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   // Sidebearings under the descender.
   const b = outlineBounds([...contours, ...(data?.componentContours ?? [])]);

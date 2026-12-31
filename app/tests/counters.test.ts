@@ -32,3 +32,9 @@ test("open paths and contours drawn the same way are left out", () => {
   const cs = [outer(0, 0, 100, 100), open, outer(20, 20, 80, 80)];
   assert.deepEqual(withCounters(cs, 0), [0]);
 });
+
+test("a stroke skeleton is no shape: it has no counters and is no counter", () => {
+  const sk = { ...hole(20, 20, 80, 80), stroke: true };
+  assert.deepEqual(withCounters([outer(0, 0, 100, 100), sk], 0), [0]);
+  assert.deepEqual(withCounters([{ ...outer(0, 0, 100, 100), stroke: true }, hole(20, 20, 80, 80)], 0), [0]);
+});

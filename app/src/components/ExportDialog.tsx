@@ -12,7 +12,7 @@ export default function ExportDialog() {
   const [autohint, setAutohint] = useState(true);
   const [round, setRound] = useState(true);
   const [problems, setProblems] = useState<number | null>(null);
-  const [result, setResult] = useState<{ path: string; size: number | null } | null>(null);
+  const [result, setResult] = useState<{ path: string; size: number | null; skipped: string[] } | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export default function ExportDialog() {
   const go = async () => {
     localStorage.setItem("bilicfont.exportFormat", format);
     const r = await exportAs(format, { autohint: hintable && autohint, round });
-    if (r) setResult({ path: r.path, size: r.size });
+    if (r) setResult({ path: r.path, size: r.size, skipped: r.skippedSkeletons ?? [] });
   };
 
   return (
@@ -45,6 +45,12 @@ export default function ExportDialog() {
             Exported to <span className="path">{result.path}</span>
             {result.size ? ` (${Math.max(1, Math.round(result.size / 1024))} KB)` : ""}.
           </p>
+          {result.skipped.length ? (
+            <p className="dialog-warning">
+              Stroke skeletons not expanded were left out of {result.skipped.length === 1 ? "glyph" : `${result.skipped.length} glyphs`}{" "}
+              {result.skipped.slice(0, 8).join(", ")}{result.skipped.length > 8 ? ", …" : ""}. Select them and press Expand to make them outlines.
+            </p>
+          ) : null}
           <div className="dialog-buttons">
             <button className="default" onClick={() => setOpen(false)} autoFocus>Done</button>
           </div>

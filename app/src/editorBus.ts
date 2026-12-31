@@ -63,11 +63,15 @@ interface EditorBus {
   /** Preview: the glyph drawn solid as in text, without points, handles or other editing marks. Not kept. */
   preview: boolean;
   togglePreview: () => void;
+  /** Stroke mode: closed shapes drawn from now on (Pen, Rectangle, Ellipse) are stroke skeletons; kept across sessions. */
+  strokeMode: boolean;
+  toggleStrokeMode: () => void;
 }
 
 const SNAP_KEY = "bilic.snap";
 const TUNNI_KEY = "bilic.tunni";
 const COMB_KEY = "bilic.comb";
+const STROKE_MODE_KEY = "bilic.strokeMode";
 const GRID_KEY = "bilic.grid";
 const GRID_STEP_KEY = "bilic.gridStep";
 
@@ -94,6 +98,12 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   },
   preview: false,
   togglePreview: () => set({ preview: !get().preview }),
+  strokeMode: localStorage.getItem(STROKE_MODE_KEY) === "on",
+  toggleStrokeMode: () => {
+    const strokeMode = !get().strokeMode;
+    localStorage.setItem(STROKE_MODE_KEY, strokeMode ? "on" : "off");
+    set({ strokeMode });
+  },
   toggleComb: () => {
     const comb = !get().comb;
     localStorage.setItem(COMB_KEY, comb ? "on" : "off");

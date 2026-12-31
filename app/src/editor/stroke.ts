@@ -33,6 +33,24 @@ export function saveStroke(s: StrokeStyle) {
   localStorage.setItem(KEY, JSON.stringify(s));
 }
 
-/** Indices of the open paths that a stroke applies to (two points or more). */
+/** A closed contour that is a stroke skeleton: stroked like an open path, never filled. */
+export const isSkeleton = (c: Contour): boolean => c.closed && c.stroke === true;
+
+/** A contour that fills: closed and not a stroke skeleton. */
+export const fills = (c: Contour): boolean => c.closed && c.stroke !== true;
+
+/** Indices of the paths a stroke applies to: open paths (two points or more) and closed stroke skeletons. */
 export const openPaths = (contours: Contour[]): number[] =>
-  contours.flatMap((c, i) => (!c.closed && c.points.length > 1 ? [i] : []));
+  contours.flatMap((c, i) => ((!c.closed && c.points.length > 1) || isSkeleton(c) ? [i] : []));
+
+/** Shift+X: the picked closed contours swap roles, outline to skeleton or back (all go the way the first goes). */
+export function toggleSkeletons(contours: Contour[], picked: number[]): Contour[] | null {
+  const closed = picked.filter((ci) => contours[ci]?.closed);
+  if (!closed.length) return null;
+  const make = !isSkeleton(contours[closed[0]]);
+  return contours.map((c, ci) => {
+    if (!closed.includes(ci)) return c;
+    const { stroke: _, ...rest } = c;
+    return make ? { ...rest, stroke: true } : rest;
+  });
+}

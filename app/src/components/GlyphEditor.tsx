@@ -1,7 +1,7 @@
 import { CircleMinus, EyeOff, Link, Scissors, Spline } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
-import { loadStroke, openPaths, saveStroke, type StrokeStyle } from "../editor/stroke";
+import { fills, loadStroke, openPaths, saveStroke, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
 import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
@@ -167,6 +167,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const tunniOn = useEditorBus((s) => s.tunni);
   const combOn = useEditorBus((s) => s.comb);
   const preview = useEditorBus((s) => s.preview);
+  const strokeMode = useEditorBus((s) => s.strokeMode);
   const [combScale, setCombScale] = useState(() => Number(localStorage.getItem("bilic.combScale")) || 1);
   const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
   const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
@@ -204,8 +205,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       setBuilder(null);
       return;
     }
-    const chosen = [...selectedContours(sel)].filter((ci) => contours[ci]?.closed);
-    const picked = (chosen.length ? chosen : contours.map((ct, ci) => (ct.closed ? ci : -1)).filter((ci) => ci >= 0)).sort((a, b) => a - b);
+    const chosen = [...selectedContours(sel)].filter((ci) => contours[ci] && fills(contours[ci]));
+    const picked = (chosen.length ? chosen : contours.map((ct, ci) => (fills(ct) ? ci : -1)).filter((ci) => ci >= 0)).sort((a, b) => a - b);
     if (!picked.length) {
       setBuilder(null);
       return;
@@ -381,7 +382,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       for (let ci = contours.length - 1; ci >= 0; ci--) {
         const path = new Path2D();
         traceContour(path, contours[ci], tx);
-        if (ctx.isPointInStroke(path, sx, sy) || (contours[ci].closed && ctx.isPointInPath(path, sx, sy, "nonzero"))) return ci;
+        if (ctx.isPointInStroke(path, sx, sy) || (fills(contours[ci]) && ctx.isPointInPath(path, sx, sy, "nonzero"))) return ci;
       }
       return null;
     },
@@ -612,6 +613,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "edit.cut": return void copySelection(true);
       case "edit.paste": return void pasteClipboard();
       case "edit.selectAll": return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi)))));
+      case "path.toggleStroke": {
+        // Picked closed contours swap between outline and stroke skeleton; with none, the drawing mode switches.
+        const next = toggleSkeletons(contours, pickedContours);
+        if (!next) return useEditorBus.getState().toggleStrokeMode();
+        const made = next.some((c, ci) => pickedContours.includes(ci) && c.stroke === true);
+        return commit(next, made ? "Make stroke" : "Make shape");
+      }
       case "path.join": {
         const next = joinEnds(contours, sel);
         if (!next) {
@@ -648,7 +656,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   // -- Pathfinder and Path menu (run by the engine) -------------------------------
   const pickedContours = [...selectedContours(sel)].filter((ci) => contours[ci]).sort((a, b) => a - b);
-  const canPathfind = pickedContours.length >= 2 && pickedContours.every((ci) => contours[ci].closed);
+  const canPathfind = pickedContours.length >= 2 && pickedContours.every((ci) => fills(contours[ci]));
   const runPathOp = (op: PathOp) => {
     const target = pickedContours.length ? pickedContours : undefined; // the Path menu works on all when none is picked
     commitChain.current = commitChain.current.then(async () => {
@@ -696,7 +704,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const picked = pickedContours.filter((i) => openIdx.includes(i));
     const target = picked.length ? picked : openIdx;
     if (!target.length) {
-      useApp.setState({ error: "Expand works on open paths: draw one with the Pen or Pencil." });
+      useApp.setState({ error: "Expand works on open paths and stroke skeletons: draw one with the Pen or Pencil, or press Shift+X on a closed shape." });
       return;
     }
     const { width, join, cap, nib, angle, ratio } = strokeStyle;
@@ -1450,7 +1458,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             <button onClick={() => runCornerRadius(cornerRadius)} title={`Round the selected corners to radius ${cornerRadius}`}>Round</button>
           </span>
         ) : null}
-        {openIdx.length || tool === "pen" || tool === "pencil" || tool === "width" ? (
+        <span className="bar-group" role="group" aria-label="Drawing mode" onMouseDown={keepCanvasFocus}>
+          <span className="sep" />
+          <span className="segmented" role="radiogroup" aria-label="Draw closed shapes as">
+            <button role="radio" aria-checked={!strokeMode} className={strokeMode ? "" : "on"} onClick={() => strokeMode && useEditorBus.getState().toggleStrokeMode()} title={`Shape: closed shapes are filled outlines (${label("path.toggleStroke")} switches; on picked closed contours it swaps them)`}>Shape</button>
+            <button role="radio" aria-checked={strokeMode} className={strokeMode ? "on" : ""} onClick={() => !strokeMode && useEditorBus.getState().toggleStrokeMode()} title={`Stroke: closed shapes drawn now are stroke skeletons, stroked with the bar's settings (${label("path.toggleStroke")})`}>Stroke</button>
+          </span>
+        </span>
+        {openIdx.length || strokeMode || tool === "pen" || tool === "pencil" || tool === "width" ? (
           <span
             className="bar-group"
             role="group"

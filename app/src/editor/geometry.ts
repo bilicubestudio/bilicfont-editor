@@ -1374,7 +1374,7 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
  */
 export function withCounters(contours: Contour[], ci: number): number[] {
   const c = contours[ci];
-  if (!c?.closed) return [ci];
+  if (!c?.closed || c.stroke === true) return [ci];
   const area = (r: Pt[]) => r.reduce((a, p, i) => a + p.x * r[(i + 1) % r.length].y - r[(i + 1) % r.length].x * p.y, 0) / 2;
   const inside = (ring: Pt[], p: Pt) => {
     let hit = false;
@@ -1384,7 +1384,8 @@ export function withCounters(contours: Contour[], ci: number): number[] {
     }
     return hit;
   };
-  const rings = contours.map((o) => (o.closed && o.points.length >= 3 ? flattenOutline(o, 8) : null));
+  // Stroke skeletons are not shapes: they have no counters and are no counter of anything.
+  const rings = contours.map((o) => (o.closed && o.stroke !== true && o.points.length >= 3 ? flattenOutline(o, 8) : null));
   const own = rings[ci]!;
   const sign = Math.sign(area(own));
   // Wholly inside `outer` and running the other way: a counter of it.

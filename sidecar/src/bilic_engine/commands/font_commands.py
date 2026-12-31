@@ -6,7 +6,7 @@ import os
 from typing import Any
 
 from .. import __version__
-from ..model import font_to_dict, glyph_summary
+from ..model import font_to_dict, glyph_summary, is_skeleton
 from .registry import REGISTRY, EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -187,12 +187,38 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     flags = ["opentype"]
     if round:
         flags.append("round")
+    # Stroke skeletons not yet expanded are left out of the exported font, then put back.
+    held = _hold_skeletons(session.fontforge, font)
     try:
         font.generate(path, flags=tuple(flags))
     except OSError as exc:
         raise EngineError(f"could not export {path}: {exc}", "export_failed", {"path": path}) from exc
+    finally:
+        for name, layer in held.items():
+            font[name].foreground = layer
     session.emit("font.exported", fontId=entry.id, path=path)
-    return {"fontId": entry.id, "path": path, "format": ext[1:], "size": os.path.getsize(path) if os.path.isfile(path) else None}
+    return {
+        "fontId": entry.id, "path": path, "format": ext[1:],
+        "size": os.path.getsize(path) if os.path.isfile(path) else None,
+        "skippedSkeletons": sorted(held),
+    }
+
+
+def _hold_skeletons(ff, font) -> dict[str, Any]:
+    """Take stroke skeletons out of every glyph's foreground; returns the glyphs' layers as they were."""
+    held: dict[str, Any] = {}
+    for g in font.glyphs():
+        layer = g.foreground
+        if not any(c.closed and is_skeleton(c) for c in layer):
+            continue
+        held[g.glyphname] = layer.dup()
+        kept = ff.layer()
+        kept.is_quadratic = layer.is_quadratic
+        for c in layer:
+            if not (c.closed and is_skeleton(c)):
+                kept += c
+        g.foreground = kept
+    return held
 
 
 @command(

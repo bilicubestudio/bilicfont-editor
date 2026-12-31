@@ -37,6 +37,7 @@ export type ActionId =
   | "view.tunni"
   | "view.comb"
   | "view.preview"
+  | "path.toggleStroke"
   | "edit.selectAll"
   | "edit.copy"
   | "edit.cut"
@@ -87,6 +88,8 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "view.comb": [],
   // Ctrl+Y is redo here, so Preview gets the key above Tab.
   "view.preview": ["`"],
+  // Shape/Stroke: picked closed contours swap between outline and stroke skeleton; with none picked, the drawing mode.
+  "path.toggleStroke": ["Shift+x"],
   "edit.selectAll": ["Ctrl+a"],
   "edit.copy": ["Ctrl+c"],
   "edit.cut": ["Ctrl+x"],

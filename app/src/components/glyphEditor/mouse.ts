@@ -11,6 +11,7 @@ import {
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
+import { useEditorBus } from "../../editorBus";
 import { CORNER_WIDGET_OFFSET, cornerSelection, cornerWidgets, prepareCorners, roundCornersToRadius, widgetAnchor } from "../../editor/corners";
 import { boxCenter, hitTransformBox, snapReference, type Box, type Transform } from "../../editor/transform";
 import {
@@ -606,7 +607,9 @@ const onMouseUp = (e: React.MouseEvent) => {
   } else if (drag.kind === "shape") {
     const [x0, y0, x1, y1] = shapeBox(drag.fx, drag.fy, drag.ex, drag.ey, drag.square, drag.center);
     if (x1 - x0 >= 1 && y1 - y0 >= 1) {
-      const shape = drag.shape === "rectangle" ? rectangleContour(x0, y0, x1, y1) : ellipseContour(x0, y0, x1, y1);
+      const drawn = drag.shape === "rectangle" ? rectangleContour(x0, y0, x1, y1) : ellipseContour(x0, y0, x1, y1);
+      // In Stroke mode a drawn shape is a stroke skeleton: stroked with the bar's settings, not filled.
+      const shape = useEditorBus.getState().strokeMode ? { ...drawn, stroke: true } : drawn;
       const next = [...clone(contours), shape];
       setSel(contourKeys(next, [next.length - 1]));
       commit(next, drag.shape === "rectangle" ? "Draw rectangle" : "Draw ellipse");
@@ -631,7 +634,11 @@ const onMouseUp = (e: React.MouseEvent) => {
   } else if (drag.kind === "trail") {
     runCut(drag.points);
   } else if (drag.kind === "penClose") {
-    commit(contours, "Close contour");
+    // In Stroke mode the closed path is a stroke skeleton.
+    const closedNow = useEditorBus.getState().strokeMode
+      ? contours.map((c, ci) => (ci === drag.ci && c.closed ? { ...c, stroke: true } : c))
+      : contours;
+    commit(closedNow, "Close contour");
   } else if (drag.kind === "strokeWidth") {
     if (drag.moved) commit(contours, "Width");
     else setContours(drag.orig); // a click without a drag leaves no stray point

@@ -59,6 +59,8 @@ export interface OutlinePoint {
 export interface Contour {
   closed: boolean;
   points: OutlinePoint[];
+  /** A closed contour drawn as a stroke skeleton (Shape/Stroke mode): stroked, not filled; left out of exports. */
+  stroke?: boolean;
 }
 
 export interface History {
@@ -436,7 +438,7 @@ export const engine = {
     call<FontSummary>("font.setInfo", { fontId, ...fields }),
   save: (fontId: string, path?: string) => call<FontSummary>("font.save", { fontId, path }),
   exportFont: (fontId: string, path: string, opts: { autohint?: boolean; round?: boolean } = {}) =>
-    call<{ fontId: string; path: string; format: string; size: number | null }>("font.export", { fontId, path, ...opts }),
+    call<{ fontId: string; path: string; format: string; size: number | null; skippedSkeletons?: string[] }>("font.export", { fontId, path, ...opts }),
   setMetrics: (fontId: string, change: MetricsChange) => call<FontSummary>("font.setMetrics", { fontId, ...change }),
   setSidebearings: (fontId: string, name: string, side: { left?: number; right?: number }) =>
     call<Spacing>("glyph.setSidebearings", { fontId, name, ...side }),
