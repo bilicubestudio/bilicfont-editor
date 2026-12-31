@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { engine, type ValidationReport } from "../engine";
 import { useApp, type OpenDoc } from "../store";
+import { updateMetrics } from "../actions";
+import { useDock } from "../dock/dockStore";
+import { useKernTab } from "./KerningPanel";
 
 /** Problems FontForge finds in the outlines, with one-click fixes where a safe one exists. */
 export default function ValidationView({ doc }: { doc: OpenDoc }) {
@@ -64,6 +67,33 @@ export default function ValidationView({ doc }: { doc: OpenDoc }) {
               <li key={i.code} className={i.level}>
                 <span className="level">{i.level === "error" ? "Error" : i.level === "warning" ? "Warning" : "Note"}</span>
                 {i.message}
+                {i.pairs?.length ? (
+                  <button
+                    className="link issue-action"
+                    onClick={() => {
+                      useKernTab.getState().setTab("pairs");
+                      useDock.getState().reveal("kerning", true);
+                    }}
+                  >
+                    Show kerning pairs
+                  </button>
+                ) : null}
+                {i.code.startsWith("kernUngrouped") ? (
+                  <button
+                    className="link issue-action"
+                    onClick={() => {
+                      useKernTab.getState().setTab("groups");
+                      useDock.getState().reveal("kerning", true);
+                    }}
+                  >
+                    Show groups
+                  </button>
+                ) : null}
+                {i.code === "metricsKeysStale" ? (
+                  <button className="link issue-action" onClick={() => updateMetrics()}>
+                    Update metrics
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>

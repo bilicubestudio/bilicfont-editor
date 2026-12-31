@@ -1032,3 +1032,4 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .kern-scopes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
 .kern-item.suggest { grid-template-columns: auto 1fr 1fr 36px 64px; }
 .kern-was { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.font-issues .issue-action { margin-left: 8px; }

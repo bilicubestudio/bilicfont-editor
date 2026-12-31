@@ -45,3 +45,14 @@ test("suggestions join their group or start one, never moving a grouped glyph", 
   assert.deepEqual(merged, [["A", "Aacute", "Agrave"], ["H", "I"], ["O", "C"]]);
   assert.deepEqual(groups, [["A"], ["H", "I"]]); // the input is left alone
 });
+
+import { proofStrings } from "../src/kerningList.ts";
+
+test("proof strings put the glyph between controls and next to every letter", () => {
+  const a = proofStrings("a", 0x61);
+  assert.equal(a[0].text, "nonanonanon");
+  assert.ok(a[1].text.startsWith("aAaBaCa") && a[1].text.endsWith("Za"));
+  const alt = proofStrings("a.alt", null);
+  assert.equal(alt[0].text, "HOH/a.alt HOH/a.alt HOH");
+  assert.equal(proofStrings("one", 0x31)[0].text, "010" + "1" + "010" + "1" + "010");
+});

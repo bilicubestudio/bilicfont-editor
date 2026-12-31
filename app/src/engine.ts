@@ -237,6 +237,8 @@ export interface FontIssue {
   level: "error" | "warning" | "info";
   message: string;
   glyphs?: string[];
+  /** Kerning pairs the issue is about, "left right". */
+  pairs?: string[];
 }
 
 export interface ValidationReport {

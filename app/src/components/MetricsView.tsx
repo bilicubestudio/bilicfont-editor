@@ -3,6 +3,7 @@ import { engine, type MetricsKeys, type Preview } from "../engine";
 import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import { updateMetrics } from "../actions";
+import { proofStrings } from "../kerningList";
 import TextLine from "./TextLine";
 import { BUILTIN_STRINGS, useMetricsText } from "../metricsText";
 import { arrowChange, cursorStops, stepCursor, visibleLabels, type MetricsCursor } from "../metricsLayout";
@@ -231,9 +232,12 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
     return at(g.x + drag.delta);
   })();
 
+  // Proof strings for the glyph picked in the line: between controls, then next to every letter.
+  const proofs = sel?.name ? proofStrings(sel.name, sel.unicode ?? null) : [];
   const pickString = (v: string) => {
     if (v === "\u0000save") useMetricsText.getState().saveString(text);
     else if (v === "\u0000remove") useMetricsText.getState().removeString(text.trim());
+    else if (v.startsWith("\u0001")) setText(proofs[Number(v.slice(1))].text);
     else if (v) setText(v);
   };
 
@@ -244,6 +248,8 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
         <select className="bar-select" value="" onChange={(e) => pickString(e.target.value)} aria-label="Spacing strings">
           <option value="">Spacing strings</option>
           {BUILTIN_STRINGS.map((s) => <option key={s} value={s}>{s}</option>)}
+          {proofs.length ? <option disabled>──────────</option> : null}
+          {proofs.map((p, i) => <option key={`proof:${i}`} value={`\u0001${i}`}>{p.label}</option>)}
           {saved.length ? <option disabled>──────────</option> : null}
           {saved.map((s) => <option key={`mine:${s}`} value={s}>{s}</option>)}
           <option disabled>──────────</option>

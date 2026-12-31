@@ -90,3 +90,18 @@ export function groupRows(pairs: { left: string; right: string; value: number }[
     active: true, missing: false, group: true,
   }));
 }
+
+/** Proof strings for one glyph, as type designers check spacing and kerning: between control glyphs, then next to
+ * every capital, lowercase letter, figure and punctuation mark. */
+export function proofStrings(name: string, unicode: number | null): { label: string; text: string }[] {
+  const x = token(name, unicode);
+  const around = (chars: string) => x + [...chars].map((c) => c + x).join("");
+  const ctrl = isLower(unicode) ? "non" : isFigure(unicode) ? "010" : "HOH";
+  return [
+    { label: `${ctrl} ${name} ${ctrl}`, text: `${ctrl}${x}${ctrl}${x}${ctrl}` },
+    { label: `${name} with capitals`, text: around("ABCDEFGHIJKLMNOPQRSTUVWXYZ") },
+    { label: `${name} with lowercase`, text: around("abcdefghijklmnopqrstuvwxyz") },
+    { label: `${name} with figures`, text: around("0123456789") },
+    { label: `${name} with punctuation`, text: around(".,:;-'\"?!()") },
+  ];
+}

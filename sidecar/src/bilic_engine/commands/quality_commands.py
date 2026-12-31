@@ -202,6 +202,9 @@ def font_validate(session: Session, fontId: str) -> dict[str, Any]:
     if font.ascent + font.descent != font.em and not font.is_quadratic:
         font_issues.append({"code": "metricsSum", "level": "info",
                             "message": f"Ascender + descender ({font.ascent + font.descent}) differs from units per em ({font.em})."})
+    from .kern_checks import kerning_issues
+
+    font_issues.extend(kerning_issues(font))
     return {
         "glyphs": glyphs,
         "counts": counts,
