@@ -49,7 +49,12 @@ const Cell = memo(function Cell({ cell, grid, selected, primary, onPress, onEnte
         <line className="baseline" x1={x0} x2={x0 + em} y1={0} y2={0} />
         <line className="advance" x1={0} x2={0} y1={-grid.ascent} y2={grid.descent} />
         <line className="advance" x1={cell.width} x2={cell.width} y1={-grid.ascent} y2={grid.descent} />
-        {cell.svgPath ? <path d={cell.svgPath} transform="scale(1,-1)" /> : null}
+        {cell.svgPath ? (
+          <path d={cell.svgPath} transform="scale(1,-1)" />
+        ) : printable(cell) ? (
+          // An empty glyph shows its character faintly, standing on the baseline, so the set reads at a glance.
+          <text className="placeholder" x={cell.width / 2} y={0} fontSize={em * 0.7} textAnchor="middle">{printable(cell)}</text>
+        ) : null}
       </svg>
     </button>
   );

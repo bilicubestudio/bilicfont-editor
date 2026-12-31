@@ -26,6 +26,9 @@
   --seg-on: #ffffff;
   --bar-sep: #dadada;      /* hairline between groups in a bar */
   --cell-hover: #f7f7f7;
+  --grid-bg: #efefef;      /* behind the glyph cards */
+  --cell-border: #d2d2d2;
+  --cell-border-hover: #9e9e9e;
   --guide: #e5e5e5;
   --select: #2f6bed;       /* selection is the only colour in the chrome */
   --select-soft: #e8eefc;
@@ -75,6 +78,9 @@
   --seg-on: #555555;
   --bar-sep: #4d4d4d;
   --cell-hover: #2c2c2c;
+  --grid-bg: #1e1e1e;
+  --cell-border: #3c3c3c;
+  --cell-border-hover: #686868;
   --guide: #3a3a3a;
   --select: #3d73e0;
   --select-soft: #3b3b3b;
@@ -186,33 +192,37 @@ input {
 .size-control .big { font-size: 15px; }
 
 .glyph-grid {
-  display: grid;
+  display: grid; gap: 6px; padding: 10px;
   grid-template-columns: repeat(auto-fill, minmax(var(--cell), 1fr));
-  align-content: start; overflow-y: auto;
+  align-content: start; overflow-y: auto; background: var(--grid-bg);
 }
+/* Each glyph is a card of its own: a clear edge and a gap all round, so cells never run together at any width. The
+   name sits under the glyph. */
 .glyph-cell {
-  display: grid; grid-template-rows: 17px 1fr;
-  padding: 0; border: none; border-radius: 0;
-  border-right: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
+  display: grid; grid-template-rows: 1fr 18px;
+  padding: 0; border: 1px solid var(--cell-border); border-radius: 4px; overflow: hidden;
   background: var(--canvas);
   aspect-ratio: 0.86;
   content-visibility: auto; contain-intrinsic-size: var(--cell) calc(var(--cell) * 1.16);
 }
-.glyph-cell:hover:not(:disabled) { background: var(--cell-hover); border-color: var(--hair); }
+.glyph-cell:hover:not(:disabled) { background: var(--canvas); border-color: var(--cell-border-hover); }
 .glyph-caption {
+  order: 2;
   display: flex; justify-content: space-between; align-items: center; gap: 4px;
-  padding: 0 4px; font-size: 10.5px; color: var(--muted);
-  background: var(--caption); border-bottom: 1px solid var(--hair);
+  padding: 0 5px; font-size: 10.5px; color: var(--muted);
+  background: var(--caption); border-top: 1px solid var(--hair);
   white-space: nowrap; overflow: hidden;
 }
 .glyph-caption .name { overflow: hidden; text-overflow: ellipsis; }
 .glyph-caption .char { color: var(--ink); }
 .glyph-cell svg { width: 100%; height: 100%; padding: 10% 8%; }
 .glyph-cell path { fill: var(--ink); }
+.glyph-cell .placeholder { fill: var(--cell-border); font-family: system-ui, sans-serif; }
+.glyph-cell.selected .placeholder { fill: color-mix(in srgb, var(--select) 30%, var(--canvas)); }
 .glyph-cell line { stroke: var(--guide); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .glyph-cell .advance { stroke-dasharray: 2 2; }
-.glyph-cell.selected, .glyph-cell.selected:hover:not(:disabled) { background: var(--select-soft); }
-.glyph-cell.selected .glyph-caption { background: var(--select); color: var(--select-ink); border-bottom-color: var(--select); }
+.glyph-cell.selected, .glyph-cell.selected:hover:not(:disabled) { background: var(--select-soft); border-color: var(--select); }
+.glyph-cell.selected .glyph-caption { background: var(--select); color: var(--select-ink); border-top-color: var(--select); }
 .glyph-cell.selected .glyph-caption .char { color: var(--select-ink); }
 .glyph-cell.selected path { fill: var(--selected-glyph); }
 /* Mark colors: a light tint of the cell and a stripe at the caption's left edge. */
