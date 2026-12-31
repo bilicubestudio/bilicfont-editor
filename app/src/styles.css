@@ -730,6 +730,18 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .dock-icon { display: inline-flex; padding: 6px; color: var(--muted); border-radius: 3px; }
 .dock .dock-icon:hover:not(:disabled) { color: var(--ink); background: var(--hover); }
 .dock .dock-icon.on { color: var(--ink); background: var(--press); }
+/* Icon mode drags: a grip above each group, the dragged item faded, a blue line where it would land. */
+.dock-icon-group { position: relative; }
+.dock-icon-grip { width: 18px; height: 5px; margin: -2px 0 1px; border-radius: 2px; cursor: grab; touch-action: none; }
+.dock-icon-grip:hover { background: var(--hover); box-shadow: inset 0 2px 0 -1px var(--rule), inset 0 -2px 0 -1px var(--rule); }
+.dock-icon { position: relative; touch-action: none; }
+.dock-icon-group.lifted, .dock-icon.lifted { opacity: 0.45; }
+.dock-icon-group.drop-join { box-shadow: inset 0 0 0 1px var(--select); border-radius: 3px; }
+.dock-icon-group.drop-before::before { content: ""; position: absolute; left: 3px; right: 3px; top: -1px; height: 2px; background: var(--select); }
+.dock.icons .dock-end { width: 100%; min-height: 12px; flex: 1; position: relative; }
+.dock.icons .dock-end.drop-before::before { content: ""; position: absolute; left: 3px; right: 3px; top: 0; height: 2px; background: var(--select); }
+.dock-icon.drop-icon::before, .drop-icon-end { content: ""; position: absolute; left: 4px; right: 4px; top: -2px; height: 2px; background: var(--select); }
+.drop-icon-end { position: relative; left: auto; right: auto; top: auto; align-self: stretch; margin: 0 4px; }
 .dock-flyout {
   position: absolute; top: 0; right: 100%; z-index: 20; width: 240px; max-height: 100%; overflow-y: auto;
   background: var(--bar); border: 1px solid var(--rule); box-shadow: -2px 2px 8px rgba(0, 0, 0, 0.12);

@@ -98,6 +98,33 @@ function dropAt(list: HTMLElement, d: DragState, x: number, y: number): DropTarg
   return { gap: null };
 }
 
+/**
+ * Where a drag at (x, y) would land among the icon groups drawn in `dock`: an icon over a group's icons joins it,
+ * before the icon whose middle is below the pointer; over a group's grip (its top edge) it goes into a group of its
+ * own above it. A whole group goes into the gap above the group whose middle is below the pointer.
+ */
+function iconDropAt(dock: HTMLElement, d: DragState, y: number): DropTarget {
+  const groups = [...dock.querySelectorAll<HTMLElement>(".dock-icon-group[data-group]")];
+  for (const el of groups) {
+    const r = el.getBoundingClientRect();
+    const grip = el.querySelector<HTMLElement>(".dock-icon-grip")?.getBoundingClientRect();
+    if (d.kind === "tab" && y >= r.top && y <= r.bottom && grip && y <= grip.bottom + 2) return { gap: el.dataset.group as PanelId };
+    if (d.kind === "tab" && y >= r.top && y <= r.bottom) {
+      let before: PanelId | null = null;
+      for (const icon of el.querySelectorAll<HTMLElement>("[data-icon]")) {
+        const ir = icon.getBoundingClientRect();
+        if (icon.dataset.icon !== d.id && y < ir.top + ir.height / 2) {
+          before = icon.dataset.icon as PanelId;
+          break;
+        }
+      }
+      return { join: el.dataset.group as PanelId, before };
+    }
+    if (y < r.top + r.height / 2) return { gap: el.dataset.group as PanelId };
+  }
+  return { gap: null };
+}
+
 function GroupHead(props: {
   group: ShownGroup;
   counts: Partial<Record<PanelId, number>>;
@@ -188,6 +215,7 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
     if (dock) {
       const r = dock.getBoundingClientRect();
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        if (icons) return iconDropAt(dock, d, y);
         return listRef.current ? dropAt(listRef.current, d, x, y) : { gap: null };
       }
     }
@@ -306,28 +334,47 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
         <button className="dock-mode" onMouseDown={keepFocus} onClick={() => st.setIcons(false)} title="Show panels" aria-label="Show panels">
           <ChevronsLeft size={16} strokeWidth={1.5} aria-hidden="true" />
         </button>
-        {shown.map((g) => (
-          <div className="dock-icon-group" key={g.panels[0]}>
-            {g.panels.map((id) => {
-              const Icon = PANEL_ICONS[id];
-              const on = flyout === id;
-              return (
-                <button
-                  key={id}
-                  data-icon={id}
-                  className={`dock-icon${on ? " on" : ""}`}
-                  onMouseDown={keepFocus}
-                  onClick={() => st.setFlyout(on ? null : id)}
-                  title={PANEL_TITLES[id]}
-                  aria-label={PANEL_TITLES[id]}
-                  aria-expanded={on}
-                >
-                  <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-        ))}
+        {shown.map((g) => {
+          // Icons drag like tabs and the grip above a group drags the whole group: to reorder, regroup or float.
+          const gapHere = target && "gap" in target && target.gap === g.panels[0];
+          const joinHere = target && "join" in target && g.panels.includes(target.join) ? target : null;
+          const lifted = drag?.moved && drag.from === "dock" && drag.kind === "group" && g.panels.includes(drag.id);
+          return (
+            <div
+              className={`dock-icon-group${gapHere ? " drop-before" : ""}${joinHere ? " drop-join" : ""}${lifted ? " lifted" : ""}`}
+              key={g.panels[0]}
+              data-group={g.panels[0]}
+            >
+              <div
+                className="dock-icon-grip"
+                onPointerDown={(e) => e.button === 0 && startDrag("dock")("group", g.panels[0], e)}
+                title="Drag to move this group, or out of the dock to float it"
+              />
+              {g.panels.map((id) => {
+                const Icon = PANEL_ICONS[id];
+                const on = flyout === id;
+                const before = joinHere && joinHere.before === id;
+                return (
+                  <button
+                    key={id}
+                    data-icon={id}
+                    className={`dock-icon${on ? " on" : ""}${before ? " drop-icon" : ""}${drag?.moved && drag.id === id && drag.kind === "tab" ? " lifted" : ""}`}
+                    onMouseDown={keepFocus}
+                    onPointerDown={(e) => e.button === 0 && startDrag("dock")("tab", id, e)}
+                    onClick={() => !drag?.moved && st.setFlyout(on ? null : id)}
+                    title={`${PANEL_TITLES[id]}: drag to reorder, onto another group, or out to float it`}
+                    aria-label={PANEL_TITLES[id]}
+                    aria-expanded={on}
+                  >
+                    <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                );
+              })}
+              {joinHere && joinHere.before === null ? <span className="drop-icon-end" /> : null}
+            </div>
+          );
+        })}
+        <div className={`dock-end${target && "gap" in target && target.gap === null ? " drop-before" : ""}`} />
         {openGroup && flyout ? (
           <section className="dock-flyout" ref={flyRef} style={{ top: flyTop }} aria-label={PANEL_TITLES[flyout]}>
             <GroupHead
