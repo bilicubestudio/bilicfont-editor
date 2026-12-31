@@ -1,6 +1,6 @@
 [package]
 name = "bilicfont-editor"
-version = "0.12.1"
+version = "0.12.2"
 description = "BilicFont Editor"
 edition = "2021"
 license = "GPL-3.0-or-later"
