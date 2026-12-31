@@ -1110,8 +1110,9 @@ export function simplifyPolyline<T extends Pt>(pts: T[], tol: number): T[] {
 
 const ptKey = (p: Pt) => `${p.x},${p.y}`;
 const CORNER_DEG = 25; // the outline turning more than this, measured REACH units either side, is a corner, which stays
+const STACKED = 1.5; // font units; a point this close to its neighbour is a duplicate
+const FLAT_SIDE = 4; // font units; a straight side at least this long, level or upright, keeps the curve ends on it
 const REACH = 6; // font units; long enough to see past tiny rounded handles, short enough that curves don't read as corners
-const AXIS_DEG = 2; // a curve point with a horizontal or vertical tangent is an extremum, which stays
 
 function unitDir(from: Pt, to: Pt): Pt | null {
   const d = Math.hypot(to.x - from.x, to.y - from.y);
@@ -1149,19 +1150,79 @@ function directionsAt(c: Contour, nodes: Node[], k: number, reach: number): [Pt,
   return inDir && outDir ? [inDir, outDir] : null;
 }
 
-function reducible(c: Contour, nodes: Node[], k: number): boolean {
+function reducible(
+  c: Contour,
+  nodes: Node[],
+  k: number,
+  extreme: (p: Pt) => boolean,
+  originalDirs: (p: Pt) => [Pt, Pt] | null,
+): boolean {
   const n = nodes.length;
   if (c.closed ? n <= 3 : n <= 2 || k === 0 || k === n - 1) return false;
   const nd = nodes[k];
   const next = nodes[(k + 1) % n];
-  const dirs = directionsAt(c, nodes, k, REACH);
+  const prev = nodes[(k - 1 + n) % n];
+  // A point on top of its neighbour, or within a unit or so of it, adds nothing.
+  const stacked = (a: Node) => Math.hypot(nd.on.x - a.on.x, nd.on.y - a.on.y) < STACKED;
+  if (stacked(prev) || stacked(next)) return true;
+  // Whether it is a corner is read off the original outline: curves merged on the way can bend sharply at a point
+  // the drawing never had a corner at.
+  const dirs = originalDirs(nd.on) ?? directionsAt(c, nodes, k, REACH);
   if (!dirs) return false;
   const [inDir, outDir] = dirs;
   const turn = (Math.acos(Math.max(-1, Math.min(1, inDir.x * outDir.x + inDir.y * outDir.y))) * 180) / Math.PI;
   if (turn > CORNER_DEG) return false;
   const curved = nd.handles.length === 2 || next.handles.length === 2;
-  const axis = (Math.atan2(Math.abs(outDir.y), Math.abs(outDir.x)) * 180) / Math.PI;
-  return !(curved && (axis < AXIS_DEG || axis > 90 - AXIS_DEG));
+  // An extremum stays: the anchor nearest where the outline turns back in x or y. Points beside it, on a stretch
+  // that is nearly upright or level but still runs one way, can go.
+  if (curved && extreme(nd.on)) return false;
+  // So does a curve's end on a level or upright straight side: a flat extremum. A side a unit or two long is no side.
+  const level = (a: Node, b: Node) =>
+    !b.handles.length &&
+    Math.hypot(a.on.x - b.on.x, a.on.y - b.on.y) >= FLAT_SIDE &&
+    (Math.abs(a.on.x - b.on.x) < 0.5 || Math.abs(a.on.y - b.on.y) < 0.5);
+  return !(curved && (level(prev, nd) || level(nd, next)));
+}
+
+/**
+ * Where an outline (as a polyline) turns back in x or in y: its local extremes. A run of points at the same x or y
+ * counts once, at its middle.
+ */
+function extremesOf(poly: Pt[], closed: boolean): { at: Pt; axis: "x" | "y"; reach: number }[] {
+  const out: { at: Pt; axis: "x" | "y"; reach: number }[] = [];
+  const m = closed ? poly.length - 1 : poly.length; // a closed polyline repeats its first point at the end
+  if (m < 3) return out;
+  for (const axis of ["x", "y"] as const) {
+    // Walk twice round a closed outline so a turn across the start is seen; record each turn once.
+    const steps = closed ? 2 * m : m - 1;
+    let lastSign = 0;
+    let flatFrom = -1;
+    const seen = new Set<number>();
+    for (let i = 0; i < steps; i++) {
+      const a = poly[i % m];
+      const b = poly[(i + 1) % m];
+      const d = b[axis] - a[axis];
+      const sign = Math.abs(d) < 1e-6 ? 0 : Math.sign(d);
+      if (sign === 0) {
+        if (flatFrom < 0) flatFrom = i;
+        continue;
+      }
+      if (lastSign && sign !== lastSign) {
+        const from = flatFrom >= 0 ? flatFrom : i;
+        const mid = Math.round((from + i) / 2) % m;
+        if (!seen.has(mid)) {
+          seen.add(mid);
+          // How far the flat run reaches either side of its middle.
+          const ends = [poly[from % m], poly[i % m]];
+          const reach = Math.max(...ends.map((e) => Math.hypot(e.x - poly[mid].x, e.y - poly[mid].y)));
+          out.push({ at: poly[mid], axis, reach });
+        }
+      }
+      lastSign = sign;
+      flatFrom = -1;
+    }
+  }
+  return out;
 }
 
 /** The outline as a polyline, with the polyline index of every on-curve point. */
@@ -1221,15 +1282,61 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
     const orig = contours[ci];
     if (orig.points.some((p) => p.type === "qcurve")) continue;
     const original = flattenNodes(orig);
+    const turns = extremesOf(original.poly, orig.closed);
+    const origNodes = toNodes(orig);
+    const origIndex = new Map(origNodes.map((nd, i) => [ptKey(nd.on), i]));
+    const originalDirs = (p: Pt) => {
+      const i = origIndex.get(ptKey(p));
+      return i == null ? null : directionsAt(orig, origNodes, i, REACH);
+    };
     let cur = orig;
     for (let removed = true; removed; ) {
       removed = false;
       const nodes = toNodes(cur);
-      for (let k = 0; k < nodes.length; k++) {
-        if (!wanted.has(ptKey(nodes[k].on)) || !reducible(cur, nodes, k)) continue;
-        const n = nodes.length;
-        const [p0, p3] = [nodes[(k - 1 + n) % n].on, nodes[(k + 1) % n].on];
-        const trial = removeAnchorKeepShape([cur], 0, nodes[k].index)[0];
+      const n = nodes.length;
+      // An anchor is an extremum when it stands for a turn of the original outline: of the anchors near it (on its
+      // flat run, if any), one whose handles lie along the axis, as font extremes have them, the longest of those
+      // first (points added beside an extreme have short ones), else the nearest.
+      const along = (nd: Node, k: number, axis: "x" | "y") => {
+        const hs = [...nd.handles.slice(-1), ...nodes[(k + 1) % n].handles.slice(0, 1)];
+        return hs.length > 0 && hs.every((h) => Math.abs(h[axis] - nd.on[axis]) < 0.5);
+      };
+      const nearestTo = turns.map((t) => {
+        let best = -1;
+        let bestScore = Infinity;
+        nodes.forEach((nd, i) => {
+          const d = Math.hypot(nd.on.x - t.at.x, nd.on.y - t.at.y);
+          if (d > Math.max(3, t.reach + 1)) return;
+          const hs = [...nd.handles.slice(-1), ...nodes[(i + 1) % n].handles.slice(0, 1)];
+          const reachOf = Math.max(0, ...hs.map((h) => Math.hypot(h.x - nd.on.x, h.y - nd.on.y)));
+          const score = (along(nd, i, t.axis) ? 0 : 1e6) - reachOf * 10 + d;
+          if (score < bestScore) [best, bestScore] = [i, score];
+        });
+        return best;
+      });
+      const extremeAt = new Set(nearestTo.filter((i) => i >= 0).map((i) => ptKey(nodes[i].on)));
+      const extreme = (p: Pt) => extremeAt.has(ptKey(p));
+      const ok = (k: number) => wanted.has(ptKey(nodes[k].on)) && reducible(cur, nodes, k, extreme, originalDirs);
+      // Try one point, then runs of two or three in a row: a small bump made of two points goes only together, as
+      // taking out one of them alone bends the curve further than the pair does.
+      for (let at = 0; at < n * 3 && !removed; at++) {
+        const k = at % n;
+        const span = 1 + Math.floor(at / n);
+        if (span > (cur.closed ? n - 3 : n - 2)) break;
+        let run = true;
+        for (let s = 0; s < span; s++) {
+          const ks = k + s;
+          if ((!cur.closed && ks >= n - 1) || !ok(ks % n)) run = false;
+        }
+        if (!run) continue;
+        const [p0, p3] = [nodes[(k - 1 + n) % n].on, nodes[(k + span) % n].on];
+        let trial = cur;
+        for (let s = 0; s < span; s++) {
+          const q = nodes[(k + s) % n].on;
+          const pi = trial.points.findIndex((p) => isOn(p) && p.x === q.x && p.y === q.y);
+          if (pi < 0) break;
+          trial = removeAnchorKeepShape([trial], 0, pi)[0];
+        }
         const arc = originalArc(original, p0, p3);
         if (!arc) continue;
         const tn = toNodes(trial);
@@ -1237,8 +1344,12 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
         if (j < 0) continue;
         if (tn[j].handles.length === 2) {
           // Fit the merged curve to the original outline, so repeated removals don't drift.
-          const d1 = unitDir(p0, tn[j].handles[0]);
-          const d2 = unitDir(p3, tn[j].handles[1]);
+          // Each end leaves the way its handle points; a handle only a unit or two long (left by points that were
+          // here) says little, so the original outline's direction there is used instead.
+          const [h1, h2] = tn[j].handles;
+          const along = (from: number, to: number) => unitDir(arc[from], arc[Math.max(0, Math.min(arc.length - 1, to))]);
+          const d1 = Math.hypot(h1.x - p0.x, h1.y - p0.y) < 3 ? along(0, 2) : unitDir(p0, h1);
+          const d2 = Math.hypot(h2.x - p3.x, h2.y - p3.y) < 3 ? along(arc.length - 1, arc.length - 3) : unitDir(p3, h2);
           if (d1 && d2) tn[j].handles = fitHandles(arc, p0, p3, d1, d2);
         }
         const fitted = fromNodes(trial.closed, tn);
@@ -1248,7 +1359,6 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
         if (err <= tol) {
           cur = fitted;
           removed = true;
-          break;
         }
       }
     }
