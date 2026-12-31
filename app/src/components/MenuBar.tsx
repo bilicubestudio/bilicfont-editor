@@ -17,6 +17,8 @@ import { useFontFamily } from "../family";
 import { useColorInfo, useColorView } from "../colorView";
 import { usePalette } from "../palette";
 import { useAbout } from "../about";
+import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
+import { addSubfont, flattenCid, removeSubfont, selectSubfont, useCidDialog, useCidInfo } from "../cid";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
   setMarkColor, stepGlyph,
@@ -65,6 +67,14 @@ export function useMenus(): Menu[] {
   const toggleTunni = useEditorBus((s) => s.toggleTunni);
   const comb = useEditorBus((s) => s.comb);
   const toggleComb = useEditorBus((s) => s.toggleComb);
+  const hintsOn = useEditorBus((s) => s.hints);
+  const toggleHints = useEditorBus((s) => s.toggleHints);
+  const cid = useCidInfo((s) => (activeId ? s.byFont[activeId] : undefined));
+  const isCid = !!cid?.isCid;
+  // A font opened from a CID-keyed file is CID from the start: read its state once it is shown.
+  useEffect(() => {
+    if (activeId && !cid) useCidInfo.getState().load(activeId);
+  }, [activeId, cid]);
   const sample = useEditorBus((s) => s.sample);
   const colorOn = useColorView((s) => s.on);
   const colorPalette = useColorView((s) => s.palette);
@@ -88,6 +98,8 @@ export function useMenus(): Menu[] {
   const hasDoc = !!doc;
   const family = useFontFamily(activeId ?? "");
   const hasGlyphs = !!doc?.grid?.glyphs.length;
+  // Hints commands act on the open glyph or the selected ones; with nothing selected, on every glyph, which the menu says.
+  const hintAll = doc && !doc.editing && !selection.length ? " (all glyphs)" : "";
   const act = (id: ActionId) => () => sendEditorCommand({ kind: "action", id });
   const panel = (id: PanelId) => () => useDock.getState().reveal(id, true);
   const editing = editorOpen && hasContours;
@@ -236,8 +248,16 @@ export function useMenus(): Menu[] {
     },
     {
       title: "Hints",
-      later: "Hinting tools come in a later version; Export can autohint already",
-      items: [later("Autohint"), later("Clear hints")],
+      items: [
+        { label: `AutoHint${hintAll}`, run: autoHint, disabled: !hasGlyphs },
+        { label: `AutoInstr${hintAll}`, run: autoInstruct, disabled: !hasGlyphs || !doc?.summary.isQuadratic },
+        "sep",
+        { label: `Clear hints${hintAll}`, run: clearHints, disabled: !hasGlyphs },
+        { label: `Clear instructions${hintAll}`, run: clearInstructions, disabled: !hasGlyphs },
+        "sep",
+        { label: "Show hints", run: toggleHints, checked: hintsOn, disabled: !editorOpen },
+        { label: "Hinting values…", run: () => useHintsDialog.getState().show(true), disabled: !hasDoc },
+      ],
     },
     {
       title: "Glyph",
@@ -353,8 +373,26 @@ export function useMenus(): Menu[] {
     },
     {
       title: "CID",
-      later: "CID-keyed fonts (Chinese, Japanese, Korean) come in a later version",
-      items: [later("Convert to CID")],
+      items: [
+        { label: "Convert to CID…", run: () => useCidDialog.getState().show("convert"), disabled: !hasGlyphs || isCid },
+        { label: "Flatten", run: flattenCid, disabled: !isCid },
+        "sep",
+        {
+          label: "Subfont",
+          disabled: !cid?.isCid,
+          sub: cid?.isCid
+            ? cid.subfonts.map((sf): Item => ({
+                label: `${sf.name} (${sf.glyphs} glyph${sf.glyphs === 1 ? "" : "s"})`,
+                run: () => selectSubfont(sf.index),
+                checked: sf.index === cid.current,
+              }))
+            : [],
+        },
+        { label: "Add subfont", run: addSubfont, disabled: !isCid },
+        { label: "Remove subfont", run: removeSubfont, disabled: !cid?.isCid || cid.subfonts.length < 2 },
+        "sep",
+        { label: "CID font info…", run: () => useCidDialog.getState().show("info"), disabled: !isCid },
+      ],
     },
     {
       title: "MM",

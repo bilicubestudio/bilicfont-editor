@@ -18,6 +18,8 @@
   --advance: #cccccc;      /* the advance width lines */
   --width-handle: #e07800; /* the advance width handle: amber, apart from selection blue and guide magenta */
   --zone: rgba(0, 0, 0, 0.045); /* overshoot zones beside the metric lines */
+  --hint-band: rgba(40, 140, 90, 0.10); /* PostScript stem hints in the glyph editor */
+  --hint-edge: rgba(40, 140, 90, 0.55);
   --panel-head: #dadada;
   --caption: #f0f0f0;
   --hover: #e0e0e0;
@@ -72,6 +74,8 @@
   --advance: #555555;
   --width-handle: #ffa630;
   --zone: rgba(255, 255, 255, 0.028);
+  --hint-band: rgba(120, 200, 150, 0.10);
+  --hint-edge: rgba(120, 200, 150, 0.50);
   --panel-head: #3c3c3c;
   --caption: #2e2e2e;
   --hover: #474747;
@@ -1140,6 +1144,17 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .spacing-values .field { margin: 0; }
 .spacing-values .field > span { display: none; }
 .spacing-values > span { color: var(--muted); }
+/* Hints → Hinting values and the CID dialogs (M17): a label beside each field. */
+.dialog.hints-dialog { width: 460px; }
+.hint-values { display: grid; gap: 4px; margin-bottom: 4px; }
+.hint-values .field { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 8px; margin: 0; }
+.hint-values .field input { min-width: 0; }
+.dialog-buttons button.left { margin-right: auto; }
+.dialog.cid-dialog { width: 400px; }
+.cid-ros { display: grid; grid-template-columns: 1fr 1fr 80px; gap: 8px; }
+.cid-ros .field { margin: 0; min-width: 0; }
+.cid-ros .field input { min-width: 0; }
+.dock-rows .row button.link { color: var(--select); background: transparent; border: none; padding: 0; text-align: left; }
 /* Kerning suggestions (M14.6). */
 .kern-scopes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
 .kern-item.suggest, .kern-head.suggest { grid-template-columns: 14px minmax(0, 1fr) minmax(0, 1fr) 36px 56px; padding: 0 4px 0 8px; }

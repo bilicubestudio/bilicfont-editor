@@ -88,6 +88,8 @@ export interface DrawState {
   boxOn?: boolean;
   combOn: boolean;
   combScale: number;
+  /** Hints → Show hints: the glyph's stem hints as bands. */
+  hintsOn: boolean;
   /** Preview: the glyph solid in ink, metrics faint, no points, handles or other editing marks. */
   preview: boolean;
   refPoint: Pt | null;
@@ -111,7 +113,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   const c = {
     canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
     hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), path: css("--path"), strokeEdge: css("--stroke-edge"), advance: css("--advance"), widthHandle: css("--width-handle"), zone: css("--zone"), chrome: css("--chrome"),
-    ref: css("--reference"), danger: css("--error-ink"),
+    ref: css("--reference"), danger: css("--error-ink"), hintBand: css("--hint-band"), hintEdge: css("--hint-edge"),
   };
   const { scale, ox, oy } = view;
   const X = (x: number) => ox + x * scale;
@@ -222,6 +224,46 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     if (v == null || !zone) continue;
     const a = Y(v), b = Y(v + side * zone);
     ctx.fillRect(0, Math.min(a, b), size.w, Math.abs(b - a));
+  }
+  // PostScript stem hints (Hints → Show hints), under the metric lines and the outline: each stem a band between its
+  // two edges, horizontal stems across, vertical ones up and down. A ghost hint marks a single edge, drawn dashed:
+  // width -21 is a bottom edge at start + width, width -20 a top edge at start.
+  if (s.hintsOn && data?.hints && !s.preview) {
+    const top = Y(ascent + unitsPerEm * 0.1), bottom = Y(-descent - unitsPerEm * 0.1);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = c.hintEdge;
+    for (const [start, w] of data.hints.h) {
+      if (w === -20 || w === -21) {
+        const y = Math.round(Y(w === -21 ? start + w : start)) + 0.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size.w, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        continue;
+      }
+      const a = Math.round(Y(start)) + 0.5, b = Math.round(Y(start + w)) + 0.5;
+      ctx.fillStyle = c.hintBand;
+      ctx.fillRect(0, Math.min(a, b), size.w, Math.abs(b - a));
+      ctx.beginPath();
+      for (const y of [a, b]) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(size.w, y);
+      }
+      ctx.stroke();
+    }
+    for (const [start, w] of data.hints.v) {
+      const a = Math.round(X(start)) + 0.5, b = Math.round(X(start + w)) + 0.5;
+      ctx.fillStyle = c.hintBand;
+      ctx.fillRect(Math.min(a, b), top, Math.abs(b - a), bottom - top);
+      ctx.beginPath();
+      for (const x of [a, b]) {
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+      }
+      ctx.stroke();
+    }
   }
   ctx.lineWidth = 1;
   let lastLabel = -Infinity;

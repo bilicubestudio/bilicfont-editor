@@ -40,6 +40,9 @@ import { AUTOSAVE_MS } from "./autosave";
 import { usePalette } from "./palette";
 import { startUpdateChecks, useUpdater } from "./updater";
 import { useEditorBus } from "./editorBus";
+import { useCidInfo } from "./cid";
+import HintsDialog from "./components/HintsDialog";
+import CidDialog from "./components/CidDialog";
 import { label } from "./editor/keymap";
 
 function useEngineConnection() {
@@ -74,6 +77,8 @@ function useEngineConnection() {
           refreshDoc(e.fontId, e.type === "font.changed" && !!e.reload);
         }
         if (e.type === "font.changed" && docs[e.fontId]) {
+          // Converting, flattening and subfonts swap the font's glyph set: its CID state is read again.
+          if (e.reload || e.fields?.includes("cid")) useCidInfo.getState().load(e.fontId);
           if (e.history) app.setHistory(e.fontId, e.history);
           app.noteChange(e.fontId);
           if (e.glyphs?.length) {
@@ -718,6 +723,8 @@ export default function App() {
       <SaveWorkspaceDialog />
       <GlyphDialog />
       <SpacingDialog />
+      <HintsDialog />
+      <CidDialog />
       <AddGlyphsDialog />
       <AiDialog />
       <UpdateDialog />

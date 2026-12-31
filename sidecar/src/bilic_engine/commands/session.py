@@ -28,6 +28,7 @@ class HistoryEntry:
     glyphs: list[str]
     undo: Callable[[], None]
     redo: Callable[[], None]
+    reload: bool = False  # the step changes which glyphs the font has: the app reloads its glyph list
 
 
 @dataclass

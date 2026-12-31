@@ -5,6 +5,8 @@ import { formatUnicode, MARK_COLORS, nameProblem, parseUnicode, renameGlyph, set
 import { engine, type MetricsChange } from "../engine";
 import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
+import { useCidDialog, useCidInfo } from "../cid";
+import { useHintsDialog } from "../hints";
 
 function MetricRow({ k, value, onCommit, title }: { k: string; value: number | null; onCommit: (v: number) => void; title?: string }) {
   return (
@@ -37,6 +39,7 @@ export function FontPanel({ doc }: { doc: OpenDoc }) {
   const s = doc.summary;
   const [family, setFamily] = useState(s.familyName);
   useEffect(() => setFamily(s.familyName), [s.familyName, s.id]);
+  const cid = useCidInfo((st) => st.byFont[s.id]);
   return (
     <div className="dock-rows">
       <label className="field">
@@ -51,8 +54,22 @@ export function FontPanel({ doc }: { doc: OpenDoc }) {
       <Row k="PostScript name" v={s.fontName} />
       <Row k="Weight" v={s.weight} />
       <Row k="Outlines" v={s.isQuadratic ? "TrueType (quadratic)" : "PostScript (cubic)"} />
+      {cid?.isCid ? (
+        <Row
+          k="CID"
+          v={
+            <button className="link" onClick={() => useCidDialog.getState().show("info")} title="CID font info: the character collection this font follows">
+              {`${cid.registry}-${cid.ordering}-${cid.supplement}`}
+              {cid.subfonts.length > 1 ? `, ${cid.subfonts.length} subfonts` : ""}
+            </button>
+          }
+        />
+      ) : null}
       <Row k="Glyphs" v={s.glyphCount} />
       <Row k="File" className="file" v={s.savePath ?? s.sourcePath ?? "Not saved yet"} />
+      <button className="panel-action" onClick={() => useHintsDialog.getState().show(true)} title="Blue zones and stem widths for AutoHint and PostScript rasterizers">
+        Hinting values…
+      </button>
     </div>
   );
 }

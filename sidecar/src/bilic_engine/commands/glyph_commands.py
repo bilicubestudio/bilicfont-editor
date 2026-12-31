@@ -99,6 +99,8 @@ def _glyph_payload(entry: OpenFont, name: str, layer: str) -> dict[str, Any]:
     data["componentParts"] = [decomposed_contours(font[n], tuple(m)) if n in font else [] for n, m, *_ in glyph.references]
     data["guides"] = {"glyph": _glyph_guides(glyph), "font": _font_guides(entry.font)}
     data["background"] = _background_info(entry, glyph)
+    from .hint_commands import hints_of  # here, not at the top: hint_commands imports this module
+    data["hints"] = hints_of(glyph)
     data["history"] = entry.history()
     return data
 
@@ -1285,7 +1287,11 @@ def _step(session: Session, fontId: str, forward: bool) -> dict[str, Any]:
     item = source.pop()
     (item.redo if forward else item.undo)()
     target.append(item)
-    _changed(session, entry, item.glyphs)
+    if item.reload:
+        entry.dirty = True
+        session.emit("font.changed", fontId=entry.id, dirty=True, glyphs=item.glyphs, reload=True)
+    else:
+        _changed(session, entry, item.glyphs)
     return {"label": item.label, "glyphs": item.glyphs, "history": entry.history()}
 
 

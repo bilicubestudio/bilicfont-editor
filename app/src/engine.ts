@@ -267,8 +267,53 @@ export interface GlyphData {
   components: GlyphComponent[];
   anchors: GlyphAnchor[];
   guides: Record<GuideScope, Guide[]>;
+  /** PostScript stem hints and the size of the TrueType instructions. */
+  hints: GlyphHints;
   history: History;
 }
+
+/** Stem hints as [start, width] in font units: h are horizontal stems (a y range), v vertical ones (an x range).
+ * A width of -20 or -21 marks a ghost hint at a top or bottom edge. */
+export interface GlyphHints {
+  h: [number, number][];
+  v: [number, number][];
+  instructions: number;
+}
+
+export interface HintReport {
+  glyphs: number;
+  changed: string[];
+  hinted: number;
+  instructed: number;
+  history: History;
+}
+
+/** The PostScript Private dictionary keys BilicFont edits: blue zones as [bottom, top, ...], stem widths. */
+export interface PrivateDict {
+  BlueValues: number[];
+  OtherBlues: number[];
+  FamilyBlues: number[];
+  FamilyOtherBlues: number[];
+  StdHW: number[];
+  StdVW: number[];
+  StemSnapH: number[];
+  StemSnapV: number[];
+  BlueScale: number | null;
+  BlueShift: number | null;
+  BlueFuzz: number | null;
+}
+
+/** A CID-keyed font's character collection (ROS) and subfonts; isCid false for an ordinary font. */
+export type CidInfo =
+  | { isCid: false }
+  | {
+      isCid: true;
+      registry: string;
+      ordering: string;
+      supplement: number;
+      subfonts: { index: number; name: string; glyphs: number }[];
+      current: number;
+    };
 
 export interface LayerInfo {
   name: string;
@@ -617,6 +662,28 @@ export const engine = {
   kerning: (fontId: string, glyph?: string) => call<KerningList>("font.kerning", { fontId, glyph }),
   metricsKeys: (fontId: string) => call<MetricsKeys>("metrics.keys", { fontId }),
   colorInfo: (fontId: string) => call<ColorInfo>("color.info", { fontId }),
+  // Hints menu: names left out means every glyph.
+  autoHint: (fontId: string, names?: string[]) => call<HintReport>("hints.auto", names ? { fontId, names } : { fontId }),
+  autoInstruct: (fontId: string, names?: string[]) => call<HintReport>("hints.autoInstruct", names ? { fontId, names } : { fontId }),
+  clearHints: (fontId: string, names?: string[]) => call<HintReport>("hints.clear", names ? { fontId, names } : { fontId }),
+  clearInstructions: (fontId: string, names?: string[]) =>
+    call<HintReport>("hints.clearInstructions", names ? { fontId, names } : { fontId }),
+  privateDict: (fontId: string) =>
+    call<{ private: PrivateDict; quadratic: boolean; defaults: Record<"BlueScale" | "BlueShift" | "BlueFuzz", number> }>("hints.private", { fontId }),
+  setPrivateDict: (fontId: string, values: Partial<PrivateDict>) =>
+    call<{ private: PrivateDict; history: History }>("hints.setPrivate", { fontId, values }),
+  /** Values guessed from the glyphs, for the dialog to show: the font is not changed. */
+  guessPrivateDict: (fontId: string) => call<{ guess: Partial<PrivateDict> }>("hints.guessPrivate", { fontId }),
+  // CID menu
+  cidInfo: (fontId: string) => call<CidInfo>("cid.info", { fontId }),
+  cidConvert: (fontId: string, registry: string, ordering: string, supplement: number) =>
+    call<{ cid: CidInfo; history: History }>("cid.convert", { fontId, registry, ordering, supplement }),
+  cidSetInfo: (fontId: string, registry: string, ordering: string, supplement: number) =>
+    call<{ cid: CidInfo; history: History }>("cid.setInfo", { fontId, registry, ordering, supplement }),
+  cidSelectSubfont: (fontId: string, index: number) => call<{ cid: CidInfo; history: History }>("cid.selectSubfont", { fontId, index }),
+  cidAddSubfont: (fontId: string) => call<{ cid: CidInfo; history: History }>("cid.addSubfont", { fontId }),
+  cidRemoveSubfont: (fontId: string, index: number) => call<{ cid: CidInfo; history: History }>("cid.removeSubfont", { fontId, index }),
+  cidFlatten: (fontId: string) => call<{ cid: CidInfo; history: History }>("cid.flatten", { fontId }),
   setPalettes: (fontId: string, palettes: string[][]) => call<ColorInfo & { history: History }>("color.setPalettes", { fontId, palettes }),
   removeColor: (fontId: string, index: number) => call<ColorInfo & { history: History }>("color.removeColor", { fontId, index }),
   addColorLayer: (fontId: string, glyph: string, opts: { color?: number | null; copyOutline?: boolean } = {}) =>

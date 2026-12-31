@@ -28,5 +28,7 @@ from . import mcp_commands as _mcp_commands  # noqa: F401,E402
 from . import agent_commands as _agent_commands  # noqa: F401,E402
 from . import recovery_commands as _recovery_commands  # noqa: F401,E402
 from . import color_commands as _color_commands  # noqa: F401,E402
+from . import hint_commands as _hint_commands  # noqa: F401,E402
+from . import cid_commands as _cid_commands  # noqa: F401,E402
 
 __all__ = ["REGISTRY", "Command", "EngineError", "Registry", "Session", "command"]

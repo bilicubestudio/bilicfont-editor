@@ -62,6 +62,9 @@ interface EditorBus {
   /** Show the curvature comb on every curve. */
   comb: boolean;
   toggleComb: () => void;
+  /** Show the glyph's PostScript stem hints as bands; kept across sessions. */
+  hints: boolean;
+  toggleHints: () => void;
   /** The glyph's character in a system font, outlined faintly behind the outline, to judge the size; kept across sessions. */
   sample: boolean;
   toggleSample: () => void;
@@ -79,6 +82,7 @@ interface EditorBus {
 const SNAP_KEY = "bilic.snap";
 const TUNNI_KEY = "bilic.tunni";
 const COMB_KEY = "bilic.comb";
+const HINTS_KEY = "bilic.hints";
 const SAMPLE_KEY = "bilic.sample";
 const STROKE_MODE_KEY = "bilic.strokeMode";
 const GRID_KEY = "bilic.grid";
@@ -95,6 +99,7 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   snap: localStorage.getItem(SNAP_KEY) !== "off",
   tunni: localStorage.getItem(TUNNI_KEY) === "on",
   comb: localStorage.getItem(COMB_KEY) === "on",
+  hints: localStorage.getItem(HINTS_KEY) === "on",
   sample: localStorage.getItem(SAMPLE_KEY) !== "off",
   toggleSample: () => {
     const sample = !get().sample;
@@ -131,6 +136,11 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
     const comb = !get().comb;
     localStorage.setItem(COMB_KEY, comb ? "on" : "off");
     set({ comb });
+  },
+  toggleHints: () => {
+    const hints = !get().hints;
+    localStorage.setItem(HINTS_KEY, hints ? "on" : "off");
+    set({ hints });
   },
   toggleTunni: () => {
     const tunni = !get().tunni;
