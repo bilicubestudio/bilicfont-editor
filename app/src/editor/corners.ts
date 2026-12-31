@@ -51,6 +51,8 @@ const unit = (v: Pt): Pt => {
   const l = len(v);
   return l > 1e-9 ? { x: v.x / l, y: v.y / l } : { x: 0, y: 0 };
 };
+const cross2 = (a: Pt, b: Pt) => a.x * b.y - a.y * b.x;
+const dot2 = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
 const lerp = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const cubicAt = (p: Pt[], t: number): Pt => {
   const u = 1 - t;
@@ -72,8 +74,8 @@ function split(p: Pt[], t: number): [Pt[], Pt[]] {
 function cutSegment(from: Pt, ctrl: Pt[], to: Pt, d: number, atEnd: boolean): { at: Pt; ctrl: Pt[]; tangent: Pt } | null {
   if (ctrl.length === 1) return null; // quadratic segments are left alone
   const chord = len(sub(to, from));
-  const dist = Math.min(d, chord * 0.45);
-  if (dist < 0.5) return null;
+  const dist = d;
+  if (dist < 0.5 || chord < 1e-9) return null;
   if (!ctrl.length) {
     const corner = atEnd ? to : from;
     const far = atEnd ? from : to;
@@ -100,45 +102,111 @@ function cutSegment(from: Pt, ctrl: Pt[], to: Pt, d: number, atEnd: boolean): { 
   return { at: right[0], ctrl: [right[1], right[2]], tangent: len(tangent) ? tangent : unit(sub(to, from)) };
 }
 
-type Kind = { kind: "round"; size: number } | { kind: "inkTrap"; size: number; depth: number };
+/** What to do at a corner. `size` is the distance to cut along each side, given the corner's angle. */
+type Kind = { kind: "round"; size: (angle: number) => number } | { kind: "inkTrap"; size: number; depth: number };
 
-/** Change one corner node in place; returns false when it can't be done there. */
-function changeCorner(m: Nodes, k: number, how: Kind): boolean {
+/** The angle between the two sides at node k, or null where there is no corner to change. */
+function cornerAngle(m: Nodes, k: number): number | null {
   const n = m.nodes.length;
-  const prev = m.closed ? (k - 1 + n) % n : k - 1;
-  if (prev < 0 || (!m.closed && k >= n - 1) || n < (m.closed ? 3 : 3)) return false;
+  if (n < 3 || m.nodes[k].smooth || (!m.closed && (k === 0 || k === n - 1))) return null;
   const P = m.nodes[k];
-  if (P.smooth) return false;
-  // Both sides are cut the same distance, capped by the shorter one, so a round corner stays a true arc.
-  const reach = Math.min(how.size, 0.45 * len(sub(P, m.nodes[prev])), 0.45 * len(sub(m.nodes[(k + 1) % n], P)));
+  const prev = (k - 1 + n) % n;
+  if (m.ctrl[prev].length === 1 || m.ctrl[k].length === 1) return null; // quadratic segments are left alone
+  const away = (pts: Pt[]) => unit(sub(pts.find((q) => len(sub(q, P)) > 1e-9) ?? P, P));
+  const u = away([...m.ctrl[prev]].reverse().concat(m.nodes[prev]));
+  const v = away([...m.ctrl[k], m.nodes[(k + 1) % n]]);
+  if (!len(u) || !len(v)) return null;
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot2(u, v))));
+  return angle < 0.01 || angle > Math.PI - 0.01 ? null : angle;
+}
+
+type CornerCut = { a: NonNullable<ReturnType<typeof cutSegment>>; c: NonNullable<ReturnType<typeof cutSegment>>; nodes: OutlinePoint[]; between: Pt[][] };
+
+/** The points that replace corner k when both its sides are cut `reach` away from it. */
+function cutCorner(m: Nodes, k: number, reach: number, how: Kind): CornerCut | null {
+  const n = m.nodes.length;
+  const prev = (k - 1 + n) % n;
+  const P = m.nodes[k];
   const a = cutSegment(m.nodes[prev], m.ctrl[prev], P, reach, true);
   const c = cutSegment(P, m.ctrl[k], m.nodes[(k + 1) % n], reach, false);
-  if (!a || !c) return false;
+  if (!a || !c) return null;
   const tA = a.tangent; // travel direction arriving at the corner
   const tC = c.tangent; // travel direction leaving it
-  const cross = tA.x * tC.y - tA.y * tC.x;
-  const turn = Math.acos(Math.max(-1, Math.min(1, tA.x * tC.x + tA.y * tC.y)));
-  if (turn < 0.05) return false; // practically straight
-  let inserted: OutlinePoint[];
-  let between: Pt[][];
+  const turn = Math.acos(Math.max(-1, Math.min(1, dot2(tA, tC))));
+  if (turn < 0.05) return null; // practically straight
   if (how.kind === "round") {
     const r = Math.min(len(sub(a.at, P)), len(sub(c.at, P))) / Math.tan(turn / 2);
     const h = (4 / 3) * Math.tan(turn / 4) * r;
-    inserted = [{ x: a.at.x, y: a.at.y, smooth: true }, { x: c.at.x, y: c.at.y, smooth: true }];
-    between = [[{ x: a.at.x + tA.x * h, y: a.at.y + tA.y * h }, { x: c.at.x - tC.x * h, y: c.at.y - tC.y * h }]];
-  } else {
-    // Ink traps go into inner corners only: the path turns left there, with the filled side on its right.
-    if (cross <= 0) return false;
-    const bis = unit({ x: tA.x - tC.x, y: tA.y - tC.y }); // away from the opening, into the material
-    const deep = { x: P.x + bis.x * how.depth, y: P.y + bis.y * how.depth };
-    inserted = [{ x: a.at.x, y: a.at.y }, { x: deep.x, y: deep.y }, { x: c.at.x, y: c.at.y }];
-    between = [[], []];
+    return {
+      a, c,
+      nodes: [{ ...a.at, smooth: true }, { ...c.at, smooth: true }],
+      between: [[{ x: a.at.x + tA.x * h, y: a.at.y + tA.y * h }, { x: c.at.x - tC.x * h, y: c.at.y - tC.y * h }]],
+    };
   }
-  m.ctrl[prev] = a.ctrl;
-  const after = c.ctrl;
-  m.nodes.splice(k, 1, ...inserted);
-  m.ctrl.splice(k, 1, ...between, after);
-  return true;
+  // Ink traps go into inner corners only: the path turns left there, with the filled side on its right.
+  if (cross2(tA, tC) <= 0) return null;
+  const bis = unit({ x: tA.x - tC.x, y: tA.y - tC.y }); // away from the opening, into the material
+  const deep = { x: P.x + bis.x * how.depth, y: P.y + bis.y * how.depth };
+  return { a, c, nodes: [{ ...a.at }, deep, { ...c.at }], between: [[], []] };
+}
+
+/**
+ * Change the picked corners of one contour. Every cut is measured on the original sides, so the result does not
+ * depend on the order of the corners and a symmetric shape stays symmetric.
+ */
+function changeCorners(m: Nodes, picked: number[], how: Kind): { nodes: Nodes; changed: number } {
+  const n = m.nodes.length;
+  const angles = new Map<number, number>();
+  for (const k of picked) {
+    const angle = cornerAngle(m, k);
+    if (angle !== null) angles.set(k, angle);
+  }
+  // How much of segment s a corner may use, with node `other` at its far end.
+  const share = (s: number, other: number): number => {
+    const side = len(sub(m.nodes[(s + 1) % n], m.nodes[s]));
+    if (how.kind === "inkTrap" || m.ctrl[s].length) return 0.45 * side;
+    if (angles.has(other)) return side / 2; // two rounded corners meet in the middle
+    // A smooth point can take over from the arc; a sharp one keeps a bit of its side.
+    return m.nodes[other].smooth ? side : Math.min(0.9 * side, side - 1);
+  };
+  const cuts = new Map<number, CornerCut>();
+  for (const [k, angle] of angles) {
+    const prev = (k - 1 + n) % n;
+    const size = how.kind === "round" ? how.size(angle) : how.size;
+    const cut = cutCorner(m, k, Math.min(size, share(prev, prev), share(k, (k + 1) % n)), how);
+    if (cut) cuts.set(k, cut);
+  }
+
+  const nodes: OutlinePoint[] = [];
+  const ctrl: Pt[][] = [];
+  const segStarts: number[] = []; // for each original segment, where its (cut) start is in `nodes`
+  for (let k = 0; k < n; k++) {
+    const cut = cuts.get(k);
+    nodes.push(...(cut ? cut.nodes : [m.nodes[k]]));
+    if (cut) ctrl.push(...cut.between);
+    if (k >= m.ctrl.length) break; // the last node of an open contour
+    const end = cuts.get((k + 1) % n);
+    const rest = end ? end.a.ctrl : m.ctrl[k];
+    // A curve cut at both ends: trim its start from what the cut at its end left.
+    ctrl.push(cut ? (end ? cutSegment(m.nodes[k], rest, end.a.at, len(sub(cut.c.at, m.nodes[k])), false)?.ctrl ?? rest : cut.c.ctrl) : rest);
+    segStarts.push(nodes.length - 1);
+  }
+
+  // Where rounded corners use up a straight side, its two ends become one point shared by both arcs.
+  if (how.kind === "round") {
+    const drop = new Set<number>();
+    segStarts.forEach((i, k) => {
+      const next = (k + 1) % n;
+      const j = (i + 1) % nodes.length;
+      if (ctrl[i].length || !(cuts.has(k) || cuts.has(next)) || len(sub(nodes[j], nodes[i])) > 0.99) return;
+      const at = !cuts.has(k) ? nodes[i] : !cuts.has(next) ? nodes[j] : lerp(nodes[i], nodes[j], 0.5);
+      nodes[j] = { ...nodes[j], x: at.x, y: at.y, smooth: true, cornerJoin: true };
+      drop.add(i);
+    });
+    const keep = (_: unknown, i: number) => !drop.has(i);
+    return { nodes: { nodes: nodes.filter(keep), ctrl: ctrl.filter(keep), closed: m.closed, index: [] }, changed: cuts.size };
+  }
+  return { nodes: { nodes, ctrl, closed: m.closed, index: [] }, changed: cuts.size };
 }
 
 function apply(contours: Contour[], sel: Set<PointKey>, how: Kind): { contours: Contour[]; changed: number } {
@@ -154,22 +222,16 @@ function apply(contours: Contour[], sel: Set<PointKey>, how: Kind): { contours: 
     if (!picked) return c;
     const m = toNodes(c);
     if (!m) return c;
-    const nodes = m.index.map((pi, k) => (picked.has(pi) ? k : -1)).filter((k) => k >= 0).sort((x, y) => y - x);
-    let any = false;
-    for (const k of nodes) {
-      if (changeCorner(m, k, how)) {
-        changed++;
-        any = true;
-      }
-    }
-    return any ? fromNodes(m) : c;
+    const r = changeCorners(m, m.index.flatMap((pi, k) => (picked.has(pi) ? [k] : [])), how);
+    changed += r.changed;
+    return r.changed ? fromNodes(r.nodes) : c;
   });
   return { contours: next, changed };
 }
 
 /** Round the selected corner points with an arc that starts `size` font units along each side. */
 export function roundCorners(contours: Contour[], sel: Set<PointKey>, size: number) {
-  return apply(contours, sel, { kind: "round", size });
+  return apply(contours, sel, { kind: "round", size: () => size });
 }
 
 /** Cut an ink trap into the selected inner corners: open `size` along each side, `depth` into the shape. */
@@ -180,49 +242,11 @@ export function inkTraps(contours: Contour[], sel: Set<PointKey>, size: number, 
 /**
  * Round the selected corner points to a radius, as the Corners field of vector apps does: each corner gets the
  * distance along its sides that an arc of that radius needs at its angle (r / tan(angle / 2)), so sharp and
- * blunt corners get the same roundness. Smooth points are left as they are.
+ * blunt corners get the same roundness. Corners that share a side get at most half of it each, so a big enough
+ * radius rounds a square into a circle. Smooth points are left as they are.
  */
 export function roundCornersToRadius(contours: Contour[], sel: Set<PointKey>, radius: number) {
-  // One corner at a time, last index first, so the indices still to do stay valid as points are added.
-  const keys = [...sel]
-    .map((k) => parseKey(k))
-    .filter(([ci, pi]) => contours[ci]?.points[pi] && isOn(contours[ci].points[pi]))
-    .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
-  let cur = contours;
-  let changed = 0;
-  for (const [ci, pi] of keys) {
-    const size = sideFor(cur[ci], pi, radius);
-    if (size == null) continue;
-    const r = roundCorners(cur, new Set([`${ci}:${pi}` as PointKey]), size);
-    if (r.changed) {
-      cur = r.contours;
-      changed += r.changed;
-    }
-  }
-  return { contours: cur, changed };
-}
-
-/** Distance along each side that a `radius` arc needs at this corner, or null where there is no corner. */
-function sideFor(c: Contour, pi: number, radius: number): number | null {
-  const n = c.points.length;
-  const p = c.points[pi];
-  const near = (step: 1 | -1): OutlinePoint | null => {
-    for (let s = 1; s < n; s++) {
-      const j = pi + step * s;
-      if (!c.closed && (j < 0 || j >= n)) return null;
-      const q = c.points[((j % n) + n) % n];
-      if (q.x !== p.x || q.y !== p.y) return q;
-    }
-    return null;
-  };
-  const a = near(-1);
-  const b = near(1);
-  if (!a || !b) return null;
-  const ux = a.x - p.x, uy = a.y - p.y, vx = b.x - p.x, vy = b.y - p.y;
-  const cos = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
-  const angle = Math.acos(Math.max(-1, Math.min(1, cos)));
-  if (angle < 0.01 || angle > Math.PI - 0.01) return null;
-  return radius / Math.tan(angle / 2);
+  return apply(contours, sel, { kind: "round", size: (angle) => radius / Math.tan(angle / 2) });
 }
 
 /** A corner widget: drag it into the corner to round the selected corners (Direct Selection). */
@@ -291,10 +315,11 @@ export const CORNER_WIDGET_OFFSET = 18;
 
 // -- Live corners: a rounded corner stays a corner you can re-round ------------------------------------------
 //
-// Nothing is stored for this: a rounded corner is recognized by its shape. It is a curve whose ends run on
+// A rounded corner is recognized by its shape, with nothing stored. It is a curve whose ends run on
 // smoothly from the sides, whose two tangent lines meet at the old corner the same distance from both ends,
 // and whose handles have the length of an arc at that angle. Arcs next to other arcs (circles, ellipses) are
-// not corners.
+// not corners, unless rounding made them meet: the point they share is then marked `cornerJoin`, which tells a
+// fully rounded square from a drawn circle.
 
 /** A rounded corner: the curve from point `a` to point `b`, the corner it rounds (`at`) and its radius. */
 export interface LiveCorner {
@@ -306,9 +331,6 @@ export interface LiveCorner {
   k: number;
   r: number;
 }
-
-const cross2 = (a: Pt, b: Pt) => a.x * b.y - a.y * b.x;
-const dot2 = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
 
 /** The rounded corner on the segment after node j, ignoring its neighbours. */
 function arcAt(m: Nodes, j: number): Omit<LiveCorner, "ci" | "a" | "b"> | null {
@@ -331,25 +353,31 @@ function arcAt(m: Nodes, j: number): Omit<LiveCorner, "ci" | "a" | "b"> | null {
   const inDir = unit(sub(A, before));
   const outDir = unit(sub(after, B));
   if (!len(inDir) || !len(outDir)) return null;
-  if (Math.abs(cross2(inDir, tA)) > 0.03 || dot2(inDir, tA) <= 0) return null;
-  if (Math.abs(cross2(tB, outDir)) > 0.03 || dot2(tB, outDir) <= 0) return null;
-  const turn = Math.acos(Math.max(-1, Math.min(1, dot2(tA, tB))));
+  // Points sit on whole units, so a short handle's direction is only so exact: allow for that.
+  const slackA = Math.max(0.03, 1.5 / len(sub(ctrl[0], A)) + 1.5 / len(sub(A, before)));
+  const slackB = Math.max(0.03, 1.5 / len(sub(B, ctrl[1])) + 1.5 / len(sub(after, B)));
+  if (Math.abs(cross2(inDir, tA)) > slackA || dot2(inDir, tA) <= 0) return null;
+  if (Math.abs(cross2(tB, outDir)) > slackB || dot2(tB, outDir) <= 0) return null;
+  // Where the tangent lines meet: A + s·tA = B − u·tB. Each line takes its direction from the longer of the
+  // side and the handle, since whole-unit points make the longer one more exact.
+  const tIn = len(sub(A, before)) > len(sub(ctrl[0], A)) ? inDir : tA;
+  const tOut = len(sub(after, B)) > len(sub(B, ctrl[1])) ? outDir : tB;
+  const turn = Math.acos(Math.max(-1, Math.min(1, dot2(tIn, tOut))));
   if (turn < 0.1 || turn > Math.PI - 0.1) return null;
-  // Where the tangent lines meet: A + s·tA = B − u·tB.
-  const den = cross2(tA, tB);
+  const den = cross2(tIn, tOut);
   if (Math.abs(den) < 1e-9) return null;
   const AB = sub(B, A);
-  const s = cross2(AB, tB) / den;
-  const u = cross2(tA, AB) / den;
+  const s = cross2(AB, tOut) / den;
+  const u = cross2(tIn, AB) / den;
   if (s <= 0 || u <= 0 || Math.abs(s - u) > Math.max(2, 0.06 * Math.max(s, u))) return null;
   const d = (s + u) / 2;
-  const r = d * Math.tan(turn / 2);
+  const r = d / Math.tan(turn / 2);
   const h = (4 / 3) * Math.tan(turn / 4) * r;
   const tol = Math.max(2, 0.12 * h);
   if (Math.abs(len(sub(ctrl[0], A)) - h) > tol || Math.abs(len(sub(ctrl[1], B)) - h) > tol) return null;
-  const at = { x: A.x + tA.x * s, y: A.y + tA.y * s };
+  const at = { x: A.x + tIn.x * s, y: A.y + tIn.y * s };
   const inside = Math.PI - turn; // the corner's own angle
-  return { at, dir: unit({ x: tB.x - tA.x, y: tB.y - tA.y }), k: 1 / (1 / Math.sin(inside / 2) - 1), r: Math.round(r) };
+  return { at, dir: unit({ x: tOut.x - tIn.x, y: tOut.y - tIn.y }), k: 1 / (1 / Math.sin(inside / 2) - 1), r: Math.round(r) };
 }
 
 /** Segment indices (after node j) that are rounded corners. */
@@ -360,7 +388,9 @@ function cornerSegments(m: Nodes): number[] {
     if (!isArc) return [];
     const prev = m.closed ? (j - 1 + n) % n : j - 1;
     const next = m.closed ? (j + 1) % n : j + 1;
-    return (prev >= 0 && arcs[prev]) || (next < arcs.length && arcs[next]) ? [] : [j];
+    const drawnBefore = prev >= 0 && arcs[prev] && !m.nodes[j].cornerJoin;
+    const drawnAfter = next < arcs.length && arcs[next] && !m.nodes[(j + 1) % n].cornerJoin;
+    return drawnBefore || drawnAfter ? [] : [j];
   });
 }
 
@@ -386,28 +416,51 @@ function unround(c: Contour, at: Pt): Contour | null {
   const m = toNodes(c);
   if (!m) return null;
   const n = m.nodes.length;
-  const j = cornerSegments(m).find((s) => {
-    const arc = arcAt(m, s)!;
-    return Math.abs(arc.at.x - at.x) <= 2 && Math.abs(arc.at.y - at.y) <= 2;
-  });
+  const j = nearest(cornerSegments(m).map((s) => ({ s, ...arcAt(m, s)! })), at)?.s;
   if (j === undefined) return null;
   const arc = arcAt(m, j)!;
   const V: OutlinePoint = { x: arc.at.x, y: arc.at.y, type: "line", smooth: false };
-  // The sides' handles stay where they are: they already point along the tangents to the corner.
-  if (j + 1 === n) {
-    m.nodes[0] = V;
-    m.nodes.pop();
-    m.ctrl.pop();
-    m.index.pop();
-  } else {
-    m.nodes.splice(j, 2, V);
-    m.ctrl.splice(j, 2, m.ctrl[j + 1]);
-    m.index.splice(j, 2, -1);
+  // The sides' handles stay where they are: they already point along the tangents to the corner. An end shared
+  // with another rounded corner stays too, as the end of that one.
+  const nodes: OutlinePoint[] = [];
+  const ctrl: Pt[][] = [];
+  for (let i = 0; i < n; i++) {
+    const node = m.nodes[i];
+    const isEnd = i === j || i === (j + 1) % n;
+    if (isEnd && node.cornerJoin) {
+      const { cornerJoin: _, ...end } = node;
+      if (i === j) {
+        nodes.push(end, V);
+        ctrl.push([], []);
+      } else {
+        nodes.push(end);
+        ctrl.push(m.ctrl[i]);
+      }
+    } else if (i === j) {
+      nodes.push(V);
+      ctrl.push([]);
+    } else if (!isEnd) {
+      nodes.push(node);
+      if (i < m.ctrl.length) ctrl.push(m.ctrl[i]);
+    }
+    // An end that goes hands its side on to the corner point.
   }
-  return fromNodes(m);
+  if (!m.nodes[(j + 1) % n].cornerJoin) ctrl[nodes.indexOf(V)] = m.ctrl[(j + 1) % n];
+  return fromNodes({ nodes, ctrl, closed: m.closed, index: [] });
 }
 
 type Target = { ci: number; x: number; y: number };
+
+/** The rounded corner whose old corner point is closest to `at`, if it is close enough to be that one. */
+function nearest<T extends { at: Pt; r: number }>(arcs: T[], at: Pt): T | undefined {
+  let best: T | undefined;
+  let bestD = Infinity;
+  for (const arc of arcs) {
+    const d = len(sub(arc.at, at));
+    if (d < bestD && d <= Math.max(3, 0.25 * arc.r)) [best, bestD] = [arc, d];
+  }
+  return best;
+}
 
 /**
  * Get the selected corners ready to be (re)rounded: rounded ones are put back to a sharp corner first. `keys`
@@ -437,7 +490,7 @@ export function cornerSelection(contours: Contour[], targets: Target[]): Set<Poi
   const out = new Set<PointKey>();
   const live = liveCorners(contours);
   for (const t of targets) {
-    const lc = live.find((l) => l.ci === t.ci && Math.abs(l.at.x - t.x) <= 2 && Math.abs(l.at.y - t.y) <= 2);
+    const lc = nearest(live.filter((l) => l.ci === t.ci), t);
     if (lc) {
       out.add(`${t.ci}:${lc.a}` as PointKey);
       out.add(`${t.ci}:${lc.b}` as PointKey);

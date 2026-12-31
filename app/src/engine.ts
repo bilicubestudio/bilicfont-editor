@@ -52,6 +52,8 @@ export interface OutlinePoint {
   smooth?: boolean;
   /** Width tool: the stroke width at this on-curve point, font units. */
   w?: number;
+  /** Two rounded corners meet at this on-curve point, their side used up: both can still be re-rounded. */
+  cornerJoin?: boolean;
 }
 
 export interface Contour {

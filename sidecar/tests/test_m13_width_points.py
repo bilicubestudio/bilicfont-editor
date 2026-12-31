@@ -21,3 +21,23 @@ def test_widths_round_trip_and_save(session, tmp_path):
     fid2 = call(session, "font.open", path=path)["id"]
     g2 = call(session, "glyph.get", fontId=fid2, name="A")
     assert [p.get("w") for p in g2["contours"][0]["points"]] == [40, 120, None]
+
+
+def test_corner_joins_round_trip_with_widths(session, tmp_path):
+    """Round corners marks where two rounded corners meet ("cj"), next to a width if there is one."""
+    fid = call(session, "font.new")["id"]
+    call(session, "font.addGlyphs", fontId=fid, unicodes=[79])
+    circle = {"closed": True, "points": [
+        {"x": 0, "y": 200, "type": "curve", "smooth": True, "cornerJoin": True},
+        {"x": 0, "y": 310}, {"x": 90, "y": 400}, {"x": 200, "y": 400, "type": "curve", "smooth": True, "cornerJoin": True, "w": 30},
+        {"x": 310, "y": 400}, {"x": 400, "y": 310}, {"x": 400, "y": 200, "type": "curve", "smooth": True},
+        {"x": 400, "y": 90}, {"x": 310, "y": 0}, {"x": 200, "y": 0, "type": "curve", "smooth": True},
+        {"x": 90, "y": 0}, {"x": 0, "y": 90},
+    ]}
+    g = call(session, "glyph.setOutline", fontId=fid, name="O", contours=[circle])
+    ons = [p for p in g["contours"][0]["points"] if "type" in p]
+    assert [(p.get("cornerJoin"), p.get("w")) for p in ons] == [(True, None), (True, 30), (None, None), (None, None)]
+    path = str(tmp_path / "cj.sfd")
+    call(session, "font.save", fontId=fid, path=path)
+    g2 = call(session, "glyph.get", fontId=call(session, "font.open", path=path)["id"], name="O")
+    assert [(p.get("cornerJoin"), p.get("w")) for p in g2["contours"][0]["points"] if "type" in p] == [(True, None), (True, 30), (None, None), (None, None)]

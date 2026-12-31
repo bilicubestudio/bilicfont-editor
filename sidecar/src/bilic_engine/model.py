@@ -70,23 +70,31 @@ def contour_to_dict(contour) -> dict[str, Any]:
             w = _width_of(p)
             if w is not None:
                 entry["w"] = w
+            if CORNER_JOIN in _name_tags(p):
+                entry["cornerJoin"] = True
         out.append(entry)
     return {"closed": closed, "points": out}
 
 
-WIDTH_PREFIX = "w:"
+# Editor data kept in a point's name, as space-separated tags, so files and undo keep it.
+WIDTH_PREFIX = "w:"  # Width tool: the stroke width at this point ("w:40")
+CORNER_JOIN = "cj"  # Round corners: two rounded corners meet here, and both stay re-editable
+
+
+def _name_tags(p) -> list[str]:
+    return (getattr(p, "name", None) or "").split()
 
 
 def _width_of(p) -> float | None:
-    """A stroke width the Width tool set at this point, kept in the point's name ("w:40") so files and undo keep it."""
-    name = getattr(p, "name", None) or ""
-    if not name.startswith(WIDTH_PREFIX):
-        return None
-    try:
-        w = float(name[len(WIDTH_PREFIX):])
-    except ValueError:
-        return None
-    return _num(w) if w > 0 else None
+    """A stroke width the Width tool set at this point, or None."""
+    for tag in _name_tags(p):
+        if tag.startswith(WIDTH_PREFIX):
+            try:
+                w = float(tag[len(WIDTH_PREFIX):])
+            except ValueError:
+                return None
+            return _num(w) if w > 0 else None
+    return None
 
 
 def glyph_to_dict(glyph, layer: str | int = "Fore") -> dict[str, Any]:
@@ -316,9 +324,15 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
     contour.is_quadratic = source_quadratic
     for p in points:
         pt = ff.point(p["x"], p["y"], "type" in p)
-        w = p.get("w")
-        if "type" in p and isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0:
-            pt.name = f"{WIDTH_PREFIX}{_num(round(float(w), 2))}"
+        if "type" in p:
+            tags = []
+            w = p.get("w")
+            if isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0:
+                tags.append(f"{WIDTH_PREFIX}{_num(round(float(w), 2))}")
+            if p.get("cornerJoin") is True:
+                tags.append(CORNER_JOIN)
+            if tags:
+                pt.name = " ".join(tags)
         contour += pt
     contour.closed = closed
     if source_quadratic != quadratic:
