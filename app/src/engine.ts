@@ -54,6 +54,8 @@ export interface OutlinePoint {
   w?: number;
   /** Two rounded corners meet at this on-curve point, their side used up: both can still be re-rounded. */
   cornerJoin?: boolean;
+  /** A rounded corner's curve starts at this on-curve point, so it stays re-editable whatever its sides are. */
+  roundStart?: boolean;
 }
 
 export interface Contour {

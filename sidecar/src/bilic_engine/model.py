@@ -72,6 +72,8 @@ def contour_to_dict(contour) -> dict[str, Any]:
                 entry["w"] = w
             if CORNER_JOIN in _name_tags(p):
                 entry["cornerJoin"] = True
+            if ROUND_START in _name_tags(p):
+                entry["roundStart"] = True
         out.append(entry)
     result: dict[str, Any] = {"closed": closed, "points": out}
     if closed and is_skeleton(contour):
@@ -82,6 +84,7 @@ def contour_to_dict(contour) -> dict[str, Any]:
 # Editor data kept in a point's name, as space-separated tags, so files and undo keep it.
 WIDTH_PREFIX = "w:"  # Width tool: the stroke width at this point ("w:40")
 CORNER_JOIN = "cj"  # Round corners: two rounded corners meet here, and both stay re-editable
+ROUND_START = "rc"  # Round corners: a rounded corner's curve starts here, so it stays re-editable
 SKELETON = "sk"  # On the first on-curve point of a closed contour: it is a stroke skeleton, not an outline
 
 
@@ -344,6 +347,8 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
                 tags.append(f"{WIDTH_PREFIX}{_num(round(float(w), 2))}")
             if p.get("cornerJoin") is True:
                 tags.append(CORNER_JOIN)
+            if p.get("roundStart") is True:
+                tags.append(ROUND_START)
             if tags:
                 pt.name = " ".join(tags)
         contour += pt

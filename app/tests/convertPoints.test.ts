@@ -116,3 +116,24 @@ test("a radius too big for the sides still gives a symmetric, re-editable arc", 
   assert.equal(lc.length, 1);
   assert.deepEqual([Math.round(lc[0].at.x), Math.round(lc[0].at.y)], [512, 611]);
 });
+
+test("a corner between curves, beside a circle's arc, stays a live corner after rounding", () => {
+  // The corner at the top: an S-curve comes up into it, a quarter circle leaves it.
+  const shape: Contour[] = [{ closed: true, points: [
+    { x: 0, y: 400, type: "curve", smooth: false },
+    { x: 221, y: 400 }, { x: 400, y: 221 }, { x: 400, y: 0, type: "curve", smooth: false },
+    { x: -300, y: 100, type: "line", smooth: false },
+    { x: -100, y: 100 }, { x: 0, y: 250 },
+  ] }];
+  const rounded = roundCornersToRadius(shape, new Set(["0:0" as const]), 40).contours;
+  const lc = liveCorners(rounded);
+  assert.equal(lc.length, 1);
+  assert.ok(Math.hypot(lc[0].at.x, lc[0].at.y - 400) < 25, `corner near the old one, got ${JSON.stringify(lc[0].at)}`);
+  assert.ok(Math.abs(lc[0].r - 40) <= 12, `radius about 40, got ${lc[0].r}`);
+  // Dragging it again re-rounds it, and it stays live.
+  const ends = new Set([`0:${lc[0].a}` as const]);
+  const bigger = setCornerRadius(rounded, ends, 80);
+  const again = liveCorners(bigger.contours);
+  assert.equal(again.length, 1);
+  assert.ok(again[0].r > lc[0].r, `bigger radius, got ${again[0].r}`);
+});

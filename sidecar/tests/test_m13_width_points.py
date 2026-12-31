@@ -41,3 +41,22 @@ def test_corner_joins_round_trip_with_widths(session, tmp_path):
     call(session, "font.save", fontId=fid, path=path)
     g2 = call(session, "glyph.get", fontId=call(session, "font.open", path=path)["id"], name="O")
     assert [(p.get("cornerJoin"), p.get("w")) for p in g2["contours"][0]["points"] if "type" in p] == [(True, None), (True, 30), (None, None), (None, None)]
+
+
+def test_round_start_round_trips(session, tmp_path):
+    """Round corners marks where a rounded corner's curve starts ("rc"), so it stays re-editable after reopening."""
+    fid = call(session, "font.new")["id"]
+    call(session, "font.addGlyphs", fontId=fid, unicodes=[68])
+    shape = {"closed": True, "points": [
+        {"x": 0, "y": 0, "type": "line"},
+        {"x": 0, "y": 300, "type": "line", "smooth": True, "roundStart": True, "cornerJoin": True},
+        {"x": 0, "y": 355}, {"x": 45, "y": 400}, {"x": 100, "y": 400, "type": "curve", "smooth": True},
+        {"x": 300, "y": 0, "type": "line"},
+    ]}
+    g = call(session, "glyph.setOutline", fontId=fid, name="D", contours=[shape])
+    marks = lambda glyph: [(p.get("roundStart"), p.get("cornerJoin")) for p in glyph["contours"][0]["points"] if "type" in p]
+    assert marks(g) == [(None, None), (True, True), (None, None), (None, None)]
+    path = str(tmp_path / "rc.sfd")
+    call(session, "font.save", fontId=fid, path=path)
+    g2 = call(session, "glyph.get", fontId=call(session, "font.open", path=path)["id"], name="D")
+    assert marks(g2) == marks(g)

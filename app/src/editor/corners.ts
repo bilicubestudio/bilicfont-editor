@@ -105,6 +105,16 @@ function cutSegment(from: Pt, ctrl: Pt[], to: Pt, d: number, atEnd: boolean): { 
 /** What to do at a corner. `size` is the distance to cut along each side, given the corner's angle. */
 type Kind = { kind: "round"; size: (angle: number) => number } | { kind: "inkTrap"; size: number; depth: number };
 
+/** Distances s and u where the tangent lines meet: A + s·tA = B − u·tB; null unless both lie ahead. */
+function tangentMeet(A: Pt, tA: Pt, B: Pt, tB: Pt): [number, number] | null {
+  const den = cross2(tA, tB);
+  if (Math.abs(den) < 1e-9) return null;
+  const AB = sub(B, A);
+  const s = cross2(AB, tB) / den;
+  const u = cross2(tA, AB) / den;
+  return s > 0 && u > 0 ? [s, u] : null;
+}
+
 /** The angle between the two sides at node k, or null where there is no corner to change. */
 function cornerAngle(m: Nodes, k: number): number | null {
   const n = m.nodes.length;
@@ -135,12 +145,19 @@ function cutCorner(m: Nodes, k: number, reach: number, how: Kind): CornerCut | n
   const turn = Math.acos(Math.max(-1, Math.min(1, dot2(tA, tC))));
   if (turn < 0.05) return null; // practically straight
   if (how.kind === "round") {
-    const r = Math.min(len(sub(a.at, P)), len(sub(c.at, P))) / Math.tan(turn / 2);
-    const h = (4 / 3) * Math.tan(turn / 4) * r;
+    // Each handle is sized to its end's distance from where the two tangent lines meet: on straight sides that
+    // is the old corner and the arc is circular; on curved sides the ends sit unevenly and this keeps it smooth.
+    const k = (4 / 3) * Math.tan(turn / 4) / Math.tan(turn / 2);
+    const meet = tangentMeet(a.at, tA, c.at, tC);
+    const fallback = Math.min(len(sub(a.at, P)), len(sub(c.at, P)));
+    const [s, u] = meet ?? [fallback, fallback];
+    const hA = k * s;
+    const hC = k * u;
     return {
       a, c,
-      nodes: [{ ...a.at, smooth: true }, { ...c.at, smooth: true }],
-      between: [[{ x: a.at.x + tA.x * h, y: a.at.y + tA.y * h }, { x: c.at.x - tC.x * h, y: c.at.y - tC.y * h }]],
+      // The mark keeps it a live corner even where its sides are curves or it sits beside a circle's arc.
+      nodes: [{ ...a.at, smooth: true, roundStart: true }, { ...c.at, smooth: true }],
+      between: [[{ x: a.at.x + tA.x * hA, y: a.at.y + tA.y * hA }, { x: c.at.x - tC.x * hC, y: c.at.y - tC.y * hC }]],
     };
   }
   // Ink traps go into inner corners only: the path turns left there, with the filled side on its right.
@@ -345,6 +362,34 @@ function arcAt(m: Nodes, j: number): Omit<LiveCorner, "ci" | "a" | "b"> | null {
   const tA = unit(sub(ctrl[0], A));
   const tB = unit(sub(B, ctrl[1]));
   if (!len(tA) || !len(tB)) return null;
+  // A marked rounded corner: its own handles give the tangents, and it stays live while they still fit an arc.
+  if (A.roundStart) {
+    // Whole-unit points make a short handle's direction rough: where a side runs on in line and is longer, its
+    // direction is the more exact one.
+    const sideDir = (from: Pt, to: Pt, handle: Pt, h: number): Pt => {
+      const d = unit(sub(to, from));
+      const slack = Math.max(0.03, 1.5 / Math.max(1e-9, h) + 1.5 / Math.max(1e-9, len(sub(to, from))));
+      return len(d) && Math.abs(cross2(d, handle)) <= slack && dot2(d, handle) > 0 && len(sub(to, from)) > h ? d : handle;
+    };
+    const prevSeg = m.ctrl[(j - 1 + n) % n];
+    const nextSeg = m.ctrl[(j + 1) % n];
+    const before = hasPrev ? (prevSeg.length ? prevSeg[prevSeg.length - 1] : m.nodes[(j - 1 + n) % n]) : A;
+    const after = hasNext ? (nextSeg.length ? nextSeg[0] : m.nodes[(j + 2) % n]) : B;
+    const tIn = sideDir(before, A, tA, len(sub(ctrl[0], A)));
+    const tOut = sideDir(B, after, tB, len(sub(B, ctrl[1])));
+    const turn = Math.acos(Math.max(-1, Math.min(1, dot2(tIn, tOut))));
+    if (turn < 0.05 || turn > Math.PI - 0.05) return null;
+    const meet = tangentMeet(A, tIn, B, tOut);
+    if (!meet) return null;
+    const [s, u] = meet;
+    const k = (4 / 3) * Math.tan(turn / 4) / Math.tan(turn / 2);
+    const fits = (h: number, d: number) => Math.abs(h - k * d) <= Math.max(2, 0.25 * k * d);
+    if (!fits(len(sub(ctrl[0], A)), s) || !fits(len(sub(ctrl[1], B)), u)) return null;
+    const at = { x: A.x + tIn.x * s, y: A.y + tIn.y * s };
+    const inside = Math.PI - turn;
+    const r = ((s + u) / 2) / Math.tan(turn / 2);
+    return { at, dir: unit({ x: tOut.x - tIn.x, y: tOut.y - tIn.y }), k: 1 / (1 / Math.sin(inside / 2) - 1), r: Math.round(r) };
+  }
   // The sides run on smoothly into the curve.
   const prevSeg = m.ctrl[(j - 1 + n) % n];
   const before = prevSeg.length ? prevSeg[prevSeg.length - 1] : m.nodes[(j - 1 + n) % n];
@@ -386,6 +431,7 @@ function cornerSegments(m: Nodes): number[] {
   const arcs = m.ctrl.map((_, j) => arcAt(m, j) !== null);
   return arcs.flatMap((isArc, j) => {
     if (!isArc) return [];
+    if (m.nodes[j].roundStart) return [j]; // marked by rounding: a corner whatever is beside it
     const prev = m.closed ? (j - 1 + n) % n : j - 1;
     const next = m.closed ? (j + 1) % n : j + 1;
     const drawnBefore = prev >= 0 && arcs[prev] && !m.nodes[j].cornerJoin;
@@ -430,6 +476,8 @@ function unround(c: Contour, at: Pt): Contour | null {
     if (isEnd && node.cornerJoin) {
       const { cornerJoin: _, ...end } = node;
       if (i === j) {
+        // This end started the arc being put back, so it loses that mark; it still ends the corner before it.
+        delete end.roundStart;
         nodes.push(end, V);
         ctrl.push([], []);
       } else {
