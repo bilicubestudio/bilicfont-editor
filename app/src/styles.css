@@ -266,6 +266,7 @@ input {
 /* Flat bar in three levels of emphasis: the glyph name and the values you change are strongest,
    the small grey labels come second, and the hairlines between groups are faintest. */
 .editor-bar { gap: 0; row-gap: 2px; padding: 0 4px; min-height: 32px; }
+.editor-bar .bar-xywh .num { width: 58px; }
 .editor-bar .bar-zone {
   display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; white-space: nowrap;
 }

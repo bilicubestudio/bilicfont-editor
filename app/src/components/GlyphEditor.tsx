@@ -1470,6 +1470,24 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           </label>
           <NumberField label="Advance" value={width} onCommit={commitWidth} title="Advance width: how far the next glyph starts, in font units" />
         </span>
+        {/* Position and size of what is picked, typed in directly: one point gives its X and Y, more give the box. */}
+        {onePoint || selBox ? (
+          <span className="bar-zone bar-xywh" role="group" aria-label="Position and size">
+            {onePoint ? (
+              <>
+                <NumberField label="X" value={Math.round(onePoint.p.x)} onCommit={(v) => setPointField("x", v)} title="Horizontal position of the point" />
+                <NumberField label="Y" value={Math.round(onePoint.p.y)} onCommit={(v) => setPointField("y", v)} title="Vertical position of the point" />
+              </>
+            ) : selBox ? (
+              <>
+                <NumberField label="X" value={Math.round(selBox[0])} onCommit={(v) => setBoxField("x", v)} title="Left edge of the selection" />
+                <NumberField label="Y" value={Math.round(selBox[1])} onCommit={(v) => setBoxField("y", v)} title="Bottom edge of the selection" />
+                <NumberField label="W" value={Math.round(selBox[2] - selBox[0])} onCommit={(v) => setBoxField("w", v)} title="Width of the selection, scaled from its left edge" />
+                <NumberField label="H" value={Math.round(selBox[3] - selBox[1])} onCommit={(v) => setBoxField("h", v)} title="Height of the selection, scaled from its bottom edge" />
+              </>
+            ) : null}
+          </span>
+        ) : null}
         {combOn || tool === "brush" || tool === "pencil" || tool === "pointReduce" || tool === "smooth" ? (
           <span className="bar-zone" role="group" aria-label="Tool options">
           {combOn ? (
