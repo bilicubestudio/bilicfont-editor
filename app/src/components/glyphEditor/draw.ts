@@ -96,7 +96,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const c = {
     canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
-    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), advance: css("--advance"), widthHandle: css("--width-handle"), zone: css("--zone"), chrome: css("--chrome"),
+    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), path: css("--path"), advance: css("--advance"), widthHandle: css("--width-handle"), zone: css("--zone"), chrome: css("--chrome"),
     ref: css("--reference"), danger: css("--error-ink"),
   };
   const { scale, ox, oy } = view;
@@ -276,7 +276,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   ctx.fill("nonzero");
   ctx.beginPath();
   contours.forEach((ct) => !isSkeleton(ct) && traceContour(ctx, ct, tx));
-  ctx.strokeStyle = c.ink;
+  ctx.strokeStyle = c.path;
   ctx.lineWidth = 1.25;
   ctx.stroke();
   if (contours.some(isSkeleton)) {
