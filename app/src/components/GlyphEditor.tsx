@@ -361,9 +361,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       if (!view) return null;
       let best: [number, number] | null = null;
       let bestD = HIT;
-      contours.forEach((c, ci) =>
+      const pickTool = tool === "selection" || tool === "direct";
+      contours.forEach((c, ci) => {
+        // With the selection tools an unpicked contour's handles are hidden, so they can't be grabbed either.
+        const hideHandles = !handlesShown || (pickTool && !c.points.some((_, pi) => sel.has(key(ci, pi))));
         c.points.forEach((p, pi) => {
-          if (!handlesShown && !isOn(p)) return;
+          if (hideHandles && !isOn(p)) return;
           // Handles are small dots, so they reach a little further than anchors.
           const d = Math.hypot(view.ox + p.x * view.scale - sx, view.oy - p.y * view.scale - sy) - (isOn(p) ? 0 : HANDLE_SLACK);
           // Prefer on-curve points when a handle sits on top of its anchor.
@@ -371,11 +374,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             bestD = d;
             best = [ci, pi];
           }
-        }),
-      );
+        });
+      });
       return best;
     },
-    [contours, view, handlesShown],
+    [contours, view, handlesShown, tool, sel],
   );
 
   /** Topmost contour under a screen point: on its outline, or inside it when it is closed. */
@@ -421,6 +424,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const tunniAt = (sx: number, sy: number): { ci: number; seg: Cubic } | null => {
     if (!view) return null;
     for (let ci = contours.length - 1; ci >= 0; ci--) {
+      // Only where the Tunni lines show: picked contours and the one under the pointer.
+      if (ci !== hoverContour && !contours[ci].points.some((_, pi) => sel.has(key(ci, pi)))) continue;
       for (const seg of cubicSegments(contours[ci])) {
         const t = tunniLine(contours[ci], seg);
         if (t && Math.hypot(view.ox + t.mid.x * view.scale - sx, view.oy - t.mid.y * view.scale - sy) <= HIT) return { ci, seg };
@@ -654,12 +659,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   const effTool: Tool =
     drag && dragTool.current ? dragTool.current : ctrlDown && PEN_TOOLS.has(tool) ? "direct" : tool;
+  // Direct Selection shows the points of the contour under the pointer, so a hidden point can still be found and picked.
+  const hoverContour = effTool === "direct" && hover && !drag ? (hitContour(hover.sx, hover.sy) ?? -1) : -1;
   // The Selection tool shows a bounding box to resize and rotate by, unless View → Bounding box is off (Ctrl+Shift+B).
   const boxShown = effTool === "selection" && boundingBox && !preview && !!selBox && selBox[2] - selBox[0] + (selBox[3] - selBox[1]) > 0;
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown
     });
   });
 

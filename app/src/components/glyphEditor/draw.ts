@@ -57,6 +57,8 @@ export interface DrawState {
   otherLayerContours: Contour[];
   measure: { a: Pt; b: Pt } | null;
   hover: { sx: number; sy: number } | null;
+  /** Direct Selection: the contour under the pointer, whose points show as on a picked one (-1: none). */
+  hoverContour: number;
   eraserSize: number;
   brushSize: number;
   reduceSize: number;
@@ -371,10 +373,13 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     });
   }
 
+  const st = s;
   // Tunni lines: handle tip to handle tip, dashed, with a grip at the middle; faint lines to the Tunni point.
   if (tunniOn && s.handlesShown && (tool === "selection" || tool === "direct")) {
     ctx.lineWidth = 1;
-    contours.forEach((ct) => {
+    contours.forEach((ct, ci) => {
+      // Like the points, only on picked contours (and the one under the pointer).
+      if (ci !== st.hoverContour && !ct.points.some((_, pi) => sel.has(key(ci, pi)))) return;
       for (const s of cubicSegments(ct)) {
         const t = tunniLine(ct, s);
         if (!t) continue;
@@ -399,9 +404,12 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     });
   }
 
-  // Handles and points.
+  // Handles and points. With the selection tools, as in vector apps, only the picked contours (and with Direct
+  // Selection the one under the pointer) show theirs; the rest show only their outline.
   ctx.lineWidth = 1;
+  const pickTool = tool === "selection" || tool === "direct";
   contours.forEach((ct, ci) => {
+    if (pickTool && ci !== s.hoverContour && !ct.points.some((_, pi) => sel.has(key(ci, pi)))) return;
     ct.points.forEach((p, pi) => {
       if (isOn(p) || !s.handlesShown) return;
       const n = ct.points.length;
