@@ -213,6 +213,14 @@ The **Kerning** panel (next to Font and Metrics in the dock) lists every kerning
 
 A sidebearing can follow another glyph. Click a glyph in the Metrics view and type a key in its left or right field instead of a number: `=n` takes the same side of n, `=|o` the other side of o (a right sidebearing equal to the left one of o), and `=H+10` or `=n-5` adds to it. Keys can chain (m follows n, n follows h). A keyed number is underlined; when the glyph it follows changes, the number turns orange and **Update metrics** (in the Metrics view bar and the Metrics menu) applies the keys again. An accented glyph built on a letter follows the width of that letter the same way. Typing a plain number removes the key. Keys are kept in the font file (`.sfd`), not in exported fonts (M14 ✅).
 
+#### Spacing tools
+
+In the **Metrics** menu, for the glyphs selected in the grid:
+
+- **Center in width** makes both sidebearings equal and keeps the width (figures, punctuation, monospace glyphs).
+- **Set width…** gives the glyphs one width (tabular figures): the outline goes in the middle, keeps the ratio of its sidebearings, or keeps its left or right sidebearing.
+- **Space from controls…** spaces glyphs the way type designers start: a straight side (the stem of I, D, b, l) takes the value of H for capitals or n for lowercase, a round side (C, D, b, d) the value of O or o. Diagonal and open sides (A V T S) are left for you. The dialog shows the four values, which you can change, and what would change before you apply it. With nothing selected it works on all glyphs (M14 ✅).
+
 #### Kerning groups
 
 The panel's **Groups** tab keeps left and right groups: a left group is for glyphs on the left of a pair (they share a right edge, like `n h m`), a right group for glyphs on the right (they share a left edge). A group is named after its first glyph (`@O`). Type the glyph names of a group, make one from the glyphs selected in the grid, or press **Suggest**: the app proposes groups of glyphs whose edge has the same shape, and puts accented glyphs with their base letter; tick the ones you want and **Apply**. Groups are stored as a FontForge kerning class, so they are saved in the `.sfd`, exported as class kerning, and read by FontForge.

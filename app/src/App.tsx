@@ -13,6 +13,7 @@ import FeaturesView from "./components/FeaturesView";
 import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
 import SaveWorkspaceDialog from "./dock/SaveWorkspaceDialog";
+import SpacingDialog from "./components/SpacingDialog";
 import GlyphDialog from "./components/GlyphDialog";
 import AddGlyphsDialog from "./components/AddGlyphsDialog";
 import { deleteGlyphs, duplicateGlyphs, openRenameGlyph, stepGlyph } from "./glyphOps";
@@ -626,6 +627,7 @@ export default function App() {
       <ExportDialog />
       <SaveWorkspaceDialog />
       <GlyphDialog />
+      <SpacingDialog />
       <AddGlyphsDialog />
       <AiDialog />
       <UpdateDialog />

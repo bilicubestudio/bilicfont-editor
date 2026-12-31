@@ -521,6 +521,17 @@ export const engine = {
     call<MetricsKeys & { history: History }>("metrics.setKey", { fontId, glyph, side, key }),
   updateMetrics: (fontId: string, glyphs?: string[]) =>
     call<MetricsKeys & { changed: string[]; history: History }>("metrics.update", { fontId, glyphs }),
+  centerInWidth: (fontId: string, glyphs: string[]) => call<{ changed: string[]; history: History }>("spacing.center", { fontId, glyphs }),
+  setGlyphWidths: (fontId: string, glyphs: string[], width: number, align: string) =>
+    call<{ changed: string[]; history: History }>("spacing.setWidth", { fontId, glyphs, width, align }),
+  spaceFromControls: (fontId: string, glyphs: string[] | undefined, values: Record<string, { straight?: number; round?: number }>, dryRun: boolean) =>
+    call<{
+      controls: Partial<Record<"upper" | "lower", { straight?: number; round?: number }>>;
+      changes: { glyph: string; side: string; kind: string; from: number; to: number }[];
+      skipped: { glyph: string; side: string; reason: string }[];
+      applied: boolean;
+      history: History;
+    }>("spacing.fromControls", { fontId, glyphs, values, dryRun }),
   kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),
   setKernGroups: (fontId: string, side: "left" | "right", groups: string[][]) =>
     call<KernGroups & { history: History }>("kerning.setGroups", { fontId, side, groups: groups.map((glyphs) => ({ glyphs })) }),

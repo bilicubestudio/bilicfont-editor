@@ -9,6 +9,7 @@ import { label, type ActionId } from "../editor/keymap";
 import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
 import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
+import { centerInWidth, useSpacingDialog } from "./SpacingDialog";
 import { usePalette } from "../palette";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
@@ -303,8 +304,10 @@ export function useMenus(): Menu[] {
         { label: "Width & sidebearings…", run: panel("metrics"), disabled: !hasDoc },
         "sep",
         { label: "Update metrics", run: () => updateMetrics(), disabled: !hasDoc },
-        later("Center in width"),
-        later("Auto width…"),
+        "sep",
+        { label: "Center in width", run: () => centerInWidth(), disabled: !hasDoc || !selection.length },
+        { label: "Set width…", run: () => useSpacingDialog.getState().open("width"), disabled: !hasDoc || !selection.length },
+        { label: "Space from controls…", run: () => useSpacingDialog.getState().open("controls"), disabled: !hasDoc },
         later("Kern by classes…"),
       ],
     },
