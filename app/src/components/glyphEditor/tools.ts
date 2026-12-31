@@ -2,7 +2,7 @@
 import {
   Circle, CircleMinus, CirclePlus, FlipHorizontal2, Hand, MousePointer2, PenTool, RotateCw, Scale3d,
   Scaling, Spline, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, ZoomIn,
-  Slice, Ruler, Brush, Eraser, Pencil, Paintbrush, Combine, UnfoldHorizontal,
+  Slice, Scissors, Ruler, Brush, Eraser, Pencil, Paintbrush, Combine, UnfoldHorizontal,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   type LucideIcon,
 } from "lucide-react";
@@ -26,6 +26,7 @@ export const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon:
   { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
   { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },
   { id: "knife", group: "cut", name: "Knife", hint: "drag across shapes to cut them; Alt for a straight cut, Alt+Shift snaps to 45°", Icon: Slice },
+  { id: "scissors", group: "cut", name: "Scissors", hint: "click a path to cut it there: a closed shape opens, an open path splits in two", Icon: Scissors },
   { id: "eraser", group: "cut", name: "Eraser", hint: "drag over a shape to erase that part; [ and ] change the size, Shift for a straight line", Icon: Eraser },
   { id: "freeTransform", group: "transform", name: "Free Transform", hint: "drag a handle to scale, outside a corner to rotate, Ctrl+edge to skew; Shift keeps proportions, Alt from the center", Icon: Scaling },
   { id: "rotate", group: "transform", name: "Rotate", hint: "click to put the reference point (or drag its marker), drag to rotate around it, Alt+click for an exact angle; Shift snaps to 45°", Icon: RotateCw },

@@ -9,7 +9,7 @@ import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
   bendSegment, moveSelection, nearestOnContour, segmentPoints, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
-  IDENTITY, moveOffset, type RepeatTransform,
+  IDENTITY, moveOffset, scissorsAt, type RepeatTransform,
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
 import { useEditorBus } from "../../editorBus";
@@ -249,6 +249,15 @@ const onMouseDown = (e: React.MouseEvent) => {
       const r = addAnchor(contours, found.ci, found.node, found.t);
       setSel(new Set([key(found.ci, r.point)]));
       commit(r.contours, "Add anchor point");
+    }
+    return;
+  }
+
+  if (tool === "scissors") {
+    const cut = scissorsAt(contours, f.x, f.y, HIT / view.scale);
+    if (cut) {
+      setSel(new Set(cut.ends));
+      commit(cut.contours, "Cut path");
     }
     return;
   }

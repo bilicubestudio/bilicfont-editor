@@ -1412,7 +1412,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     : effTool === "knife" ? cur.knife
     : effTool === "pencil" ? cur.pencil
     : effTool === "shapeBuilder" ? cur.builder(altDown)
-    : effTool === "measure" || effTool === "width" ? cur.crosshair
+    : effTool === "measure" || effTool === "width" || effTool === "scissors" ? cur.crosshair
     : effTool === "eraser" || effTool === "pointReduce" || effTool === "brush" ? "none"
     : effTool === "freeTransform" ? freeTransformCursor()
     : effTool === "rotate" || effTool === "reflect" || effTool === "scale" ? (drag?.kind === "refPoint" ? "grabbing" : selBox ? (onRefMarker() ? "grab" : cur.crosshair) : cur.selection)

@@ -958,10 +958,38 @@ export function cutAtAnchors(contours: Contour[], sel: Set<PointKey>): { contour
       const ci2 = out.length;
       if (cuts.has(nodes[from % n].index)) ends.push(key(ci2, 0));
       if (cuts.has(nodes[to % n].index)) ends.push(key(ci2, points.length - 1));
-      out.push({ closed: false, points });
+      // A filled shape cut open stays a plain path (shape, not stroke); a stroke skeleton or stroked path stays stroked.
+      const stroke = c.closed ? (c.stroke === true ? undefined : false) : c.stroke;
+      out.push(stroke === undefined ? { closed: false, points } : { closed: false, points, stroke });
     }
   });
   return { contours: out, ends };
+}
+
+/**
+ * Scissors: cut the outline at (x, y). On an anchor it cuts there; on a segment a point is added first (the shape
+ * keeps its form) and the cut is made at it. A closed contour opens; an open one splits in two. `tol` is the reach in
+ * font units. Returns null when nothing is near enough, or the spot is an end of an open path.
+ */
+export function scissorsAt(contours: Contour[], x: number, y: number, tol: number): { contours: Contour[]; ends: PointKey[] } | null {
+  let anchor: [number, number] | null = null;
+  let best = tol;
+  contours.forEach((c, ci) =>
+    c.points.forEach((p, pi) => {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (isOn(p) && d <= best) [anchor, best] = [[ci, pi], d];
+    }),
+  );
+  if (anchor) return cutAtAnchors(contours, new Set([key(anchor[0], anchor[1])]));
+  let found: { ci: number; node: number; t: number; dist: number } | null = null;
+  contours.forEach((c, ci) => {
+    const near = nearestOnContour(c, x, y);
+    if (near && near.dist <= tol && (!found || near.dist < found.dist)) found = { ci, ...near };
+  });
+  if (!found) return null;
+  const { ci, node, t: at } = found;
+  const added = addAnchor(contours, ci, node, at);
+  return cutAtAnchors(added.contours, new Set([key(ci, added.point)]));
 }
 
 /**
