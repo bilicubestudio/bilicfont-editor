@@ -37,3 +37,18 @@ export function withLiveGlyph(preview: Preview, name: string, d: string, width: 
 
 /** Text the strip starts with; /name in it stands for a glyph by name (the engine reads it). */
 export const STRIP_DEFAULT = "Hamburgefonstiv";
+
+/** The preview strip's text area: its default height, the least it may be, and the canvas it must always leave free. */
+export const STRIP_HEIGHT = { initial: 92, min: 56, canvas: 160 };
+
+/**
+ * The strip's height after a drag, kept between its least height and the most that still leaves the canvas room
+ * above it, under the editor bar: `room` is the height the canvas and strip share.
+ */
+export function clampStripHeight(h: number, room: number): number {
+  const most = Math.max(STRIP_HEIGHT.min, room - STRIP_HEIGHT.canvas);
+  return Math.round(Math.min(most, Math.max(STRIP_HEIGHT.min, h)));
+}
+
+/** The text size in the strip for a height: the glyphs grow with the strip, leaving space for ascenders and descenders. */
+export const stripTextSize = (h: number): number => Math.max(32, Math.round((h - 12) * 0.7));

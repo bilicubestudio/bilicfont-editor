@@ -413,7 +413,10 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .text-line path.missing { fill: var(--faint); }
 .text-line path.current { fill: var(--select); }
 /* The text strip under the glyph editor. */
-.preview-strip { display: flex; flex-direction: column; border-top: 1px solid var(--rule); background: var(--canvas); min-width: 0; }
+.preview-strip { position: relative; display: flex; flex-direction: column; border-top: 1px solid var(--rule); background: var(--canvas); min-width: 0; }
+/* The strip's top edge: drag it up or down; it stops short of the canvas's last 160 px. */
+.preview-strip .strip-resize { position: absolute; left: 0; right: 0; top: -4px; height: 7px; cursor: ns-resize; z-index: 2; }
+.preview-strip .strip-resize:hover, .preview-strip .strip-resize:active { background: linear-gradient(transparent 3px, var(--select) 3px, var(--select) 5px, transparent 5px); }
 .preview-strip .strip-bar { display: flex; align-items: center; gap: 4px; padding: 3px 8px; background: var(--bar); border-bottom: 1px solid var(--rule); }
 .preview-strip.folded .strip-bar { border-bottom: 0; }
 .preview-strip .strip-text { flex: 1; min-width: 0; max-width: 420px; height: 22px; }

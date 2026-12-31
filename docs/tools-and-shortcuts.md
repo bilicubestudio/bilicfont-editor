@@ -89,6 +89,10 @@ Right-click the canvas or a glyph in the grid for a menu of what applies there. 
 
 Each glyph you open gets a tab above the editor; the tabs stay when you go back to the font window (Esc or the back arrow), so you can jump between glyphs. A new tab opens right of the active one. Ctrl+W, the × on a tab or a middle click closes it, and the next tab opens; with no tab left you are back in the font window. `[` and `]` show the glyph before or after in the active tab instead of opening more tabs. In the font window with no glyph open, Ctrl+W closes the font.
 
+## Text preview under the glyph editor
+
+The strip under the canvas shows a line of text in the font as you edit; click a glyph in it to edit that glyph, and the arrow folds it away. Drag its top edge to make it taller or shorter: the text grows with it, and it stops before it covers the editor bar, always leaving the canvas 160 px. Double-click the edge for the default height. The height is remembered.
+
 ## Managing glyphs
 
 The Glyph menu acts on the glyph being edited, or on the one selected in the glyph grid.

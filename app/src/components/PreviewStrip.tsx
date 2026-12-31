@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { engine, type Contour, type Preview } from "../engine";
 import type { OpenDoc } from "../store";
-import { contoursPathD, STRIP_DEFAULT, withLiveGlyph } from "../previewStrip";
+import { clampStripHeight, contoursPathD, STRIP_DEFAULT, STRIP_HEIGHT, stripTextSize, withLiveGlyph } from "../previewStrip";
 import TextLine from "./TextLine";
 
 interface Props {
@@ -15,8 +15,6 @@ interface Props {
   open: (name: string) => void;
 }
 
-const SIZE = 56;
-
 /** A line of text under the glyph editor that follows every edit; click a glyph in it to edit that glyph. */
 export default function PreviewStrip({ doc, glyphName, contours, componentContours, width, open }: Props) {
   const fontId = doc.summary.id;
@@ -24,6 +22,54 @@ export default function PreviewStrip({ doc, glyphName, contours, componentContou
   const [shown, setShown] = useState(() => localStorage.getItem("bilic.stripShown") !== "0");
   const [preview, setPreview] = useState<Preview | null>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(() => Number(localStorage.getItem("bilic.stripHeight")) || STRIP_HEIGHT.initial);
+  const SIZE = stripTextSize(height);
+
+  // The height the canvas and the strip's text share: the editor less its bar and the strip's own text field.
+  const room = () => {
+    const strip = root.current;
+    const editor = strip?.parentElement;
+    if (!strip || !editor) return Infinity;
+    const bar = editor.querySelector(":scope > .editor-bar") as HTMLElement | null;
+    const field = strip.querySelector(".strip-bar") as HTMLElement | null;
+    return editor.clientHeight - (bar?.offsetHeight ?? 0) - (field?.offsetHeight ?? 0) - 1;
+  };
+  // A smaller window keeps the canvas its room: the strip gives way.
+  useEffect(() => {
+    if (!shown) return;
+    const fit = () => setHeight((h) => clampStripHeight(h, room()));
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [shown]);
+
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const [y0, h0, space] = [e.clientY, height, room()];
+    let h = h0;
+    const move = (ev: PointerEvent) => {
+      h = clampStripHeight(h0 + (y0 - ev.clientY), space);
+      setHeight(h);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      localStorage.setItem("bilic.stripHeight", String(h));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  };
+  const resetHeight = () => {
+    const h = clampStripHeight(STRIP_HEIGHT.initial, room());
+    setHeight(h);
+    localStorage.setItem("bilic.stripHeight", String(h));
+  };
 
   useEffect(() => {
     localStorage.setItem("bilic.stripText", text);
@@ -59,7 +105,19 @@ export default function PreviewStrip({ doc, glyphName, contours, componentContou
   }, [glyphName, shownPreview?.lines[0]?.glyphs.length]);
 
   return (
-    <div className={shown ? "preview-strip" : "preview-strip folded"}>
+    <div className={shown ? "preview-strip" : "preview-strip folded"} ref={root}>
+      {shown ? (
+        <div
+          className="strip-resize"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Preview height"
+          aria-valuenow={height}
+          title="Drag to change the preview's height; double-click for the default"
+          onPointerDown={startResize}
+          onDoubleClick={resetHeight}
+        />
+      ) : null}
       <div className="strip-bar">
         <input
           className="strip-text"
@@ -74,7 +132,7 @@ export default function PreviewStrip({ doc, glyphName, contours, componentContou
         </button>
       </div>
       {shown ? (
-        <div className="strip-stage" ref={stage}>
+        <div className="strip-stage" ref={stage} style={{ height }}>
           {shownPreview ? (
             <TextLine
               preview={shownPreview}
