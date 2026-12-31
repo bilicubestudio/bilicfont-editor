@@ -250,7 +250,7 @@ function QAList({ qa }: { qa: QAReport | null }) {
                 <td>
                   <button className="link" onClick={() => openGlyph(g.name)}>{g.name}</button>
                 </td>
-                <td className="qa-cell-score">{g.score}</td>
+                <td className={`qa-cell-score${g.score < 90 ? " low" : ""}`}>{g.score}</td>
                 <td>
                   {g.issues.map((i, k) => (
                     <div key={k} className={`qa-issue ${i.severity}`}>{i.message}</div>

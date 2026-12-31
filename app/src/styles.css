@@ -543,8 +543,10 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .qa-score.low { color: var(--unsaved); }
 .design-bottom { flex: 0 0 36%; min-height: 170px; display: grid; grid-template-rows: auto minmax(0, 1fr); border-top: 1px solid var(--rule); }
 .view-tabs.sub { height: 26px; background: var(--bar); }
-.design-list { overflow: auto; background: var(--canvas); }
-.qa-cell-score { width: 40px; color: var(--muted); text-align: right; }
+.design-list { overflow: auto; background: var(--grid-bg); padding: 10px 12px; }
+.design-list .problem-table th { top: -10px; }
+.qa-cell-score { width: 52px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ok); }
+.qa-cell-score.low { color: var(--unsaved); }
 .qa-issue { padding: 1px 0; }
 .qa-issue.error { color: var(--error-ink); }
 .qa-issue.warning { color: var(--unsaved); }
