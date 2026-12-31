@@ -7,6 +7,7 @@ from typing import Any
 
 from .. import __version__
 from ..model import font_to_dict, glyph_summary, is_skeleton
+from ..nesting import ring_inside
 from .registry import REGISTRY, EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -238,24 +239,13 @@ def _orient_by_nesting(ff, layer):
     FontForge's correctDirection, shapes that only overlap are both outlines, so the overlap stays filled."""
     polys = [[(p.x, p.y) for p in c] if c.closed and len(c) >= 3 else None for c in layer]
 
-    def inside(poly, x, y):
-        hit = False
-        j = len(poly) - 1
-        for i in range(len(poly)):
-            (xi, yi), (xj, yj) = poly[i], poly[j]
-            if (yi > y) != (yj > y) and x < xi + (y - yi) * (xj - xi) / (yj - yi):
-                hit = not hit
-            j = i
-        return hit
-
     out = ff.layer()
     out.is_quadratic = layer.is_quadratic
     for ci, c in enumerate(layer):
         c = c.dup()
         poly = polys[ci]
         if poly:
-            depth = sum(1 for oi, o in enumerate(polys)
-                        if oi != ci and o and all(inside(o, x, y) for x, y in poly))
+            depth = sum(1 for oi, o in enumerate(polys) if oi != ci and o and ring_inside(poly, o))
             if c.isClockwise() != (depth % 2 == 0):
                 c.reverseDirection()
         out += c

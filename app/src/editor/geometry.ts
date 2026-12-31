@@ -1537,6 +1537,39 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
   return next;
 }
 
+/** Whether point p is inside the flattened outline (even-odd ray test). */
+function insideRing(ring: Pt[], p: Pt): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = [ring[i], ring[j]];
+    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) hit = !hit;
+  }
+  return hit;
+}
+
+/** Whether segments ab and cd cross at a point inside both (touching ends don't count). */
+function segmentsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const side = (p: Pt, q: Pt, r: Pt) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const [d1, d2, d3, d4] = [side(c, d, a), side(c, d, b), side(a, b, c), side(a, b, d)];
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/**
+ * Whether one flattened outline lies wholly inside another: every point inside, and no edge crossing the other's
+ * edges. Points alone are not enough: a bar whose four corners sit in the legs of an A still crosses its counter.
+ */
+export function ringInside(inner: Pt[], outer: Pt[]): boolean {
+  if (inner.length < 3 || outer.length < 3 || !inner.every((p) => insideRing(outer, p))) return false;
+  const box = (r: Pt[]) => r.reduce((b, p) => ({ x0: Math.min(b.x0, p.x), y0: Math.min(b.y0, p.y), x1: Math.max(b.x1, p.x), y1: Math.max(b.y1, p.y) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  const bi = box(inner);
+  for (let j = 0; j < outer.length; j++) {
+    const [c, d] = [outer[j], outer[(j + 1) % outer.length]];
+    if (Math.max(c.x, d.x) < bi.x0 || Math.min(c.x, d.x) > bi.x1 || Math.max(c.y, d.y) < bi.y0 || Math.min(c.y, d.y) > bi.y1) continue;
+    for (let i = 0; i < inner.length; i++) if (segmentsCross(inner[i], inner[(i + 1) % inner.length], c, d)) return false;
+  }
+  return true;
+}
+
 /**
  * The contours to fill, each turned the way its nesting asks: a shape that lies wholly inside an odd number of others
  * is a counter (a hole), every other shape fills. Filled nonzero, overlapping shapes then both stay filled whichever
@@ -1544,19 +1577,11 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
  */
 export function fillOriented(contours: Contour[]): Contour[] {
   const area = (r: Pt[]) => r.reduce((a, p, i) => a + p.x * r[(i + 1) % r.length].y - r[(i + 1) % r.length].x * p.y, 0) / 2;
-  const inside = (ring: Pt[], p: Pt) => {
-    let hit = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [a, b] = [ring[i], ring[j]];
-      if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) hit = !hit;
-    }
-    return hit;
-  };
   const rings = contours.map((c) => flattenOutline(c, 8));
   return contours.map((c, ci) => {
     const ring = rings[ci];
     if (ring.length < 3) return c;
-    const depth = rings.filter((o, oi) => oi !== ci && o.length >= 3 && ring.every((p) => inside(o, p))).length;
+    const depth = rings.filter((o, oi) => oi !== ci && ringInside(ring, o)).length;
     const want = depth % 2 === 0 ? 1 : -1;
     return Math.sign(area(ring)) === want ? c : reverseContour(c);
   });
@@ -1571,14 +1596,6 @@ export function withCounters(contours: Contour[], ci: number): number[] {
   const c = contours[ci];
   if (!c?.closed || c.stroke === true) return [ci];
   const area = (r: Pt[]) => r.reduce((a, p, i) => a + p.x * r[(i + 1) % r.length].y - r[(i + 1) % r.length].x * p.y, 0) / 2;
-  const inside = (ring: Pt[], p: Pt) => {
-    let hit = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [a, b] = [ring[i], ring[j]];
-      if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) hit = !hit;
-    }
-    return hit;
-  };
   // Stroke skeletons are not shapes: they have no counters and are no counter of anything.
   const rings = contours.map((o) => (o.closed && o.stroke !== true && o.points.length >= 3 ? flattenOutline(o, 8) : null));
   const own = rings[ci]!;
@@ -1586,7 +1603,7 @@ export function withCounters(contours: Contour[], ci: number): number[] {
   // Wholly inside `outer` and running the other way: a counter of it.
   const counterOf = (inner: number, outer: number) => {
     const [ri, ro] = [rings[inner], rings[outer]];
-    return !!ri && !!ro && Math.sign(area(ri)) !== Math.sign(area(ro)) && ri.every((p) => inside(ro, p));
+    return !!ri && !!ro && Math.sign(area(ri)) !== Math.sign(area(ro)) && ringInside(ri, ro);
   };
   if (contours.some((_, oi) => oi !== ci && counterOf(ci, oi))) return [ci];
   const out = [ci];

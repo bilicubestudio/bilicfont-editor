@@ -22,6 +22,7 @@ from .interpolation import Interpolator, decomposed
 from .master_compat import pattern
 from .registry import EngineError, Param, command
 from .session import Session
+from ..nesting import ring_inside
 from .spacing_commands import Kerner, _kern_subtables, _pairs_of
 
 MAX_ERROR = 1.0  # font units: how far a quadratic curve may stray from the cubic it replaces
@@ -40,23 +41,12 @@ def _signed_area(points: list[tuple[float, float]]) -> float:
     return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1])) / 2
 
 
-def _inside(poly, x, y) -> bool:
-    hit = False
-    j = len(poly) - 1
-    for i in range(len(poly)):
-        (xi, yi), (xj, yj) = poly[i], poly[j]
-        if (yi > y) != (yj > y) and x < xi + (y - yi) * (xj - xi) / (yj - yi):
-            hit = not hit
-        j = i
-    return hit
-
-
 def reverse_flags(contours: list[dict[str, Any]]) -> list[bool]:
     """Which contours to reverse so outlines run clockwise and counters counter-clockwise (TrueType), by nesting."""
     polys = [[(p["x"], p["y"]) for p in c["points"]] for c in contours]
     flags = []
     for i, poly in enumerate(polys):
-        depth = sum(1 for j, o in enumerate(polys) if j != i and len(o) >= 3 and all(_inside(o, x, y) for x, y in poly))
+        depth = sum(1 for j, o in enumerate(polys) if j != i and ring_inside(poly, o))
         clockwise = _signed_area(poly) < 0
         flags.append(clockwise != (depth % 2 == 0))
     return flags
