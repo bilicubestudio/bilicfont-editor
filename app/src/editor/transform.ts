@@ -102,7 +102,9 @@ export function reflectAround(origin: Pt, toward: Pt, snap: boolean): Transform 
   return { m: reflection(deg), ox: origin.x, oy: origin.y, deg };
 }
 
-export type BoxHit = { kind: "handle"; handle: BoxHandle } | { kind: "rotate" } | { kind: "inside" };
+export type BoxCorner = "nw" | "ne" | "se" | "sw";
+/** Rotate names the corner it is beside, for the cursor to curve round. */
+export type BoxHit = { kind: "handle"; handle: BoxHandle } | { kind: "rotate"; corner: BoxCorner } | { kind: "inside" };
 
 /**
  * What a pointer at (sx, sy) grabs on the transform box, in screen pixels.
@@ -118,9 +120,13 @@ export function hitTransformBox(box: Box, screen: (p: Pt) => Pt, sx: number, sy:
   const b = screen({ x: box[2], y: box[1] });
   const [l, r, t, btm] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
   if (sx >= l && sx <= r && sy >= t && sy <= btm) return { kind: "inside" };
-  for (const h of ["nw", "ne", "se", "sw"] as BoxHandle[]) {
+  for (const h of ["nw", "ne", "se", "sw"] as BoxCorner[]) {
     const p = screen(handlePoint(box, h));
-    if (Math.hypot(p.x - sx, p.y - sy) <= tol * 4) return { kind: "rotate" };
+    if (Math.hypot(p.x - sx, p.y - sy) <= tol * 4) {
+      // Named by where it sits on screen (y points down there), so the cursor faces the right way however the box is.
+      const c = screen(boxCenter(box));
+      return { kind: "rotate", corner: `${p.y < c.y ? "n" : "s"}${p.x < c.x ? "w" : "e"}` as BoxCorner };
+    }
   }
   return null;
 }

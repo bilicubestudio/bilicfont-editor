@@ -1,6 +1,7 @@
 // The glyph editor's canvas mouse handling: press, move, release and double-click for every tool. The editor
 // keeps the state; this module gets it, with the setters and helpers it needs, on every render.
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { pressPoint } from "./pointPress";
 import type { Contour, GlyphAnchor, GlyphData, Guide, GuideScope } from "../../engine";
 import { dragTunni, type Cubic } from "../../editor/curves";
 import { constrainMove } from "../../editor/snap";
@@ -436,22 +437,11 @@ const onMouseDown = (e: React.MouseEvent) => {
   }
 
   if (hit) {
-    const k = key(...hit);
-    let next = new Set(sel);
-    if (e.shiftKey) {
-      if (next.has(k)) {
-        next.delete(k);
-        setSel(next);
-        return;
-      }
-      next.add(k);
-    } else if (!next.has(k)) {
-      next = new Set([k]);
-    }
-    setSel(next);
-    const p = contours[hit[0]].points[hit[1]];
-    if (!isOn(p) && next.size === 1) setDrag({ kind: "handle", ci: hit[0], pi: hit[1], base: contours, moved: false });
-    else setDrag({ kind: "move", sx, sy, base: contours, moved: false });
+    // A handle is grabbed on its own even when the whole contour is picked; see pressPoint.
+    const press = pressPoint(sel, key(...hit), isOn(contours[hit[0]].points[hit[1]]), e.shiftKey);
+    setSel(press.sel);
+    if (press.drag === "handle") setDrag({ kind: "handle", ci: hit[0], pi: hit[1], base: contours, moved: false });
+    else if (press.drag === "move") setDrag({ kind: "move", sx, sy, base: contours, moved: false });
     return;
   }
   // The advance width moves by its handle under the line only, so it isn't dragged by accident.

@@ -64,6 +64,6 @@ test("box hit: handles, inside, rotate zone just outside a corner, and nothing f
   const screen = (p: { x: number; y: number }) => ({ x: p.x, y: 500 - p.y });
   assert.deepEqual(hitTransformBox(box, screen, 300, 100, 5), { kind: "handle", handle: "ne" });
   assert.deepEqual(hitTransformBox(box, screen, 200, 300, 5), { kind: "inside" });
-  assert.deepEqual(hitTransformBox(box, screen, 312, 88, 5), { kind: "rotate" });
+  assert.deepEqual(hitTransformBox(box, screen, 312, 88, 5), { kind: "rotate", corner: "ne" });
   assert.equal(hitTransformBox(box, screen, 600, 600, 5), null);
 });

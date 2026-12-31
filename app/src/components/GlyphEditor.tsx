@@ -611,6 +611,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   const chooseTool = (t: Tool) => {
     if (t !== "pen") setPen(NO_PEN);
+    // The Selection tool works on whole contours, as in Illustrator: points picked with Direct Selection (a handle
+    // just dragged, say) pick their whole contours, so its bounding box shows at once.
+    if (t === "selection" && sel.size) setSel(contourKeys(contours, selectedContours(sel)));
     setTool(t);
   };
 
@@ -1406,14 +1409,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (drag?.kind === "transform") return drag.handle ? handleCursor(drag.handle) : "grabbing";
     if (!selBox || !hover) return "default";
     const grab = hitTransformBox(selBox, toScreenPt, hover.sx, hover.sy, HIT);
-    return grab?.kind === "handle" ? handleCursor(grab.handle) : grab?.kind === "rotate" ? "alias" : grab?.kind === "inside" ? "move" : "default";
+    return grab?.kind === "handle" ? handleCursor(grab.handle) : grab?.kind === "rotate" ? cur.rotate(grab.corner) : grab?.kind === "inside" ? "move" : "default";
   };
   // The Selection tool's bounding box: its handles resize, just outside a corner rotates; elsewhere the usual arrow.
   const selectionCursor = () => {
     if (drag?.kind === "transform") return drag.handle ? handleCursor(drag.handle) : "grabbing";
     if (!boxShown || !selBox || !hover || drag) return cur.selection;
     const grab = hitTransformBox(selBox, toScreenPt, hover.sx, hover.sy, HIT);
-    return grab?.kind === "handle" ? handleCursor(grab.handle) : grab?.kind === "rotate" ? "alias" : cur.selection;
+    return grab?.kind === "handle" ? handleCursor(grab.handle) : grab?.kind === "rotate" ? cur.rotate(grab.corner) : cur.selection;
   };
   const guideCursor = (): string | null => {
     if (!view || !hover) return null;
