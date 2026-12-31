@@ -12,6 +12,15 @@ import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
 import { WIDTH_HANDLE_HALF, widthHandleAt } from "../../editor/widthHandle";
 import { CORNER_WIDGET_OFFSET, cornerWidgets, widgetAnchor } from "../../editor/corners";
 import { widthMarks } from "../../editor/widthStroke";
+
+/**
+ * On-canvas point markers, in CSS pixels: anchors one size (selected ones a little bigger), handles smaller; points
+ * closer than POINT_GAP are drawn once.
+ */
+const POINT_SIZE = 6;
+const PICKED_SIZE = 7;
+const HANDLE_R = 2;
+const POINT_GAP = 3;
 import { RULER, RULER_STEPS, TRANSFORM_TOOLS, css, type Drag, type Pt, type Tool, type View } from "./shared";
 
 type Summary = OpenDoc["summary"];
@@ -322,11 +331,8 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
         ctx.stroke();
         ctx.globalAlpha = 1;
         ctx.setLineDash([]);
-        ctx.fillStyle = c.canvas;
-        ctx.beginPath();
-        ctx.arc(X(t.mid.x), Y(t.mid.y), 3.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        ctx.fillStyle = c.guide;
+        ctx.fillRect(Math.round(X(t.mid.x)) - 2, Math.round(Y(t.mid.y)) - 2, 4, 4);
       }
     });
   }
@@ -349,27 +355,57 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
         }
       }
     });
+    // Flat markers: corners square, smooth points round, in ink; selected ones blue and a little bigger; handles
+    // smaller and grey. A thin ring of the canvas colour keeps an anchor apart from the outline it sits on.
+    // Zoomed out, a point that would sit on top of the last one drawn is left out (unless it is selected).
+    const picked = ct.points.some((_, pi) => sel.has(key(ci, pi)));
+    let lastX = Infinity;
+    let lastY = Infinity;
     ct.points.forEach((p, pi) => {
       if (!isOn(p) && !s.handlesShown) return;
       const selected = sel.has(key(ci, pi));
       const x = X(p.x);
       const y = Y(p.y);
-      ctx.fillStyle = selected ? c.select : c.canvas;
-      ctx.strokeStyle = selected ? c.select : isOn(p) ? c.ink : c.muted;
+      if (!selected && Math.hypot(x - lastX, y - lastY) < POINT_GAP) return;
+      if (isOn(p)) [lastX, lastY] = [x, y];
+      ctx.fillStyle = selected ? c.select : isOn(p) ? c.ink : c.muted;
+      const size = selected ? PICKED_SIZE : POINT_SIZE;
       ctx.beginPath();
-      if (!isOn(p)) ctx.arc(x, y, 2.75, 0, Math.PI * 2);
-      else if (p.smooth) ctx.arc(x, y, 3.75, 0, Math.PI * 2);
-      else ctx.rect(x - 3.5, y - 3.5, 7, 7);
-      ctx.fill();
-      ctx.stroke();
-      if (pi === 0 && isOn(p)) {
-        // Start point: a ring marks where the contour begins.
-        ctx.beginPath();
-        ctx.arc(x, y, 6.5, 0, Math.PI * 2);
-        ctx.strokeStyle = selected ? c.select : c.faint;
+      if (!isOn(p)) ctx.arc(x, y, selected ? HANDLE_R + 1 : HANDLE_R, 0, Math.PI * 2);
+      else if (p.smooth) ctx.arc(x, y, size / 2 + 0.25, 0, Math.PI * 2);
+      else ctx.rect(Math.round(x) - size / 2, Math.round(y) - size / 2, size, size);
+      if (isOn(p)) {
+        ctx.strokeStyle = c.canvas;
+        ctx.lineWidth = 2;
         ctx.stroke();
+        ctx.lineWidth = 1;
       }
+      ctx.fill();
     });
+    // Where a picked contour starts, and which way it runs: a small arrow beside its first point, off to one side so
+    // it doesn't hide under the outline.
+    const first = ct.points[0];
+    const next = ct.points.find((q, i) => i > 0 && (q.x !== first?.x || q.y !== first?.y));
+    if (picked && first && isOn(first) && next && ct.points.length > 1) {
+      const [x, y] = [X(first.x), Y(first.y)];
+      const len = Math.hypot(X(next.x) - x, Y(next.y) - y) || 1;
+      const [ux, uy] = [(X(next.x) - x) / len, (Y(next.y) - y) / len];
+      const [ox, oy] = [x - uy * 7, y + ux * 7];
+      const [tx, ty] = [ox + ux * 8, oy + uy * 8];
+      ctx.strokeStyle = sel.has(key(ci, 0)) ? c.select : c.muted;
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ox - ux * 2, oy - uy * 2);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(tx + ux * 3, ty + uy * 3);
+      ctx.lineTo(tx - uy * 2.5, ty + ux * 2.5);
+      ctx.lineTo(tx + uy * 2.5, ty - ux * 2.5);
+      ctx.closePath();
+      ctx.fill();
+    }
   });
 
   // Width tool: a bar across the path at every anchor, as wide as the stroke there; set ones are solid.
