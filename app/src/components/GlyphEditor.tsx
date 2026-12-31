@@ -460,7 +460,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     return p ? { ci, pi, p, handles: isOn(p) ? handlesOf(contours[ci], pi).length : 0 } : null;
   })();
   const toScreenPt = (p: Pt): Pt => (view ? { x: view.ox + p.x * view.scale, y: view.oy - p.y * view.scale } : p);
-  // The Rotate, Reflect and Scale tools work around this point; Alt+click moves it, a new selection resets it.
+  // The Rotate, Reflect and Scale tools work around this point; a click puts it, its marker drags, a new selection resets it.
   const [refPoint, setRefPoint] = useState<Pt | null>(null);
   const [hover, setHover] = useState<{ sx: number; sy: number } | null>(null); // screen pointer, for the Free Transform cursor
   useEffect(() => setRefPoint(null), [sel]);
@@ -1226,6 +1226,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     });
   };
 
+  // Over the reference point of Rotate, Reflect or Scale, which drags to a new place.
+  const onRefMarker = () => {
+    if (!selBox || !hover || !view) return false;
+    const o = toScreenPt(refPoint ?? boxCenter(selBox));
+    return Math.hypot(o.x - hover.sx, o.y - hover.sy) <= HIT + 2;
+  };
   const freeTransformCursor = () => {
     if (drag?.kind === "transform") return drag.handle ? handleCursor(drag.handle) : "grabbing";
     if (!selBox || !hover) return "default";
@@ -1278,7 +1284,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     : effTool === "measure" || effTool === "width" ? cur.crosshair
     : effTool === "eraser" || effTool === "pointReduce" || effTool === "brush" ? "none"
     : effTool === "freeTransform" ? freeTransformCursor()
-    : effTool === "rotate" || effTool === "reflect" || effTool === "scale" ? (selBox ? cur.crosshair : cur.selection)
+    : effTool === "rotate" || effTool === "reflect" || effTool === "scale" ? (drag?.kind === "refPoint" ? "grabbing" : selBox ? (onRefMarker() ? "grab" : cur.crosshair) : cur.selection)
     : "default");
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 

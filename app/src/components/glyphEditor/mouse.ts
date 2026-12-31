@@ -12,7 +12,7 @@ import {
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
 import { CORNER_WIDGET_OFFSET, cornerSelection, cornerWidgets, prepareCorners, roundCornersToRadius, widgetAnchor } from "../../editor/corners";
-import { boxCenter, hitTransformBox, type Box, type Transform } from "../../editor/transform";
+import { boxCenter, hitTransformBox, snapReference, type Box, type Transform } from "../../editor/transform";
 import {
   HIT, NO_PEN, RULER, TRANSFORM_LABELS, TRANSFORM_TOOLS, guideThrough, picksContours,
   type Drag, type Pt, type Tool, type TransformOp, type View,
@@ -90,6 +90,10 @@ export function createMouseHandlers(ctx: MouseContext) {
   const {
     anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
   } = ctx;
+
+  // The reference point snaps to the selection box's corners, edge middles and centre, and to the outline's anchors.
+  const refSnap = (p: Pt): Pt =>
+    view ? snapReference(p, selBox, contours.flatMap((c) => c.points.filter(isOn)), (HIT * 1.5) / view.scale) : p;
 
 const onMouseDown = (e: React.MouseEvent) => {
   if (!view) return;
@@ -278,8 +282,11 @@ const onMouseDown = (e: React.MouseEvent) => {
         return;
       }
     } else {
-      if (e.altKey) {
-        setRefPoint({ x: Math.round(f.x), y: Math.round(f.y) });
+      // The marker drags to a new place; a click elsewhere (no drag) puts it there, a drag transforms around it.
+      const o = refPoint ?? boxCenter(selBox);
+      if (e.altKey || Math.hypot(o.x - f.x, o.y - f.y) * view.scale <= HIT + 2) {
+        setRefPoint(refSnap(f));
+        setDrag({ kind: "refPoint" });
         return;
       }
       const op: TransformOp = tool === "scale" ? "scaleTool" : tool === "rotate" ? "rotate" : "reflect";
@@ -451,7 +458,12 @@ const onMouseMove = (e: React.MouseEvent) => {
       if (!drag.moved) setDrag({ ...drag, moved: true });
       break;
     }
+    case "refPoint":
+      setRefPoint(refSnap(f));
+      break;
     case "transform": {
+      // A few pixels of slack, so a click without a drag puts the reference point instead.
+      if (!drag.moved && Math.hypot(f.x - drag.from.x, f.y - drag.from.y) * view.scale < 3) break;
       const tr = transformFor(drag, f, e);
       if (tr) setContours(transformSelection(drag.base, sel, tr.m, tr.ox, tr.oy));
       if (!drag.moved) setDrag({ ...drag, moved: true });
@@ -580,6 +592,8 @@ const onMouseUp = (e: React.MouseEvent) => {
     else commit(retractHandles(drag.base, drag.ci, drag.pi), "Convert to corner point");
   } else if (drag.kind === "transform" && drag.moved) {
     commit(contours, TRANSFORM_LABELS[drag.op]);
+  } else if (drag.kind === "transform" && (tool === "rotate" || tool === "reflect" || tool === "scale")) {
+    setRefPoint(refSnap(drag.from));
   } else if (drag.kind === "shape") {
     const [x0, y0, x1, y1] = shapeBox(drag.fx, drag.fy, drag.ex, drag.ey, drag.square, drag.center);
     if (x1 - x0 >= 1 && y1 - y0 >= 1) {

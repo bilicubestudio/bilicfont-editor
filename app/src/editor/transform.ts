@@ -23,6 +23,21 @@ const OPPOSITE: Record<BoxHandle, BoxHandle> = { nw: "se", n: "s", ne: "sw", e: 
 
 export const boxCenter = ([x0, y0, x1, y1]: Box): Pt => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
 
+/**
+ * Where a reference point put or dragged to `p` lands: the nearest of the box's corners, edge middles and centre, or
+ * of `points` (the outline's anchors), within `tol` font units; otherwise `p` rounded to whole units.
+ */
+export function snapReference(p: Pt, box: Box | null, points: Pt[], tol: number): Pt {
+  const marks: Pt[] = box ? [boxCenter(box), ...(["nw", "n", "ne", "e", "se", "s", "sw", "w"] as BoxHandle[]).map((h) => handlePoint(box, h))] : [];
+  let best: Pt | null = null;
+  let bestD = tol;
+  for (const q of [...marks, ...points]) {
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d <= bestD) [best, bestD] = [q, d];
+  }
+  return best ? { x: best.x, y: best.y } : { x: Math.round(p.x), y: Math.round(p.y) };
+}
+
 /** Scale by dragging a handle to `to`: from the opposite handle, or from the center with Alt. */
 export function scaleFromHandle(box: Box, h: BoxHandle, to: Pt, opts: { proportional: boolean; fromCenter: boolean }): Transform {
   const origin = opts.fromCenter ? boxCenter(box) : handlePoint(box, OPPOSITE[h]);

@@ -19,6 +19,8 @@ export type Drag =
   | { kind: "handle"; ci: number; pi: number; base: Contour[]; moved: boolean; independent?: boolean }
   | { kind: "anchor"; ci: number; pi: number; base: Contour[]; moved: boolean }
   | { kind: "transform"; op: TransformOp; handle: BoxHandle | null; box: Box; origin: Pt; from: Pt; base: Contour[]; moved: boolean }
+  // The reference point of Rotate, Reflect or Scale, dragged to a new place.
+  | { kind: "refPoint" }
   | { kind: "marquee"; sx: number; sy: number; ex: number; ey: number; additive: boolean }
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   | { kind: "width"; base: number }
