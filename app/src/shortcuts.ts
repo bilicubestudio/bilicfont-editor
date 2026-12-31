@@ -1,0 +1,91 @@
+// The shortcut sheet (Ctrl+/): read from the active keymap, so it always matches the keys that work.
+import { keymap, type ActionId, type Combo } from "./editor/keymap";
+import { TOOLS } from "./components/glyphEditor/tools";
+
+const NAMES: Record<Exclude<ActionId, `tool.${string}`>, string> = {
+  "view.zoomIn": "Zoom in",
+  "view.zoomOut": "Zoom out",
+  "view.fit": "Fit glyph",
+  "view.actualSize": "Actual size",
+  "view.snap": "Snapping",
+  "view.grid": "Snap to grid",
+  "view.tunni": "Tunni lines",
+  "view.comb": "Curvature comb",
+  "view.preview": "Glyph preview",
+  "view.boundingBox": "Bounding box",
+  "view.handles": "Handles",
+  "path.toggleStroke": "Shape ↔ stroke",
+  "edit.selectAll": "Select all",
+  "edit.copy": "Copy",
+  "edit.cut": "Cut",
+  "edit.paste": "Paste",
+  "edit.deselect": "Deselect",
+  "edit.invert": "Invert selection",
+  "edit.selectContour": "Select whole contour",
+  "edit.repeatTransform": "Repeat transform",
+  "path.join": "Join",
+  "path.balance": "Balance handles",
+  "path.harmonize": "Harmonize",
+  "path.toCorner": "Convert to corner",
+  "path.toSmooth": "Convert to smooth",
+  "path.removeAnchors": "Remove selected anchors",
+  "path.cutAtAnchors": "Cut at selected anchors",
+  "path.makeFirst": "Make first",
+  "path.average": "Average points",
+  "path.averageH": "Average points, horizontal",
+  "path.averageV": "Average points, vertical",
+  "transform.rotate": "Rotate…",
+  "transform.scale": "Scale…",
+  "transform.reflect": "Reflect…",
+};
+
+/** Shortcuts that live outside the glyph editor's keymap (the app and the font window). */
+const GENERAL: [string, Combo[]][] = [
+  ["Command palette", ["Ctrl+K"]],
+  ["Keyboard shortcuts", ["Ctrl+/"]],
+  ["New font", ["Ctrl+N"]],
+  ["Open…", ["Ctrl+O"]],
+  ["Save", ["Ctrl+S"]],
+  ["Save as…", ["Ctrl+Shift+S"]],
+  ["Export…", ["Ctrl+E"]],
+  ["Undo", ["Ctrl+Z"]],
+  ["Redo", ["Ctrl+Y", "Ctrl+Shift+Z"]],
+  ["Close glyph tab, or the font", ["Ctrl+W"]],
+  ["Next / previous glyph", ["]", "[", "Ctrl+]", "Ctrl+["]],
+  ["Back to the font window", ["Esc"]],
+  ["Rename glyph", ["F2"]],
+  ["Duplicate glyphs (grid)", ["Ctrl+D"]],
+  ["Delete glyphs (grid)", ["Del"]],
+];
+
+/** "Shift+c" → "Shift+C", "Ctrl+=" stays. */
+export function prettyCombo(c: Combo): string {
+  return c
+    .split("+")
+    .map((p, i, all) => (i === all.length - 1 && p.length === 1 ? p.toUpperCase() : p))
+    .join("+")
+    .replace(/\+\+$/, "++");
+}
+
+export interface ShortcutGroup {
+  title: string;
+  rows: { name: string; keys: string[] }[];
+}
+
+/** The sheet's groups; actions without a key are left out. */
+export function shortcutGroups(map: Record<ActionId, Combo[]> = keymap()): ShortcutGroup[] {
+  const tools = TOOLS.filter((t) => map[`tool.${t.id}` as ActionId]?.length).map((t) => ({
+    name: t.name,
+    keys: map[`tool.${t.id}` as ActionId].map(prettyCombo),
+  }));
+  const of = (prefixes: string[]) =>
+    (Object.keys(NAMES) as (keyof typeof NAMES)[])
+      .filter((id) => prefixes.some((p) => id.startsWith(p)) && map[id]?.length)
+      .map((id) => ({ name: NAMES[id], keys: map[id].map(prettyCombo) }));
+  return [
+    { title: "General", rows: GENERAL.map(([name, keys]) => ({ name, keys })) },
+    { title: "Tools", rows: tools },
+    { title: "Edit and points", rows: of(["edit.", "path.", "transform."]) },
+    { title: "View", rows: of(["view."]) },
+  ].filter((g) => g.rows.length);
+}

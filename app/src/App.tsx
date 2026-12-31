@@ -24,6 +24,8 @@ import { useAgent } from "./agentStore";
 import UpdateDialog from "./components/UpdateDialog";
 import MenuBar from "./components/MenuBar";
 import ContextMenu from "./components/ContextMenu";
+import Palette from "./components/Palette";
+import { usePalette } from "./palette";
 import { startUpdateChecks, useUpdater } from "./updater";
 import { useEditorBus } from "./editorBus";
 import { label } from "./editor/keymap";
@@ -114,6 +116,12 @@ function useShortcuts() {
         }
       }
       if (!(e.ctrlKey || e.metaKey)) return;
+      // Ctrl+K: command palette; Ctrl+/: shortcut sheet. Both work from anywhere but another dialog.
+      if ((key === "k" || e.key === "/") && !inDialog && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        usePalette.getState().show(key === "k" ? "palette" : "shortcuts");
+        return;
+      }
       // Ctrl+] / Ctrl+[: next and previous glyph, as in FontForge.
       if ((e.key === "]" || e.key === "[") && doc && !inField && !inDialog && !e.shiftKey && !e.altKey) {
         e.preventDefault();
@@ -550,6 +558,7 @@ export default function App() {
     <div className="app">
       <MenuBar />
       <ContextMenu />
+      <Palette />
       <Toolbar />
       <EngineBanner />
       <Tabs />

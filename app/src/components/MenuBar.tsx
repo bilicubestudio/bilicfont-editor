@@ -9,6 +9,7 @@ import { label, type ActionId } from "../editor/keymap";
 import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
 import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
+import { usePalette } from "../palette";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
   setMarkColor, stepGlyph,
@@ -351,7 +352,8 @@ export function useMenus(): Menu[] {
     {
       title: "Help",
       items: [
-        later("Keyboard shortcuts"),
+        { label: "Command palette…", shortcut: "Ctrl+K", run: () => usePalette.getState().show("palette") },
+        { label: "Keyboard shortcuts", shortcut: "Ctrl+/", run: () => usePalette.getState().show("shortcuts") },
         { label: "Check for updates…", run: () => useUpdater.getState().checkNow(true) },
         "sep",
         { label: appVersion ? `BilicFont Editor ${appVersion}` : "BilicFont Editor", run: () => {}, disabled: true },

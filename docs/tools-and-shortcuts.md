@@ -83,6 +83,8 @@ or press the right arrow key for a flyout with all of them and their keys. A too
 | Move at 45°: Shift while dragging points keeps the move horizontal, vertical or diagonal | `Shift` + drag | M12 ✅ |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
 
+Ctrl+K opens the command palette: type part of a command's name to find it in any menu, or a tool's name in the glyph editor, and press Enter. Letters typed apart match the starts of words, so `rov` finds Remove overlap. Start with `>` to jump to a glyph by its character (`>á`) or with `/` by its name (`/aacute`). Ctrl+/ (or Help › Keyboard shortcuts) shows every shortcut, read from the keys in use, so it always matches.
+
 Right-click the canvas or a glyph in the grid for a menu of what applies there. On the canvas it follows the selection: with points selected it offers cut/copy, point and contour commands, Pathfinder and transformations; with nothing selected, paste, select and whole-glyph clean-ups. In the grid, a right-click on a glyph outside the selection selects it, then offers rename, duplicate, delete, copy/paste, mark color and accented glyphs. The entries, and their shortcuts, are the menu bar's own.
 
 Each glyph you open gets a tab above the editor; the tabs stay when you go back to the font window (Esc or the back arrow), so you can jump between glyphs. A new tab opens right of the active one. Ctrl+W, the × on a tab or a middle click closes it, and the next tab opens; with no tab left you are back in the font window. `[` and `]` show the glyph before or after in the active tab instead of opening more tabs. In the font window with no glyph open, Ctrl+W closes the font.

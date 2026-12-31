@@ -518,6 +518,26 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
   border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
 }
 .dialog::backdrop { background: rgba(0, 0, 0, 0.18); }
+/* Command palette (Ctrl+K): a search field over a list of commands, near the top like a menu drop. */
+.dialog.palette { width: 560px; padding: 0; margin-top: 12vh; overflow: hidden; }
+.palette-input { width: 100%; box-sizing: border-box; border: none; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 10px 14px; font-size: 14px; background: var(--canvas); color: var(--ink); outline: none; }
+.palette-list { list-style: none; margin: 0; padding: 4px 0; max-height: 50vh; overflow-y: auto; background: var(--canvas); }
+.palette-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 5px 14px; cursor: default; }
+.palette-list li.active { background: var(--select); color: var(--select-ink); }
+.palette-menu, .palette-key { color: var(--muted); font-size: 11px; }
+.palette-key { min-width: 64px; text-align: right; }
+.palette-list li.active .palette-menu, .palette-list li.active .palette-key { color: inherit; }
+.palette-list li.palette-empty { display: block; color: var(--faint); }
+/* Shortcut sheet (Ctrl+/): the active keymap in columns. */
+.dialog.shortcut-sheet { width: min(860px, 90vw); }
+.shortcut-groups { columns: 3 240px; column-gap: 24px; max-height: 64vh; overflow-y: auto; }
+.shortcut-groups section { break-inside: avoid; margin-bottom: 14px; }
+.shortcut-groups h3 { font-size: 11px; font-weight: 600; color: var(--muted); margin: 0 0 4px; }
+.shortcut-groups dl { margin: 0; }
+.shortcut-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--hair); break-inside: avoid; }
+.shortcut-row dt { margin: 0; }
+.shortcut-row dd { margin: 0; display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
+.shortcut-row kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--rule); border-radius: 3px; background: var(--canvas); white-space: nowrap; }
 .dialog h2 { font-size: 13px; font-weight: 600; margin: 0 0 12px; }
 .dialog p { margin: 0 0 12px; }
 .dialog .path { overflow-wrap: anywhere; user-select: text; }
