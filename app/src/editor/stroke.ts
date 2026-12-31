@@ -47,10 +47,24 @@ export const openPaths = (contours: Contour[]): number[] =>
 export function toggleSkeletons(contours: Contour[], picked: number[]): Contour[] | null {
   const closed = picked.filter((ci) => contours[ci]?.closed);
   if (!closed.length) return null;
-  const make = !isSkeleton(contours[closed[0]]);
+  return setSkeletons(contours, closed, !isSkeleton(contours[closed[0]]));
+}
+
+/** Make the picked closed contours stroke skeletons (`make`) or filled shapes; null when none of them is closed. */
+export function setSkeletons(contours: Contour[], picked: number[], make: boolean): Contour[] | null {
+  const closed = picked.filter((ci) => contours[ci]?.closed);
+  if (!closed.length) return null;
   return contours.map((c, ci) => {
     if (!closed.includes(ci)) return c;
     const { stroke: _, ...rest } = c;
     return make ? { ...rest, stroke: true } : rest;
   });
+}
+
+/** What the picked closed contours are: all "stroke", all "shape", "mixed", or null when none is closed. */
+export function skeletonState(contours: Contour[], picked: number[]): "shape" | "stroke" | "mixed" | null {
+  const closed = picked.filter((ci) => contours[ci]?.closed);
+  if (!closed.length) return null;
+  const n = closed.filter((ci) => isSkeleton(contours[ci])).length;
+  return n === 0 ? "shape" : n === closed.length ? "stroke" : "mixed";
 }

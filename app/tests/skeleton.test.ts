@@ -28,3 +28,17 @@ test("with no closed contour picked there is nothing to swap", () => {
   assert.equal(toggleSkeletons([sq, open], [1]), null);
   assert.equal(toggleSkeletons([sq], []), null);
 });
+
+test("a skeleton stays a skeleton when its points are edited", async () => {
+  const g = await import("../src/editor/geometry.ts");
+  const sk: Contour = { ...sq, stroke: true };
+  const moved = g.moveSelection([sk], new Set(["0:1"]), 5, 5);
+  assert.equal(isSkeleton(moved[0]), true);
+  const dragged = g.setPointPosition([sk], 0, 2, 20, 20);
+  assert.equal(isSkeleton(dragged[0]), true);
+  const turned = g.transformSelection([sk], new Set(["0:0", "0:1", "0:2"]), [2, 0, 0, 2], 0, 0);
+  assert.equal(isSkeleton(turned[0]), true);
+  const smoothed = g.makeSmooth([sk], 0, 1);
+  assert.equal(isSkeleton(smoothed[0]), true);
+  assert.equal(isSkeleton(g.reverseContour(sk)), true);
+});

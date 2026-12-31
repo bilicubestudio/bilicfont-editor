@@ -1,7 +1,7 @@
 import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
-import { fills, loadStroke, openPaths, saveStroke, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
+import { fills, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
 import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
@@ -663,6 +663,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   // -- Pathfinder and Path menu (run by the engine) -------------------------------
   const pickedContours = [...selectedContours(sel)].filter((ci) => contours[ci]).sort((a, b) => a - b);
+  const pickedKind = skeletonState(contours, pickedContours);
+  // The bar's Shape | Stroke switch: sets the picked closed shapes, or with none picked the drawing mode.
+  const setKind = (stroke: boolean) => {
+    if (!pickedKind) {
+      if (useEditorBus.getState().strokeMode !== stroke) useEditorBus.getState().toggleStrokeMode();
+      return;
+    }
+    if (pickedKind === (stroke ? "stroke" : "shape")) return;
+    const next = setSkeletons(contours, pickedContours, stroke);
+    if (next) commit(next, stroke ? "Make stroke" : "Make shape");
+  };
   const canPathfind = pickedContours.length >= 2 && pickedContours.every((ci) => fills(contours[ci]));
   const runPathOp = (op: PathOp) => {
     const target = pickedContours.length ? pickedContours : undefined; // the Path menu works on all when none is picked
@@ -1546,11 +1557,25 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             </button>
           </span>
         ) : null}
-        <span className="bar-zone" role="group" aria-label="New shapes" onMouseDown={keepCanvasFocus}>
-          <span className="zone-label">New shapes</span>
-          <span className="segmented" role="radiogroup" aria-label="Draw new closed shapes as">
-            <button role="radio" aria-checked={!strokeMode} className={strokeMode ? "" : "on"} onClick={() => strokeMode && useEditorBus.getState().toggleStrokeMode()} title={`Closed shapes you draw next are filled outlines. To change shapes already drawn, pick them and press ${label("path.toggleStroke")}.`}>Fill</button>
-            <button role="radio" aria-checked={strokeMode} className={strokeMode ? "on" : ""} onClick={() => !strokeMode && useEditorBus.getState().toggleStrokeMode()} title={`Closed shapes you draw next are stroke paths, stroked with the Stroke settings. To change shapes already drawn, pick them and press ${label("path.toggleStroke")}.`}>Stroke</button>
+        {/* One switch, two jobs: with closed shapes picked it shows and sets what they are; with none, what the next
+            closed shape you draw will be. Shift+X does the same from the keyboard. */}
+        <span className="bar-zone" role="group" aria-label={pickedKind ? "Selected shapes" : "New shapes"} onMouseDown={keepCanvasFocus}>
+          <span className="zone-label">{pickedKind ? "Selected" : "Draw as"}</span>
+          <span className="segmented" role="radiogroup" aria-label={pickedKind ? "Selected closed shapes are" : "Draw new closed shapes as"}>
+            <button
+              role="radio"
+              aria-checked={pickedKind ? pickedKind === "shape" : !strokeMode}
+              className={(pickedKind ? pickedKind === "shape" : !strokeMode) ? "on" : ""}
+              onClick={() => setKind(false)}
+              title={pickedKind ? `Make the selected closed shapes filled outlines (${label("path.toggleStroke")})` : `Closed shapes you draw next are filled outlines (${label("path.toggleStroke")} with nothing selected)`}
+            >Shape</button>
+            <button
+              role="radio"
+              aria-checked={pickedKind ? pickedKind === "stroke" : strokeMode}
+              className={(pickedKind ? pickedKind === "stroke" : strokeMode) ? "on" : ""}
+              onClick={() => setKind(true)}
+              title={pickedKind ? `Make the selected closed shapes strokes: a line along the path, using the Stroke settings (${label("path.toggleStroke")})` : `Closed shapes you draw next are strokes: a line along the path, using the Stroke settings (${label("path.toggleStroke")} with nothing selected)`}
+            >Stroke</button>
           </span>
         </span>
         <span className="spacer" />

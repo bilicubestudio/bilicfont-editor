@@ -10,7 +10,8 @@ export const parseKey = (k: PointKey): [number, number] => k.split(":").map(Numb
 export const isOn = (p: OutlinePoint) => p.type !== undefined;
 
 export function clone(contours: Contour[]): Contour[] {
-  return contours.map((c) => ({ closed: c.closed, points: c.points.map((p) => ({ ...p })) }));
+  // Spread the contour so marks such as a stroke skeleton's survive every edit.
+  return contours.map((c) => ({ ...c, points: c.points.map((p) => ({ ...p })) }));
 }
 
 /** Index of a neighbour, wrapping on closed contours; -1 past the ends of open ones. */
@@ -208,7 +209,7 @@ export function convertPoints(contours: Contour[], sel: Set<PointKey>, to: "corn
         }
       }
     }
-    next[ci] = fromNodes(c.closed, nodes);
+    next[ci] = { ...c, ...fromNodes(c.closed, nodes) };
   }
   return next;
 }
@@ -261,7 +262,7 @@ export function normalize(c: Contour): Contour | null {
   });
   pts = pts.filter((_, i) => !drop.has(i));
   if (!c.closed && pts.length) pts[pts.length - 1].smooth = false;
-  return { closed: c.closed, points: pts };
+  return { ...c, points: pts };
 }
 
 /** Delete selected points; an on-curve point takes its handles with it. */
@@ -280,7 +281,7 @@ export function deleteSelection(contours: Contour[], sel: Set<PointKey>): Contou
   contours.forEach((c, ci) => {
     const set = remove.get(ci);
     if (!set) return out.push(c);
-    const fixed = normalize({ closed: c.closed, points: c.points.filter((_, i) => !set.has(i)) });
+    const fixed = normalize({ ...c, points: c.points.filter((_, i) => !set.has(i)) });
     if (fixed) out.push(fixed);
   });
   return out;
@@ -479,7 +480,7 @@ export function duplicateContours(contours: Contour[], indices: Iterable<number>
   for (const ci of [...indices].sort((a, b) => a - b)) {
     const c = contours[ci];
     if (!c) continue;
-    next.push({ closed: c.closed, points: c.points.map((p) => ({ ...p })) });
+    next.push({ ...c, points: c.points.map((p) => ({ ...p })) });
     copies.push(next.length - 1);
   }
   return { contours: next, copies };
@@ -650,7 +651,7 @@ export function addAnchor(contours: Contour[], ci: number, node: number, t: numb
     inserted = { on: { x: round(mid.x), y: round(mid.y), type: "line", smooth: false }, handles: [], index: -1 };
   }
   nodes.splice(node, 0, inserted);
-  next[ci] = fromNodes(c.closed, nodes);
+  next[ci] = { ...c, ...fromNodes(c.closed, nodes) };
   const point = next[ci].points.indexOf(nodes[node].on);
   return { contours: next, point };
 }
@@ -745,7 +746,7 @@ export function removeAnchorKeepShape(contours: Contour[], ci: number, pi: numbe
   nextNode.on = { ...nextNode.on, type: handles.length ? "curve" : "line" };
   nodes.splice(k, 1);
   const next = clone(contours);
-  next[ci] = fromNodes(c.closed, nodes);
+  next[ci] = { ...c, ...fromNodes(c.closed, nodes) };
   return next;
 }
 
@@ -772,7 +773,7 @@ export function retractHandles(contours: Contour[], ci: number, pi: number): Con
   });
   me.on = { ...me.on, smooth: false };
   const next = clone(contours);
-  next[ci] = fromNodes(c.closed, nodes);
+  next[ci] = { ...c, ...fromNodes(c.closed, nodes) };
   return next;
 }
 
@@ -800,7 +801,7 @@ export function pullHandles(contours: Contour[], ci: number, pi: number, hx: num
   }
   me.on = { ...me.on, smooth: !!(before && after) };
   const next = clone(contours);
-  next[ci] = fromNodes(c.closed, nodes);
+  next[ci] = { ...c, ...fromNodes(c.closed, nodes) };
   return next;
 }
 
@@ -1008,7 +1009,7 @@ export function reverseContour(c: Contour): Contour {
     const type = !c.closed && k === 0 ? "move" : from && from.handles.length === 2 ? "curve" : from?.handles.length ? from.on.type : "line";
     return { on: { ...nodes[j].on, type: type as OutlinePoint["type"] }, handles, index: -1 };
   });
-  return fromNodes(c.closed, out);
+  return { ...c, ...fromNodes(c.closed, out) };
 }
 
 export const rotation = (deg: number): Mat => {

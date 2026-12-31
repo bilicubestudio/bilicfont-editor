@@ -224,7 +224,7 @@ function apply(contours: Contour[], sel: Set<PointKey>, how: Kind): { contours: 
     if (!m) return c;
     const r = changeCorners(m, m.index.flatMap((pi, k) => (picked.has(pi) ? [k] : [])), how);
     changed += r.changed;
-    return r.changed ? fromNodes(r.nodes) : c;
+    return r.changed ? { ...c, ...fromNodes(r.nodes) } : c;
   });
   return { contours: next, changed };
 }
@@ -446,7 +446,7 @@ function unround(c: Contour, at: Pt): Contour | null {
     // An end that goes hands its side on to the corner point.
   }
   if (!m.nodes[(j + 1) % n].cornerJoin) ctrl[nodes.indexOf(V)] = m.ctrl[(j + 1) % n];
-  return fromNodes({ nodes, ctrl, closed: m.closed, index: [] });
+  return { ...c, ...fromNodes({ nodes, ctrl, closed: m.closed, index: [] }) };
 }
 
 type Target = { ci: number; x: number; y: number };
