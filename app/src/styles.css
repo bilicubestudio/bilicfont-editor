@@ -1028,3 +1028,7 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .spacing-values .field { margin: 0; }
 .spacing-values .field > span { display: none; }
 .spacing-values > span { color: var(--muted); }
+/* Kerning suggestions (M14.6). */
+.kern-scopes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.kern-item.suggest { grid-template-columns: auto 1fr 1fr 36px 64px; }
+.kern-was { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }

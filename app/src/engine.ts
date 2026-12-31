@@ -113,6 +113,14 @@ export interface MetricsKeys {
   broken: { glyph: string; side: string; key: string; error: string }[];
 }
 
+export interface KernSuggestion {
+  left: string;
+  right: string;
+  current: number;
+  value: number;
+  group: boolean;
+}
+
 export interface GroupSuggestion {
   name: string;
   glyphs: string[];
@@ -532,6 +540,10 @@ export const engine = {
       applied: boolean;
       history: History;
     }>("spacing.fromControls", { fontId, glyphs, values, dryRun }),
+  suggestKerning: (fontId: string, opts: { scopes?: string[]; pairs?: [string, string][]; useGroups?: boolean; strength?: number }) =>
+    call<{ pairs: KernSuggestion[]; total: number; checked: number }>("kerning.suggest", { fontId, ...opts }),
+  applyKerning: (fontId: string, pairs: { left: string; right: string; value: number }[]) =>
+    call<{ applied: number; history: History }>("kerning.applySuggestions", { fontId, pairs }),
   kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),
   setKernGroups: (fontId: string, side: "left" | "right", groups: string[][]) =>
     call<KernGroups & { history: History }>("kerning.setGroups", { fontId, side, groups: groups.map((glyphs) => ({ glyphs })) }),

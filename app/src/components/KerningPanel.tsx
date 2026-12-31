@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
-import { engine, type GroupSuggestion, type History, type KernGroups, type KerningList, type KernPair } from "../engine";
+import { create } from "zustand";
+import { engine, type GroupSuggestion, type History, type KernSuggestion, type KernGroups, type KerningList, type KernPair } from "../engine";
 import { filterPairs, groupRows, mergeSuggestions, pairContext, pairKey, parseMembers, sortPairs, type KernSort } from "../kerningList";
 import { useMetricsText } from "../metricsText";
 import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 
 const LARGE = 100;
-type Tab = "pairs" | "groups";
+type Tab = "pairs" | "groups" | "suggest";
+
+/** The panel's tab, kept outside it so the Metrics menu can open Suggest. */
+export const useKernTab = create<{ tab: Tab; setTab: (tab: Tab) => void }>((set) => ({ tab: "pairs", setTab: (tab) => set({ tab }) }));
 type Side = "left" | "right";
 
 /** Kerning panel: every pair of the font (glyphs and groups), and the kerning groups of each side. */
 export function KerningPanel({ doc }: { doc: OpenDoc }) {
   const fontId = doc.summary.id;
-  const [tab, setTab] = useState<Tab>("pairs");
+  const tab = useKernTab((s) => s.tab);
+  const setTab = useKernTab((s) => s.setTab);
   const [list, setList] = useState<KerningList | null>(null);
   const [groups, setGroups] = useState<KernGroups | null>(null);
 
@@ -35,8 +40,17 @@ export function KerningPanel({ doc }: { doc: OpenDoc }) {
         <button role="tab" aria-selected={tab === "groups"} className={tab === "groups" ? "on" : ""} onClick={() => setTab("groups")}>
           Groups
         </button>
+        <button role="tab" aria-selected={tab === "suggest"} className={tab === "suggest" ? "on" : ""} onClick={() => setTab("suggest")}>
+          Suggest
+        </button>
       </div>
-      {tab === "pairs" ? <PairList doc={doc} list={list} groups={groups} /> : <GroupEditor doc={doc} groups={groups} />}
+      {tab === "pairs" ? (
+        <PairList doc={doc} list={list} groups={groups} />
+      ) : tab === "groups" ? (
+        <GroupEditor doc={doc} groups={groups} />
+      ) : (
+        <KernSuggestions doc={doc} groups={groups} />
+      )}
     </div>
   );
 }
@@ -327,6 +341,123 @@ function GroupEditor({ doc, groups }: { doc: OpenDoc; groups: KernGroups | null 
           )}
         </div>
       ) : null}
+    </>
+  );
+}
+
+const SCOPES: [string, string][] = [
+  ["upper", "Capitals"],
+  ["mixed", "Capital + lowercase"],
+  ["lower", "Lowercase"],
+  ["figures", "Figures"],
+  ["punctuation", "Punctuation"],
+];
+
+/** Kerning suggestions from the optical gap between outlines: tick the ones to keep, change a value, then apply. */
+function KernSuggestions({ doc, groups }: { doc: OpenDoc; groups: KernGroups | null }) {
+  const fontId = doc.summary.id;
+  const run = useApp((s) => s.run);
+  const setHistory = useApp((s) => s.setHistory);
+  const [scopes, setScopes] = useState<Set<string>>(new Set(["upper"]));
+  const [useGroups, setUseGroups] = useState(true);
+  const [strength, setStrength] = useState(0.8);
+  const [found, setFound] = useState<(KernSuggestion & { pick: boolean })[] | null>(null);
+  const [total, setTotal] = useState(0);
+
+  useEffect(() => setFound(null), [fontId]);
+
+  const suggest = () =>
+    run("Suggesting kerning", () => engine.suggestKerning(fontId, { scopes: [...scopes], useGroups, strength })).then((r) => {
+      if (!r) return;
+      setFound(r.pairs.map((p) => ({ ...p, pick: true })));
+      setTotal(r.total);
+    });
+  const picked = found?.filter((p) => p.pick) ?? [];
+  const apply = () =>
+    run("Kerning", () => engine.applyKerning(fontId, picked.map(({ left, right, value }) => ({ left, right, value })))).then((r) => {
+      if (!r) return;
+      setHistory(fontId, r.history);
+      setFound((f) => f?.filter((p) => !p.pick) ?? null);
+    });
+  const show = (p: KernSuggestion) => {
+    const first = (ref: string, side: "left" | "right") =>
+      ref.startsWith("@") ? groups?.[side].find((g) => g.name === ref)?.glyphs[0] ?? ref.slice(1) : ref;
+    const left = first(p.left, "left");
+    const right = first(p.right, "right");
+    const uni = (name: string) => doc.grid?.glyphs.find((g) => g.name === name)?.unicode ?? null;
+    useMetricsText.getState().setText(pairContext({ left, right, leftUnicode: uni(left), rightUnicode: uni(right) }));
+    useApp.getState().setView("metrics");
+  };
+  const update = (i: number, patch: Partial<KernSuggestion & { pick: boolean }>) =>
+    setFound((f) => f?.map((p, j) => (j === i ? { ...p, ...patch } : p)) ?? null);
+
+  return (
+    <>
+      <div className="kern-scopes" role="group" aria-label="Pairs to check">
+        {SCOPES.map(([id, name]) => (
+          <label key={id} className="bar-check">
+            <input
+              type="checkbox"
+              checked={scopes.has(id)}
+              onChange={(e) => {
+                const n = new Set(scopes);
+                if (e.target.checked) n.add(id);
+                else n.delete(id);
+                setScopes(n);
+              }}
+            />{" "}
+            {name}
+          </label>
+        ))}
+      </div>
+      <div className="kern-bar">
+        <label className="bar-check" title="When both glyphs are in kerning groups, suggest one value for the two groups">
+          <input type="checkbox" checked={useGroups} onChange={(e) => setUseGroups(e.target.checked)} /> Groups
+        </label>
+        <select className="bar-select" value={strength} onChange={(e) => setStrength(Number(e.target.value))} aria-label="Strength" title="How much of the measured difference to kern">
+          <option value={0.5}>Light</option>
+          <option value={0.8}>Normal</option>
+          <option value={1}>Strong</option>
+        </select>
+        <button disabled={!scopes.size} onClick={suggest} title="Measure the gap between outlines and suggest kerning. Nothing changes until you apply">
+          <Sparkles aria-hidden="true" /> Suggest
+        </button>
+      </div>
+      {found ? (
+        <>
+          <div className="kern-table" role="grid" aria-label="Suggested kerning">
+            {found.map((p, i) => (
+              <div
+                key={`${p.left} ${p.right}`}
+                role="row"
+                className={`kern-item suggest${p.group ? " group" : ""}`}
+                onDoubleClick={() => show(p)}
+                title={`Now ${p.current}, suggested ${p.value}. Double-click to see the pair in the Metrics view`}
+              >
+                <input type="checkbox" checked={p.pick} onChange={(e) => update(i, { pick: e.target.checked })} aria-label={`Keep ${p.left} ${p.right}`} />
+                <span className="kern-left">{p.left}</span>
+                <span className="kern-right">{p.right}</span>
+                <span className="kern-was">{p.current || ""}</span>
+                <span className={`kern-value${p.value < 0 ? " neg" : " pos"}`}>
+                  <NumberField value={p.value} onCommit={(v) => update(i, { value: Math.round(v) })} title={`Suggested kerning ${p.left} ${p.right}`} />
+                </span>
+              </div>
+            ))}
+            {!found.length ? <div className="kern-empty">No kerning to suggest for these pairs.</div> : null}
+          </div>
+          <div className="kern-bar">
+            <span className="count">{total > found.length ? `${found.length} of ${total}` : `${found.length} pairs`}</span>
+            <button onClick={() => setFound((f) => f?.map((p) => ({ ...p, pick: !f.every((q) => q.pick) })) ?? null)} disabled={!found.length}>
+              {found.length && found.every((p) => p.pick) ? "None" : "All"}
+            </button>
+            <button className="default" disabled={!picked.length} onClick={apply}>
+              Apply {picked.length}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="dock-hint">Suggestions compare the gap of each pair with HH (capitals) or nn (lowercase). Space those first.</div>
+      )}
     </>
   );
 }
