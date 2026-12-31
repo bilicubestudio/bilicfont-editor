@@ -21,7 +21,7 @@ import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
-import { clone, contourKeys, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp } from "../engine";
@@ -625,6 +625,31 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "edit.cut": return void copySelection(true);
       case "edit.paste": return void pasteClipboard();
       case "edit.selectAll": return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi)))));
+      case "edit.deselect": return setSel(new Set());
+      case "edit.invert":
+        return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi))).filter((k) => !sel.has(k))));
+      case "edit.selectContour": return setSel(contourKeys(contours, selectedContours(sel)));
+      case "path.makeFirst": {
+        const next = makeFirst(contours, sel);
+        if (!next) {
+          useApp.setState({ error: "To make a point first, select an on-curve point of a closed contour that isn't its first point yet." });
+          return;
+        }
+        // The picked point is now point 0 of its contour.
+        const ci = [...selectedContours(sel)].find((i) => next[i] !== contours[i]);
+        if (ci !== undefined) setSel(new Set([key(ci, 0)]));
+        return commit(next, "Make first");
+      }
+      case "transform.rotate":
+      case "transform.scale":
+      case "transform.reflect": {
+        // From the menu the dialog turns around the middle of the selection, or of the whole glyph with nothing picked.
+        const b = (sel.size ? selectionBounds(contours, sel) : null) ?? outlineBounds(contours);
+        if (!b) return;
+        const origin = { x: Math.round((b[0] + b[2]) / 2), y: Math.round((b[1] + b[3]) / 2) };
+        setRefPoint(origin);
+        return setNumeric({ op: action.slice("transform.".length) as NumericOp, origin });
+      }
       case "path.toggleStroke": {
         // Picked closed contours swap between outline and stroke skeleton; with none, the drawing mode switches.
         const next = toggleSkeletons(contours, pickedContours);

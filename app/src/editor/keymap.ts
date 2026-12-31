@@ -50,6 +50,13 @@ export type ActionId =
   | "path.toSmooth"
   | "path.removeAnchors"
   | "path.cutAtAnchors"
+  | "path.makeFirst"
+  | "edit.deselect"
+  | "edit.invert"
+  | "edit.selectContour"
+  | "transform.rotate"
+  | "transform.scale"
+  | "transform.reflect"
   | "view.handles";
 
 /** A key combination such as "v", "Shift+c" or "Ctrl+=". Ctrl also matches Cmd on macOS. */
@@ -104,6 +111,13 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "path.removeAnchors": [],
   "path.cutAtAnchors": [],
   "view.handles": [],
+  "path.makeFirst": [],
+  "edit.deselect": ["Ctrl+Shift+a"],
+  "edit.invert": [],
+  "edit.selectContour": [],
+  "transform.rotate": [],
+  "transform.scale": [],
+  "transform.reflect": [],
 };
 
 const STORAGE_KEY = "bilic.keymap";

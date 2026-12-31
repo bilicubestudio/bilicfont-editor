@@ -707,6 +707,14 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .menubar-shortcut { color: var(--muted); padding-left: 24px; }
 .menubar-dropdown button:hover:not(:disabled) .menubar-shortcut, .menubar-dropdown button:focus-visible .menubar-shortcut { color: inherit; }
 .menubar-sep { height: 1px; background: var(--rule); margin: 4px 0; }
+/* A menu whose features aren't built yet: listed so the bar shows what's coming, greyed out and not openable. */
+.menubar-title.later { color: var(--faint); cursor: default; }
+.menubar-title.later:hover { background: none; }
+/* Submenus open to the right of their item. */
+.menubar-subwrap { position: relative; display: flex; flex-direction: column; }
+.menubar-sub { top: -5px; left: 100%; border-radius: 3px; }
+.menubar-dropdown button.open { background: var(--hover); }
+.menubar-arrow { font-size: 14px; line-height: 1; }
 .comp-list { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; }
 .comp-list button { width: 100%; text-align: left; border-color: transparent; background: none; padding: 2px 4px; }
 .comp-list button.on { background: var(--select-bg, rgba(40, 110, 230, 0.12)); }

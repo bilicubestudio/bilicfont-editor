@@ -467,6 +467,22 @@ export function selectedContours(sel: Set<PointKey>): Set<number> {
 }
 
 /** Every point key of the given contours. */
+/**
+ * Make first: each closed contour with a picked on-curve point starts at that point (its first picked one), as
+ * FontForge's Point → Make First. Null when nothing changes.
+ */
+export function makeFirst(contours: Contour[], sel: Set<PointKey>): Contour[] | null {
+  let changed = false;
+  const next = contours.map((c, ci) => {
+    if (!c.closed) return c;
+    const at = c.points.findIndex((p, pi) => isOn(p) && sel.has(key(ci, pi)));
+    if (at <= 0) return c;
+    changed = true;
+    return { ...c, points: [...c.points.slice(at), ...c.points.slice(0, at)] };
+  });
+  return changed ? next : null;
+}
+
 export function contourKeys(contours: Contour[], indices: Iterable<number>): Set<PointKey> {
   const out = new Set<PointKey>();
   for (const ci of indices) contours[ci]?.points.forEach((_, pi) => out.add(key(ci, pi)));

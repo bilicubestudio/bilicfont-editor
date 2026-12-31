@@ -2,43 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import { useDock } from "../dock/dockStore";
 import { BUILTIN_WORKSPACES, PANEL_TITLES, type PanelId } from "../dock/layout";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { closeFont, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
+import { addBasicLatin, closeFont, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
 import { useApp, type FontView } from "../store";
 import { useUpdater } from "../updater";
-import { label, type ActionId, type ToolId } from "../editor/keymap";
+import { label, type ActionId } from "../editor/keymap";
 import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
+import type { PathOp } from "../engine";
 import {
-  copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs, setMarkColor,
+  copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
+  setMarkColor, stepGlyph,
 } from "../glyphOps";
 
 type Item =
   | { label: string; shortcut?: string; run: () => unknown; disabled?: boolean; checked?: boolean }
+  | { label: string; sub: Item[]; disabled?: boolean }
   | "sep";
-type Menu = { title: string; items: Item[] };
+/** A top-level menu; `later` marks one whose features aren't built yet: listed, greyed out, not openable. */
+type Menu = { title: string; items: Item[]; later?: string };
 
-const TOOL_NAMES: [ToolId, string][] = [
-  ["selection", "Selection"],
-  ["direct", "Direct Selection"],
-  ["pen", "Pen"],
-  ["addAnchor", "Add Anchor Point"],
-  ["deleteAnchor", "Delete Anchor Point"],
-  ["anchorPoint", "Anchor Point"],
-  ["pointReduce", "Point Reduce Brush"],
-  ["pencil", "Pencil"],
-  ["brush", "Brush"],
-  ["shapeBuilder", "Shape Builder"],
-  ["rectangle", "Rectangle"],
-  ["ellipse", "Ellipse"],
-  ["knife", "Knife"],
-  ["eraser", "Eraser"],
-  ["freeTransform", "Free Transform"],
-  ["rotate", "Rotate"],
-  ["reflect", "Reflect"],
-  ["scale", "Scale"],
-  ["measure", "Measure"],
-  ["hand", "Hand"],
-  ["zoom", "Zoom"],
-];
+/** An item for a feature not built yet: listed so the menu shows what's coming, but greyed out. */
+const later = (label: string): Item => ({ label, run: () => {}, disabled: true });
 
 const FONT_VIEWS: [FontView, string][] = [
   ["glyphs", "Glyphs"],
@@ -49,6 +32,11 @@ const FONT_VIEWS: [FontView, string][] = [
   ["design", "Design"],
 ];
 
+const opName = (op: string) => PATH_MENU_OPS.find((o) => o.op === op)!.name;
+
+// The menus follow FontForge's layout, the font editor most type designers know: File, Edit, Point (points of the
+// open glyph), Element (outlines and font-wide info), Hints, Glyph (FontForge's Encoding: the glyph set), View,
+// Metrics, CID, MM, Window, Help. Menus whose features aren't built yet are listed but greyed out.
 function useMenus(): Menu[] {
   const ready = useApp((s) => s.engineStatus === "ready");
   const activeId = useApp((s) => s.activeId);
@@ -71,7 +59,6 @@ function useMenus(): Menu[] {
   const toggleGlyphPreview = useEditorBus((s) => s.togglePreview);
   const boundingBox = useEditorBus((s) => s.boundingBox);
   const toggleBoundingBox = useEditorBus((s) => s.toggleBoundingBox);
-  const tool = useEditorBus((s) => s.tool);
   const canPathfind = useEditorBus((s) => s.canPathfind);
   const hasContours = useEditorBus((s) => s.hasContours);
   const appVersion = useUpdater((s) => s.appVersion);
@@ -85,7 +72,13 @@ function useMenus(): Menu[] {
   const marked = !!doc?.grid?.glyphs.some((g) => g.color && targets.includes(g.name));
   const history = doc?.history;
   const hasDoc = !!doc;
+  const hasGlyphs = !!doc?.grid?.glyphs.length;
   const act = (id: ActionId) => () => sendEditorCommand({ kind: "action", id });
+  const panel = (id: PanelId) => () => useDock.getState().reveal(id, true);
+  const editing = editorOpen && hasContours;
+  const pathOp = (op: PathOp, disabled = !editing): Item => ({
+    label: opName(op), run: () => sendEditorCommand({ kind: "pathOp", op }), disabled,
+  });
 
   return [
     {
@@ -93,15 +86,18 @@ function useMenus(): Menu[] {
       items: [
         { label: "New font", shortcut: "Ctrl+N", run: newFont, disabled: !ready },
         { label: "Open…", shortcut: "Ctrl+O", run: openFont, disabled: !ready },
-        "sep",
-        { label: "Save", shortcut: "Ctrl+S", run: saveFont, disabled: !hasDoc },
-        { label: "Save as…", shortcut: "Ctrl+Shift+S", run: saveFontAs, disabled: !hasDoc },
-        { label: "Export…", shortcut: "Ctrl+E", run: exportFont, disabled: !hasDoc },
+        { label: "Open recent", sub: [], disabled: true },
         "sep",
         ...(doc?.editing
           ? [{ label: `Close ${doc.editing}`, shortcut: "Ctrl+W", run: () => useApp.getState().closeGlyph() }]
           : []),
         { label: "Close font", shortcut: doc?.editing ? undefined : "Ctrl+W", run: () => activeId && closeFont(activeId), disabled: !hasDoc },
+        "sep",
+        { label: "Save", shortcut: "Ctrl+S", run: saveFont, disabled: !hasDoc },
+        { label: "Save as…", shortcut: "Ctrl+Shift+S", run: saveFontAs, disabled: !hasDoc },
+        later("Revert to saved"),
+        "sep",
+        { label: "Export font…", shortcut: "Ctrl+E", run: exportFont, disabled: !hasDoc },
         "sep",
         { label: "Exit", run: () => getCurrentWindow().close() },
       ],
@@ -122,10 +118,116 @@ function useMenus(): Menu[] {
           disabled: !history?.canRedo,
         },
         "sep",
-        { label: "Cut", shortcut: label("edit.cut"), run: act("edit.cut"), disabled: !editorOpen || !hasContours },
-        { label: "Copy", shortcut: label("edit.copy"), run: act("edit.copy"), disabled: !editorOpen || !hasContours },
+        { label: "Cut", shortcut: label("edit.cut"), run: act("edit.cut"), disabled: !editing },
+        { label: "Copy", shortcut: label("edit.copy"), run: act("edit.copy"), disabled: !editing },
         { label: "Paste", shortcut: label("edit.paste"), run: act("edit.paste"), disabled: !editorOpen },
-        { label: "Select all", shortcut: label("edit.selectAll"), run: act("edit.selectAll"), disabled: !editorOpen },
+        "sep",
+        {
+          label: "Select",
+          disabled: !editorOpen,
+          sub: [
+            { label: "All", shortcut: label("edit.selectAll"), run: act("edit.selectAll"), disabled: !editorOpen },
+            { label: "Deselect", shortcut: label("edit.deselect"), run: act("edit.deselect"), disabled: !editorOpen },
+            { label: "Invert", shortcut: label("edit.invert"), run: act("edit.invert"), disabled: !editing },
+            { label: "Whole contour", shortcut: label("edit.selectContour"), run: act("edit.selectContour"), disabled: !editing },
+          ],
+        },
+        later("Find / replace…"),
+      ],
+    },
+    {
+      title: "Point",
+      items: [
+        { label: "Convert to corner", shortcut: label("path.toCorner"), run: act("path.toCorner"), disabled: !editing },
+        { label: "Convert to smooth", shortcut: label("path.toSmooth"), run: act("path.toSmooth"), disabled: !editing },
+        { label: "Balance handles", shortcut: label("path.balance"), run: act("path.balance"), disabled: !editing },
+        { label: "Harmonize", shortcut: label("path.harmonize"), run: act("path.harmonize"), disabled: !editing },
+        "sep",
+        { label: "Make first", shortcut: label("path.makeFirst"), run: act("path.makeFirst"), disabled: !editing },
+        "sep",
+        { label: "Join", shortcut: label("path.join"), run: act("path.join"), disabled: !editing },
+        { label: "Cut at selected anchors", shortcut: label("path.cutAtAnchors"), run: act("path.cutAtAnchors"), disabled: !editing },
+        { label: "Remove selected anchors", shortcut: label("path.removeAnchors"), run: act("path.removeAnchors"), disabled: !editing },
+        "sep",
+        later("Name point…"),
+        later("Name contour…"),
+      ],
+    },
+    {
+      title: "Element",
+      items: [
+        { label: "Font info…", run: panel("font"), disabled: !hasDoc },
+        { label: "Glyph info…", run: panel("glyph"), disabled: !hasDoc },
+        { label: "Find problems…", run: () => useApp.getState().setView("validation"), disabled: !hasDoc },
+        "sep",
+        {
+          label: "Transformations",
+          disabled: !editing,
+          sub: [
+            { label: "Rotate…", shortcut: label("transform.rotate"), run: act("transform.rotate"), disabled: !editing },
+            { label: "Scale…", shortcut: label("transform.scale"), run: act("transform.scale"), disabled: !editing },
+            { label: "Reflect…", shortcut: label("transform.reflect"), run: act("transform.reflect"), disabled: !editing },
+            "sep",
+            { label: "Transform panel", run: panel("transform"), disabled: !hasDoc },
+          ],
+        },
+        { label: "Align…", run: panel("align"), disabled: !hasDoc },
+        "sep",
+        {
+          label: "Overlap",
+          disabled: !editing,
+          sub: [
+            pathOp("removeOverlap"),
+            "sep",
+            ...PATHFINDER_OPS.map(({ op, name }): Item => ({
+              label: name, run: () => sendEditorCommand({ kind: "pathOp", op }), disabled: !canPathfind,
+            })),
+          ],
+        },
+        pathOp("simplify"),
+        pathOp("addExtrema"),
+        pathOp("round"),
+        "sep",
+        pathOp("correctDirection"),
+        pathOp("reverse"),
+        "sep",
+        { label: "Offset path…", run: () => sendEditorCommand({ kind: "offset" }), disabled: !editing },
+        { label: "Expand stroke", run: () => sendEditorCommand({ kind: "outlineStroke" }), disabled: !editing },
+        { label: "Shape ↔ stroke", shortcut: label("path.toggleStroke"), run: act("path.toggleStroke"), disabled: !editorOpen },
+        "sep",
+        { label: "Corners…", run: panel("corners"), disabled: !hasDoc },
+        { label: "Components…", run: panel("components"), disabled: !hasDoc },
+        { label: "Anchors…", run: panel("anchors"), disabled: !hasDoc },
+        { label: "Background…", run: panel("background"), disabled: !hasDoc },
+      ],
+    },
+    {
+      title: "Hints",
+      later: "Hinting tools come in a later version; Export can autohint already",
+      items: [later("Autohint"), later("Clear hints")],
+    },
+    {
+      title: "Glyph",
+      items: [
+        { label: "New glyph…", run: openNewGlyph, disabled: !hasDoc },
+        { label: "Add glyphs", disabled: !hasDoc, sub: [{ label: "Basic Latin", run: addBasicLatin, disabled: !hasDoc }] },
+        "sep",
+        { label: glyphTarget ? `Rename ${glyphTarget}…` : "Rename glyph…", shortcut: "F2", run: () => openRenameGlyph(), disabled: !glyphTarget },
+        { label: `Duplicate${count}`, shortcut: doc?.editing ? undefined : "Ctrl+D", run: () => duplicateGlyphs(), disabled: !targets.length },
+        { label: `Delete${count}`, shortcut: doc?.editing ? undefined : "Del", run: () => deleteGlyphs(), disabled: !targets.length },
+        "sep",
+        { label: "Copy outline", shortcut: inGrid ? "Ctrl+C" : undefined, run: () => copyGlyphsToClipboard(), disabled: !inGrid || !glyphTarget },
+        { label: `Paste into${count || " glyph"}`, shortcut: inGrid ? "Ctrl+V" : undefined, run: () => pasteClipboardIntoGlyphs(), disabled: !inGrid || !targets.length },
+        "sep",
+        {
+          label: "Mark color",
+          disabled: !targets.length,
+          sub: [
+            ...MARK_COLORS.map((c): Item => ({ label: c.name, run: () => setMarkColor(c.value), disabled: !targets.length })),
+            "sep",
+            { label: "Clear", run: () => setMarkColor(null), disabled: !marked },
+          ],
+        },
       ],
     },
     {
@@ -135,12 +237,28 @@ function useMenus(): Menu[] {
         { label: "Zoom out", shortcut: label("view.zoomOut"), run: act("view.zoomOut"), disabled: !editorOpen },
         { label: "Fit glyph", shortcut: label("view.fit"), run: act("view.fit"), disabled: !editorOpen },
         { label: "Actual size", shortcut: label("view.actualSize"), run: act("view.actualSize"), disabled: !editorOpen },
-        { label: "Snapping", shortcut: label("view.snap"), run: toggleSnap, checked: snap },
-        { label: "Snap to grid", shortcut: label("view.grid"), run: toggleGrid, checked: grid },
-        { label: "Tunni lines", shortcut: label("view.tunni"), run: toggleTunni, checked: tunni },
-        { label: "Curvature comb", shortcut: label("view.comb"), run: toggleComb, checked: comb },
-        { label: "Glyph preview", shortcut: label("view.preview"), run: toggleGlyphPreview, checked: glyphPreview, disabled: !editorOpen },
-        { label: "Bounding box", shortcut: label("view.boundingBox"), run: toggleBoundingBox, checked: boundingBox },
+        "sep",
+        { label: "Next glyph", shortcut: "Ctrl+]", run: () => stepGlyph(1), disabled: !hasGlyphs },
+        { label: "Previous glyph", shortcut: "Ctrl+[", run: () => stepGlyph(-1), disabled: !hasGlyphs },
+        later("Go to glyph…"),
+        "sep",
+        {
+          label: "Show",
+          sub: [
+            { label: "Handles", shortcut: label("view.handles"), run: act("view.handles"), disabled: !editorOpen },
+            { label: "Tunni lines", shortcut: label("view.tunni"), run: toggleTunni, checked: tunni },
+            { label: "Curvature comb", shortcut: label("view.comb"), run: toggleComb, checked: comb },
+            { label: "Bounding box", shortcut: label("view.boundingBox"), run: toggleBoundingBox, checked: boundingBox },
+            { label: "Glyph preview", shortcut: label("view.preview"), run: toggleGlyphPreview, checked: glyphPreview, disabled: !editorOpen },
+          ],
+        },
+        {
+          label: "Snap",
+          sub: [
+            { label: "Snapping", shortcut: label("view.snap"), run: toggleSnap, checked: snap },
+            { label: "Snap to grid", shortcut: label("view.grid"), run: toggleGrid, checked: grid },
+          ],
+        },
         "sep",
         ...FONT_VIEWS.map(([id, name]): Item => ({
           label: name,
@@ -151,53 +269,25 @@ function useMenus(): Menu[] {
       ],
     },
     {
-      title: "Tools",
-      items: TOOL_NAMES.map(([id, name]): Item => ({
-        label: name,
-        shortcut: label(`tool.${id}`),
-        run: act(`tool.${id}`),
-        disabled: !editorOpen,
-        checked: editorOpen && tool === id,
-      })),
-    },
-    {
-      title: "Path",
+      title: "Metrics",
       items: [
-        ...PATHFINDER_OPS.map(({ op, name }): Item => ({
-          label: name,
-          run: () => sendEditorCommand({ kind: "pathOp", op }),
-          disabled: !canPathfind,
-        })),
+        { label: "Metrics & kerning", run: () => useApp.getState().setView("metrics"), disabled: !hasDoc },
+        { label: "Width & sidebearings…", run: panel("metrics"), disabled: !hasDoc },
         "sep",
-        { label: "Join", shortcut: label("path.join"), run: act("path.join"), disabled: !hasContours },
-        { label: "Balance handles", shortcut: label("path.balance"), run: act("path.balance"), disabled: !hasContours },
-        { label: "Harmonize", shortcut: label("path.harmonize"), run: act("path.harmonize"), disabled: !hasContours },
-        { label: "Convert to corner", shortcut: label("path.toCorner"), run: act("path.toCorner"), disabled: !hasContours },
-        { label: "Convert to smooth", shortcut: label("path.toSmooth"), run: act("path.toSmooth"), disabled: !hasContours },
-        { label: "Remove selected anchors", shortcut: label("path.removeAnchors"), run: act("path.removeAnchors"), disabled: !hasContours },
-        { label: "Cut path at selected anchors", shortcut: label("path.cutAtAnchors"), run: act("path.cutAtAnchors"), disabled: !hasContours },
-        { label: "Offset path", run: () => sendEditorCommand({ kind: "offset" }), disabled: !hasContours },
-        { label: "Outline stroke", run: () => sendEditorCommand({ kind: "outlineStroke" }), disabled: !hasContours },
-        "sep",
-        ...PATH_MENU_OPS.map(({ op, name }): Item => ({
-          label: name,
-          run: () => sendEditorCommand({ kind: "pathOp", op }),
-          disabled: !hasContours,
-        })),
+        later("Center in width"),
+        later("Auto width…"),
+        later("Kern by classes…"),
       ],
     },
     {
-      title: "Glyph",
-      items: [
-        { label: "New glyph…", run: openNewGlyph, disabled: !hasDoc },
-        { label: glyphTarget ? `Rename ${glyphTarget}…` : "Rename glyph…", shortcut: "F2", run: () => openRenameGlyph(), disabled: !glyphTarget },
-        { label: `Duplicate${count}`, shortcut: doc?.editing ? undefined : "Ctrl+D", run: () => duplicateGlyphs(), disabled: !targets.length },
-        { label: `Delete${count}`, shortcut: doc?.editing ? undefined : "Del", run: () => deleteGlyphs(), disabled: !targets.length },
-        "sep",
-        { label: "Copy outline", shortcut: inGrid ? "Ctrl+C" : undefined, run: () => copyGlyphsToClipboard(), disabled: !inGrid || !glyphTarget },
-        { label: `Paste into${count || " glyph"}`, shortcut: inGrid ? "Ctrl+V" : undefined, run: () => pasteClipboardIntoGlyphs(), disabled: !inGrid || !targets.length },
-        { label: "Clear mark color", run: () => setMarkColor(null), disabled: !marked },
-      ],
+      title: "CID",
+      later: "CID-keyed fonts (Chinese, Japanese, Korean) come in a later version",
+      items: [later("Convert to CID")],
+    },
+    {
+      title: "MM",
+      later: "Masters and interpolation come in a later version (variable fonts)",
+      items: [later("Create masters…")],
     },
     {
       title: "Window",
@@ -234,6 +324,7 @@ function useMenus(): Menu[] {
     {
       title: "Help",
       items: [
+        later("Keyboard shortcuts"),
         { label: "Check for updates…", run: () => useUpdater.getState().checkNow(true) },
         "sep",
         { label: appVersion ? `BilicFont Editor ${appVersion}` : "BilicFont Editor", run: () => {}, disabled: true },
@@ -245,6 +336,8 @@ function useMenus(): Menu[] {
 export default function MenuBar() {
   const menus = useMenus();
   const [open, setOpen] = useState<number | null>(null);
+  // The open submenu: its item's index in the open menu.
+  const [sub, setSub] = useState<number | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   // What had focus before the menu took it (the canvas, a field): it gets focus back after a command, so shortcuts
   // like Ctrl+Z keep working without another click.
@@ -262,6 +355,8 @@ export default function MenuBar() {
       if (el?.isConnected && stray) el.focus();
     });
 
+  useEffect(() => setSub(null), [open]);
+
   // Close on a click elsewhere or when the window loses focus.
   useEffect(() => {
     if (open === null) return;
@@ -277,13 +372,19 @@ export default function MenuBar() {
     };
   }, [open]);
 
-  const items = (i: number) => [...(barRef.current?.querySelectorAll<HTMLButtonElement>(`[data-menu="${i}"] [role^="menuitem"]:not(:disabled)`) ?? [])];
+  const listIn = (el: Element | null | undefined) =>
+    [...(el?.querySelectorAll<HTMLButtonElement>(
+      ":scope > [role^='menuitem']:not(:disabled), :scope > .menubar-subwrap > [role^='menuitem']:not(:disabled)",
+    ) ?? [])];
+  const items = (i: number) => listIn(barRef.current?.querySelector(`[data-menu="${i}"] > .menubar-dropdown`));
   const focusItem = (i: number, which: "first" | "last") =>
     requestAnimationFrame(() => {
       const list = items(i);
       (which === "first" ? list[0] : list[list.length - 1])?.focus();
     });
+  const openable = (i: number) => !menus[i].later;
   const openMenu = (i: number, focus?: "first" | "last") => {
+    if (!openable(i)) return;
     rememberFocus();
     setOpen(i);
     if (focus) focusItem(i, focus);
@@ -293,39 +394,110 @@ export default function MenuBar() {
     setOpen(null);
     if (refocus && was !== null) barRef.current?.querySelectorAll<HTMLButtonElement>(".menubar-title")[was]?.focus();
   };
+  const runItem = (run: () => unknown) => {
+    close(false);
+    run();
+    giveFocusBack();
+  };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const n = menus.length;
-    if (e.key === "Escape" && open !== null) {
+    if (open === null) return;
+    const inSub = (document.activeElement as HTMLElement | null)?.closest(".menubar-sub");
+    if (e.key === "Escape") {
       e.preventDefault();
-      close(true);
-    } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && open !== null) {
+      if (inSub) {
+        setSub(null);
+        (inSub.parentElement?.querySelector(":scope > button") as HTMLButtonElement | null)?.focus();
+      } else close(true);
+    } else if (e.key === "ArrowLeft" && inSub) {
       e.preventDefault();
-      openMenu((open + (e.key === "ArrowRight" ? 1 : n - 1)) % n, "first");
-    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && open !== null) {
+      setSub(null);
+      (inSub.parentElement?.querySelector(":scope > button") as HTMLButtonElement | null)?.focus();
+    } else if (e.key === "ArrowRight" && (document.activeElement as HTMLElement | null)?.dataset.sub !== undefined) {
       e.preventDefault();
-      const list = items(open);
+      const el = document.activeElement as HTMLElement;
+      setSub(Number(el.dataset.sub));
+      requestAnimationFrame(() => listIn(el.parentElement?.querySelector(".menubar-sub"))[0]?.focus());
+    } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      // Step to the next openable menu, skipping those not built yet.
+      let i = open;
+      do i = (i + (e.key === "ArrowRight" ? 1 : n - 1)) % n;
+      while (!openable(i));
+      openMenu(i, "first");
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const list = inSub ? listIn(inSub) : items(open);
       const at = list.indexOf(document.activeElement as HTMLButtonElement);
       const next = at < 0 ? (e.key === "ArrowDown" ? 0 : list.length - 1) : (at + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length;
       list[next]?.focus();
     }
   };
 
+  const renderItems = (list: Item[], nested: boolean) =>
+    list.map((it, j) => {
+      if (it === "sep") return <div key={`sep${j}`} className="menubar-sep" role="separator" />;
+      if ("sub" in it) {
+        const shown = !nested && sub === j && !it.disabled;
+        return (
+          <div key={it.label} className="menubar-subwrap" onMouseEnter={() => !nested && setSub(j)}>
+            <button
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={shown}
+              data-sub={j}
+              disabled={it.disabled}
+              className={shown ? "open" : ""}
+              onClick={() => setSub(sub === j ? null : j)}
+            >
+              <span className="menubar-check" aria-hidden="true" />
+              <span className="menubar-label">{it.label}</span>
+              <span className="menubar-shortcut menubar-arrow" aria-hidden="true">›</span>
+            </button>
+            {shown ? (
+              <div className="menubar-dropdown menubar-sub" role="menu" aria-label={it.label}>
+                {renderItems(it.sub, true)}
+              </div>
+            ) : null}
+          </div>
+        );
+      }
+      return (
+        <button
+          key={it.label}
+          role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+          aria-checked={it.checked === undefined ? undefined : it.checked}
+          disabled={it.disabled}
+          onMouseEnter={() => !nested && setSub(null)}
+          onClick={() => runItem(it.run)}
+        >
+          <span className="menubar-check" aria-hidden="true">{it.checked ? "✓" : ""}</span>
+          <span className="menubar-label">{it.label}</span>
+          <span className="menubar-shortcut">{it.shortcut ?? ""}</span>
+        </button>
+      );
+    });
+
   return (
     <div className="menubar" role="menubar" aria-label="Main menu" ref={barRef} onKeyDown={onKeyDown} onMouseDownCapture={rememberFocus}>
       {menus.map((m, i) => (
         <div key={m.title} className="menubar-menu" data-menu={i}>
           <button
-            className={`menubar-title${open === i ? " open" : ""}`}
+            className={`menubar-title${open === i ? " open" : ""}${m.later ? " later" : ""}`}
             role="menuitem"
-            aria-haspopup="menu"
-            aria-expanded={open === i}
+            aria-haspopup={m.later ? undefined : "menu"}
+            aria-expanded={m.later ? undefined : open === i}
+            aria-disabled={m.later ? true : undefined}
+            title={m.later}
             onMouseDown={(e) => {
               e.preventDefault();
+              if (m.later) return;
               setOpen(open === i ? null : i);
             }}
-            onMouseEnter={() => open !== null && open !== i && setOpen(i)}
+            onMouseEnter={() => open !== null && open !== i && openable(i) && setOpen(i)}
             onKeyDown={(e) => {
+              if (m.later) return;
               if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
                 e.preventDefault();
                 e.stopPropagation();
@@ -341,27 +513,7 @@ export default function MenuBar() {
           </button>
           {open === i ? (
             <div className="menubar-dropdown" role="menu" aria-label={m.title}>
-              {m.items.map((it, j) =>
-                it === "sep" ? (
-                  <div key={`sep${j}`} className="menubar-sep" role="separator" />
-                ) : (
-                  <button
-                    key={it.label}
-                    role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                    aria-checked={it.checked === undefined ? undefined : it.checked}
-                    disabled={it.disabled}
-                    onClick={() => {
-                      close(false);
-                      it.run();
-                      giveFocusBack();
-                    }}
-                  >
-                    <span className="menubar-check" aria-hidden="true">{it.checked ? "✓" : ""}</span>
-                    <span className="menubar-label">{it.label}</span>
-                    <span className="menubar-shortcut">{it.shortcut ?? ""}</span>
-                  </button>
-                ),
-              )}
+              {renderItems(m.items, false)}
             </div>
           ) : null}
         </div>

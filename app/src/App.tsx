@@ -14,7 +14,7 @@ import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
 import SaveWorkspaceDialog from "./dock/SaveWorkspaceDialog";
 import GlyphDialog from "./components/GlyphDialog";
-import { deleteGlyphs, duplicateGlyphs, openRenameGlyph } from "./glyphOps";
+import { deleteGlyphs, duplicateGlyphs, openRenameGlyph, stepGlyph } from "./glyphOps";
 import DesignView from "./components/DesignView";
 import AiDialog from "./components/AiDialog";
 import AiPanel from "./components/AiPanel";
@@ -111,6 +111,12 @@ function useShortcuts() {
         }
       }
       if (!(e.ctrlKey || e.metaKey)) return;
+      // Ctrl+] / Ctrl+[: next and previous glyph, as in FontForge.
+      if ((e.key === "]" || e.key === "[") && doc && !inField && !inDialog && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        stepGlyph(e.key === "]" ? 1 : -1);
+        return;
+      }
       const view = VIEWS.find((v) => v.key === key);
       if (view && !e.shiftKey) {
         e.preventDefault();

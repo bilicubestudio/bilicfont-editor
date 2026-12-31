@@ -31,6 +31,20 @@ export function targetGlyphs(): string[] {
   return selection.length ? selection : selectedGlyph ? [selectedGlyph] : [];
 }
 
+/**
+ * View → Next / Prev glyph: in the editor opens the glyph after (or before) the open one in the grid's order,
+ * wrapping round; in the grid moves the selection the same way.
+ */
+export function stepGlyph(by: 1 | -1) {
+  const doc = activeDoc();
+  const names = doc?.grid?.glyphs.map((g) => g.name) ?? [];
+  if (!doc || !names.length) return;
+  const at = names.indexOf(doc.editing ?? useApp.getState().selectedGlyph ?? "");
+  const next = names[at < 0 ? (by > 0 ? 0 : names.length - 1) : (at + by + names.length) % names.length];
+  if (doc.editing) useApp.getState().openGlyph(next);
+  else useApp.setState({ selectedGlyph: next, selection: [next], selectionAnchor: next });
+}
+
 /** Point the selection and the open editor at a glyph's new name, or away from a glyph that is gone. */
 function follow(fontId: string, from: string, to: string | null) {
   const swap = (n: string | null) => (n === from ? to : n);
