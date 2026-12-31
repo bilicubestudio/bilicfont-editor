@@ -9,7 +9,7 @@ import {
   traceContour, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
-import { CORNER_WIDGET_OFFSET, cornerWidgets } from "../../editor/corners";
+import { CORNER_WIDGET_OFFSET, cornerWidgets, widgetAnchor } from "../../editor/corners";
 import { widthMarks } from "../../editor/widthStroke";
 import { RULER, RULER_STEPS, TRANSFORM_TOOLS, css, type Drag, type Pt, type Tool, type View } from "./shared";
 
@@ -394,8 +394,9 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     } else if (sel.size) {
       ctx.lineWidth = 1;
       for (const w of cornerWidgets(contours, sel)) {
-        const x = X(w.at.x) + w.dir.x * CORNER_WIDGET_OFFSET;
-        const y = Y(w.at.y) - w.dir.y * CORNER_WIDGET_OFFSET;
+        const m = widgetAnchor(w);
+        const x = X(m.x) + w.dir.x * CORNER_WIDGET_OFFSET;
+        const y = Y(m.y) - w.dir.y * CORNER_WIDGET_OFFSET;
         ctx.beginPath();
         ctx.arc(x, y, 4.5, 0, Math.PI * 2);
         ctx.fillStyle = c.canvas;

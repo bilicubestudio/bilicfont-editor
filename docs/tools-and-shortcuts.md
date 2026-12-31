@@ -134,6 +134,7 @@ With anchor points selected, the editor bar shows **Convert** (corner, smooth) a
 - **Handles**: show or hide handles (and Tunni lines), so points are easier to pick and move. Hidden handles can't be picked either.
 - **Anchors**: remove the selected anchor points (the shape is kept as far as possible), cut the path at the selected anchor points (each becomes two end points), or connect two selected end points (Ctrl+J).
 - **Corner widget**: with Direct Selection, each selected corner point shows a small circle inside the corner. Drag it into the corner to round all selected corners; the radius shows by the pointer.
+- **Live corners**: a rounded corner stays a corner. Select one of its ends and its widget shows inside the arc: drag it to change the radius, or all the way back to make the corner sharp. After a drag the corner stays selected, so you can carry on. The **Corners** field shows the radius of the selected rounded corners, and **Round** sets a new one. Rounded corners are recognized by their shape (an arc tangent to both sides), so this works on corners rounded earlier and in fonts from elsewhere; circles and ellipses are not taken for corners.
 - **Corners**: type a radius in font units and press Enter (or click Round) to round the selected corner points to that radius.
 
 ## Stroke on open paths

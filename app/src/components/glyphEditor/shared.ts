@@ -24,7 +24,8 @@ export type Drag =
   | { kind: "width"; base: number }
   | { kind: "pen"; sx: number; sy: number; dragging: boolean; outOnly?: boolean }
   // A corner widget dragged into its corner: the selected corners round to `r` (font units) from `base`.
-  | { kind: "cornerRadius"; base: Contour[]; keys: Set<PointKey>; rest: Pt; dir: Pt; k: number; r: number }
+  // Corner widget: `base` has the corners sharp (rounded ones put back), `targets` finds them again after.
+  | { kind: "cornerRadius"; base: Contour[]; keys: Set<PointKey>; targets: { ci: number; x: number; y: number }[]; rest: Pt; dir: Pt; k: number; r0: number; r: number }
   // Width tool: the stroke width at one anchor of an open path; `orig` is the outline before (a point may be added).
   | { kind: "strokeWidth"; ci: number; pi: number; base: Contour[]; orig: Contour[]; at: Pt; w: number; moved: boolean }
   | { kind: "penClose"; sx: number; sy: number; ci: number; base: Contour[]; dragging: boolean }

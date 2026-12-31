@@ -5,7 +5,7 @@ import { loadStroke, openPaths, saveStroke, type StrokeStyle } from "../editor/s
 import { profiled, widthOutline, widthPreview } from "../editor/widthStroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
-import { inkTraps, roundCorners, roundCornersToRadius } from "../editor/corners";
+import { cornerWidgets, inkTraps, liveCorners, roundCorners, setCornerRadius as reroundCorners } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { inkMask, traceMask } from "../editor/trace";
@@ -873,14 +873,34 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   };
 
   /** The Corners field in the editor bar: round the selected corners to a radius in font units. */
+  // The Corners field shows the radius of the rounded corners picked, when they share one.
+  useEffect(() => {
+    if (!sel.size) return;
+    const radii = new Set(liveCorners(contours, sel).map((lc) => lc.r));
+    if (radii.size === 1) setCornerRadius([...radii][0]);
+  }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Buttons in the editor bar leave keyboard focus on the canvas, so tool keys keep working. A number still
+  // being typed is committed first (by blurring its field), so the button acts on it.
+  const keepCanvasFocus = (e: React.MouseEvent) => {
+    const el = e.target as HTMLElement;
+    if (el.closest("input, select")) return;
+    const typing = document.activeElement;
+    if (typing instanceof HTMLInputElement && e.currentTarget.contains(typing)) typing.blur();
+    e.preventDefault();
+  };
+
   const runCornerRadius = (radius: number) => {
-    const r = roundCornersToRadius(contours, sel, radius);
+    // Already that round (say the field just applied it): nothing to do, and no extra undo step.
+    const widgets = cornerWidgets(contours, sel);
+    if (widgets.length && widgets.every((w) => w.r === radius)) return;
+    const r = reroundCorners(contours, sel, Math.max(0, radius));
     if (!r.changed) {
-      useApp.setState({ error: "Select corner points to round. Smooth points are left as they are." });
+      useApp.setState({ error: "Select corner points, or the ends of a rounded corner, to round. Smooth points are left as they are." });
       return;
     }
-    setSel(new Set());
-    commit(r.contours, `Round corners ${radius}`);
+    setSel(r.sel);
+    commit(r.contours, radius > 0 ? `Round corners ${radius}` : "Sharpen corners");
   };
 
   // -- Clipboard: SVG both ways, so shapes travel between glyphs and to and from vector apps ----
@@ -1335,9 +1355,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             role="group"
             aria-label="Selected anchor points"
             // Buttons here don't take the keyboard focus, so tool shortcuts keep reaching the canvas.
-            onMouseDown={(e) => {
-              if (!(e.target as HTMLElement).closest("input")) e.preventDefault();
-            }}
+            onMouseDown={keepCanvasFocus}
           >
             <span className="bar-label">Convert</span>
             <button className="icon" onClick={() => runAction("path.toCorner")} title="Convert selected anchor points to corner: pull their handles in" aria-label="Convert to corner">
@@ -1395,10 +1413,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             className="bar-group"
             role="group"
             aria-label="Stroke on open paths"
-            onMouseDown={(e) => {
-              const el = e.target as HTMLElement;
-              if (!el.closest("input, select")) e.preventDefault();
-            }}
+            onMouseDown={keepCanvasFocus}
           >
             <span className="sep" />
             <span className="bar-label">Stroke</span>

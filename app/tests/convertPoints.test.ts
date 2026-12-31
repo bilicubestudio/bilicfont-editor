@@ -77,3 +77,42 @@ test("corner widgets sit on the bisector of selected corners only", async () => 
   // The corner at the origin is 45 degrees between (100,0) and (100,100): bisector at 22.5 degrees.
   assert.ok(Math.abs(Math.atan2(ws[0].dir.y, ws[0].dir.x) - Math.PI / 8) < 1e-9);
 });
+
+import { cornerWidgets, liveCorners, roundCornersToRadius, setCornerRadius } from "../src/editor/corners.ts";
+import { ellipseContour, rectangleContour } from "../src/editor/geometry.ts";
+
+test("a rounded corner is found again and can be re-rounded or sharpened", () => {
+  const square = [rectangleContour(0, 0, 400, 400)];
+  const corner = square[0].points.findIndex((p) => p.x === 400 && p.y === 400);
+  const rounded = roundCornersToRadius(square, new Set([`0:${corner}` as const]), 50).contours;
+  const lc = liveCorners(rounded);
+  assert.equal(lc.length, 1);
+  assert.deepEqual([Math.round(lc[0].at.x), Math.round(lc[0].at.y), lc[0].r], [400, 400, 50]);
+  const ends = new Set([`0:${lc[0].a}` as const]);
+  assert.equal(cornerWidgets(rounded, ends)[0].r, 50);
+
+  const bigger = setCornerRadius(rounded, ends, 120);
+  const again = liveCorners(bigger.contours);
+  assert.equal(again.length, 1);
+  assert.equal(again[0].r, 120);
+  assert.equal(bigger.sel.size, 2); // both ends stay selected, so the widget stays
+
+  const sharp = setCornerRadius(rounded, ends, 0);
+  assert.equal(sharp.contours[0].points.length, 4);
+  assert.ok(sharp.contours[0].points.some((p) => p.x === 400 && p.y === 400));
+  assert.equal(liveCorners(sharp.contours).length, 0);
+});
+
+test("circles and ellipses are not rounded corners", () => {
+  assert.equal(liveCorners([ellipseContour(0, 0, 300, 300)]).length, 0);
+  assert.equal(liveCorners([ellipseContour(0, 0, 500, 200)]).length, 0);
+});
+
+test("a radius too big for the sides still gives a symmetric, re-editable arc", () => {
+  const box = [rectangleContour(87, -3, 512, 611)];
+  const pi = box[0].points.findIndex((p) => p.x === 512 && p.y === 611);
+  const out = roundCornersToRadius(box, new Set([`0:${pi}` as const]), 400).contours;
+  const lc = liveCorners(out);
+  assert.equal(lc.length, 1);
+  assert.deepEqual([Math.round(lc[0].at.x), Math.round(lc[0].at.y)], [512, 611]);
+});
