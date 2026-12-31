@@ -59,8 +59,10 @@ export interface DrawState {
   otherLayerContours: Contour[];
   /** Other masters of the family, drawn thin behind the outline, with lines to the points that interpolate. */
   masterOutlines: MasterOutline[];
-  /** The other layers of a colour glyph, bottom to top, filled in their colour behind the outline. */
+  /** The layers of a colour glyph, bottom to top: the others filled in their colour behind the outline. */
   colorStack?: StackLayer[];
+  /** Preview shows a colour glyph in colour: its layers in the stack's order, the open one among them. */
+  colorPreview?: boolean;
   /** The glyph's character to outline faintly behind the outline as a size guide, or null for none. */
   sample?: string | null;
   measure: { a: Pt; b: Pt } | null;
@@ -138,12 +140,29 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     }
     ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.beginPath();
-    (data?.componentParts ?? []).forEach((part) => part.forEach((ct) => traceContour(ctx, ct, tx)));
-    s.strokePreview.forEach((ct) => traceContour(ctx, ct, tx));
-    fillOriented(contours.filter(fills)).forEach((ct) => traceContour(ctx, ct, tx));
-    ctx.fillStyle = c.ink;
-    ctx.fill("nonzero");
+    const own = () => {
+      ctx.beginPath();
+      (data?.componentParts ?? []).forEach((part) => part.forEach((ct) => traceContour(ctx, ct, tx)));
+      s.strokePreview.forEach((ct) => traceContour(ctx, ct, tx));
+      fillOriented(contours.filter(fills)).forEach((ct) => traceContour(ctx, ct, tx));
+    };
+    if (s.colorPreview && s.colorStack?.length) {
+      // A colour glyph as it sets in colour: every layer in order, the open one from the editor's outline. The
+      // colour glyph's own outline is only its plain fallback, so with its layers shown it is left out.
+      s.colorStack.forEach((l) => {
+        if (l.current) own();
+        else {
+          ctx.beginPath();
+          l.contours.forEach((ct) => traceContour(ctx, ct, tx));
+        }
+        ctx.fillStyle = l.color ?? c.ink;
+        ctx.fill("nonzero");
+      });
+    } else {
+      own();
+      ctx.fillStyle = c.ink;
+      ctx.fill("nonzero");
+    }
     drawRulers();
     return;
   }
@@ -245,7 +264,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   }
 
   // Sample letter: the character in a system font, the size the glyph grid shows it, outlined in thin grey with no
-  // fill, so it reads as a guide and never as part of the (blue, translucent) shape.
+  // fill, so it reads as a guide and never as part of the translucent shape.
   if (s.sample && !s.preview) {
     ctx.save();
     ctx.font = `${(ascent + descent) * 0.7 * scale}px system-ui, sans-serif`;
@@ -264,6 +283,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.save();
     ctx.globalAlpha = s.preview ? 1 : 0.4;
     s.colorStack.forEach((l) => {
+      if (l.current) return;
       ctx.beginPath();
       l.contours.forEach((ct) => traceContour(ctx, ct, tx));
       ctx.fillStyle = l.color ?? c.ink;

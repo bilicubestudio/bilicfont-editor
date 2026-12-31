@@ -36,3 +36,16 @@ test("a layer glyph knows its colour glyph", () => {
   assert.equal(layerOwner(null, "A.color0"), null);
   assert.deepEqual([...layerGlyphs(info)], ["A.color0", "A.color1"]);
 });
+
+test("a colour glyph is drawn from its layers in the chosen palette", async () => {
+  const { colorParts } = await import("../src/colorLayers.ts");
+  const layers = { A: [{ glyph: "A.color0", color: 0 }, { glyph: "A.color1", color: null }, { glyph: "A.gone", color: 1 }] };
+  const palettes = [["#FF0000FF", "#00FF00FF"], ["#0000FFFF", "#FFFFFF80"]];
+  const paths: Record<string, string> = { "A.color0": "M0 0Z", "A.color1": "M1 1Z" };
+  assert.deepEqual(colorParts(layers, palettes, 1, "A", (n) => paths[n]), [
+    { d: "M0 0Z", fill: "#0000FF" },
+    { d: "M1 1Z", fill: null },
+  ]);
+  assert.deepEqual(colorParts(layers, palettes, 5, "A", (n) => paths[n])?.[0], { d: "M0 0Z", fill: "#FF0000" });
+  assert.equal(colorParts(layers, palettes, 0, "B", (n) => paths[n]), null);
+});

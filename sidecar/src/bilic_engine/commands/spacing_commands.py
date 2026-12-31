@@ -391,7 +391,21 @@ def font_preview(session: Session, fontId: str, text: str, kerning: bool = True)
             x += g.width
             prev = shown
         lines.append({"glyphs": glyphs, "width": x})
+    # Colour glyphs in the text (M16.3): their layers, with the layer glyphs' outlines, so the app can draw them in
+    # their palette colours.
+    from .color_commands import read_colors
+
+    colors = read_colors(font)
+    layers = {}
+    for name in list(paths):
+        stack = [layer for layer in colors["layers"].get(name, []) if layer["glyph"] in font]
+        if stack:
+            layers[name] = stack
+            for layer in stack:
+                if layer["glyph"] not in paths:
+                    paths[layer["glyph"]] = contours_to_svg_path(decomposed_contours(font[layer["glyph"]]))
     return {
         "unitsPerEm": font.em, "ascent": font.ascent, "descent": font.descent,
         "lines": lines, "paths": paths,
+        "colors": {"palettes": colors["palettes"], "layers": layers},
     }

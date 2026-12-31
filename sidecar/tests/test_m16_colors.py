@@ -140,3 +140,15 @@ def test_removing_a_colour_keeps_later_layers_on_their_colour(session):
     call(session, "font.undo", fontId=fid)
     info = call(session, "color.info", fontId=fid)
     assert len(info["palettes"][0]) == 3 and info["layers"]["A"][0]["color"] == 2
+
+
+def test_the_preview_carries_colour_layers_and_their_outlines(session):
+    fid = _font(session)
+    call(session, "color.setPalettes", fontId=fid, palettes=[["#FF0000", "#00FF00"]])
+    call(session, "color.addLayer", fontId=fid, glyph="A", color=1, copyOutline=True)
+    p = call(session, "font.preview", fontId=fid, text="AB")
+    assert p["colors"]["palettes"] == [["#FF0000FF", "#00FF00FF"]]
+    assert p["colors"]["layers"] == {"A": [{"glyph": "A.color0", "color": 1}]}
+    assert p["paths"]["A.color0"].startswith("M")
+    plain = call(session, "font.preview", fontId=fid, text="B")
+    assert plain["colors"]["layers"] == {}

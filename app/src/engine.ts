@@ -283,6 +283,8 @@ export interface Preview {
   descent: number;
   lines: { glyphs: PreviewGlyph[]; width: number }[];
   paths: Record<string, string>;
+  /** Palettes, and the layers of the colour glyphs in the text (their outlines are in `paths`). */
+  colors?: { palettes: string[][]; layers: Record<string, { glyph: string; color: number | null }[]> };
 }
 
 export interface Lookup {

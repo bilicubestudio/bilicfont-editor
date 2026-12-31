@@ -57,3 +57,29 @@ export function layerOwner(info: ColorInfo | null, glyph: string | null): { base
 export function layerGlyphs(info: ColorInfo | null): Set<string> {
   return new Set(info ? Object.values(info.layers).flatMap((s) => s.map((l) => l.glyph)) : []);
 }
+
+/** One filled shape of a colour glyph: its outline (SVG path data) and colour; fill null is the text colour. */
+export interface ColorPart {
+  d: string;
+  fill: string | null;
+}
+
+/**
+ * The shapes that draw `glyph` in colour, bottom to top, or null when it is no colour glyph (draw its own outline):
+ * each layer's outline from `pathOf` in its colour from `palette` (the first palette when there is no such one).
+ */
+export function colorParts(
+  layers: Record<string, { glyph: string; color: number | null }[]> | undefined,
+  palettes: string[][] | undefined,
+  palette: number,
+  glyph: string,
+  pathOf: (name: string) => string | undefined,
+): ColorPart[] | null {
+  const stack = layers?.[glyph];
+  if (!stack?.length) return null;
+  const colors = palettes?.[palette] ?? palettes?.[0] ?? [];
+  return stack.flatMap((l) => {
+    const d = pathOf(l.glyph);
+    return d ? [{ d, fill: l.color === null ? null : cssColor(colors[l.color] ?? "#000000FF") }] : [];
+  });
+}

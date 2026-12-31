@@ -14,6 +14,7 @@ import { centerInWidth, useSpacingDialog } from "./SpacingDialog";
 import { useKernTab } from "./KerningPanel";
 import { exportVariableFont } from "./MastersPanel";
 import { useFontFamily } from "../family";
+import { useColorInfo, useColorView } from "../colorView";
 import { usePalette } from "../palette";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
@@ -64,6 +65,9 @@ export function useMenus(): Menu[] {
   const comb = useEditorBus((s) => s.comb);
   const toggleComb = useEditorBus((s) => s.toggleComb);
   const sample = useEditorBus((s) => s.sample);
+  const colorOn = useColorView((s) => s.on);
+  const colorPalette = useColorView((s) => s.palette);
+  const paletteCount = useColorInfo((s) => (activeId ? s.byFont[activeId]?.palettes.length ?? 0 : 0));
   const toggleSample = useEditorBus((s) => s.toggleSample);
   const glyphPreview = useEditorBus((s) => s.preview);
   const toggleGlyphPreview = useEditorBus((s) => s.togglePreview);
@@ -296,6 +300,18 @@ export function useMenus(): Menu[] {
             { label: "Sample letter", shortcut: label("view.sample"), run: toggleSample, checked: sample },
             { label: "Bounding box", shortcut: label("view.boundingBox"), run: toggleBoundingBox, checked: boundingBox },
             { label: "Glyph preview", shortcut: label("view.preview"), run: toggleGlyphPreview, checked: glyphPreview, disabled: !editorOpen },
+          ],
+        },
+        {
+          label: "Colour glyphs",
+          sub: [
+            { label: "In colour", run: () => useColorView.getState().setOn(!colorOn), checked: colorOn },
+            ...Array.from({ length: paletteCount }, (_, i): Item => ({
+              label: `Palette ${i + 1}`,
+              run: () => useColorView.getState().setPalette(i),
+              checked: colorOn && Math.min(colorPalette, paletteCount - 1) === i,
+              disabled: !colorOn,
+            })),
           ],
         },
         {

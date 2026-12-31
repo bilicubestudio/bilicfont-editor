@@ -8,6 +8,8 @@ import { useApp } from "../store";
 import { useIncompatible } from "../family";
 import { copyGlyphsToClipboard, openAddGlyphs, pasteIntoGlyphs } from "../glyphOps";
 import { sampleText } from "../glyphNames";
+import { colorParts, layerOwner, type ColorPart } from "../colorLayers";
+import { useColorInfo, useColorView } from "../colorView";
 
 function printable(cell: GlyphCell) {
   return sampleText(cell.unicode);
@@ -23,13 +25,17 @@ interface CellProps {
   selected: boolean;
   primary: boolean;
   incompatible: boolean;
+  /** The shapes that draw a colour glyph in its palette colours, or null to draw its outline. */
+  parts: ColorPart[] | null;
+  /** The colour glyph a layer glyph belongs to. */
+  layerOf: string | null;
   onPress: (name: string, e: React.PointerEvent) => void;
   onEnter: (name: string) => void;
   onOpen: (name: string) => void;
   onMenu: (name: string, e: React.MouseEvent) => void;
 }
 
-const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, onPress, onEnter, onOpen, onMenu }: CellProps) {
+const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, parts, layerOf, onPress, onEnter, onOpen, onMenu }: CellProps) {
   // Square viewBox one em tall, centred on the advance width, y flipped (font units are y-up).
   const em = grid.ascent + grid.descent;
   const x0 = cell.width / 2 - em / 2;
@@ -44,7 +50,7 @@ const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, o
       onContextMenu={(e) => onMenu(cell.name, e)}
       onKeyDown={(e) => e.key === "Enter" && onOpen(cell.name)}
       aria-pressed={selected}
-      title={`${cell.name} ${codepoint(cell.unicode)}, width ${cell.width}${incompatible ? "\nDoes not match every master (see Masters)" : ""}`}
+      title={`${cell.name} ${codepoint(cell.unicode)}, width ${cell.width}${layerOf ? `\nA colour layer of ${layerOf}` : ""}${incompatible ? "\nDoes not match every master (see Masters)" : ""}`}
     >
       <span className="glyph-caption">
         <span className="char">{printable(cell) ?? ""}</span>
@@ -54,7 +60,14 @@ const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, o
         <line className="baseline" x1={x0} x2={x0 + em} y1={0} y2={0} />
         <line className="advance" x1={0} x2={0} y1={-grid.ascent} y2={grid.descent} />
         <line className="advance" x1={cell.width} x2={cell.width} y1={-grid.ascent} y2={grid.descent} />
-        {cell.svgPath ? (
+        {parts?.length ? (
+          // A colour glyph: its layers bottom to top, each in its palette colour (no fill: the text colour).
+          <g transform="scale(1,-1)">
+            {parts.map((p, i) => (
+              <path key={i} d={p.d} style={p.fill ? { fill: p.fill } : undefined} />
+            ))}
+          </g>
+        ) : cell.svgPath ? (
           <path d={cell.svgPath} transform="scale(1,-1)" />
         ) : printable(cell) ? (
           // An empty glyph shows its character faintly, standing on the baseline, so the set reads at a glance.
@@ -112,6 +125,21 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
   const selection = useApp((s) => s.selection);
   const primary = useApp((s) => s.selectedGlyph);
   const incompatible = useIncompatible(grid?.fontId);
+  const colorOn = useColorView((s) => s.on);
+  const palette = useColorView((s) => s.palette);
+  const info = useColorInfo((s) => (grid ? s.byFont[grid.fontId] : undefined));
+  const changes = useApp((s) => (grid ? s.docs[grid.fontId]?.changes ?? 0 : 0));
+  useEffect(() => {
+    if (grid) useColorInfo.getState().load(grid.fontId);
+  }, [grid?.fontId, changes]);
+  // Each colour glyph's shapes, from the layer glyphs' outlines in the grid, and each layer glyph's colour glyph.
+  const colored = useMemo(() => {
+    const parts = new Map<string, ColorPart[] | null>();
+    if (!grid || !info || !colorOn) return parts;
+    const pathOf = new Map(grid.glyphs.map((g) => [g.name, g.svgPath]));
+    for (const base of Object.keys(info.layers)) parts.set(base, colorParts(info.layers, info.palettes, palette, base, (n) => pathOf.get(n)));
+    return parts;
+  }, [grid, info, colorOn, palette]);
   const setGridSelection = useApp((s) => s.setGridSelection);
   const selected = useMemo(() => new Set(selection), [selection]);
   // A drag across cells: where it started, the selection before it, and whether Ctrl adds to that.
@@ -252,6 +280,8 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
               selected={selected.has(cell.name)}
               primary={cell.name === primary && selection.length > 1}
               incompatible={incompatible.has(cell.name)}
+              parts={colored.get(cell.name) ?? null}
+              layerOf={info ? (layerOwner(info, cell.name)?.base ?? null) : null}
               onPress={onPress}
               onEnter={onEnter}
               onOpen={onOpen}

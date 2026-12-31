@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { engine, type ColorInfo, type History } from "../engine";
 import { cssColor, joinColor, layerOwner, splitColor, withColor, withNewColor, withNewPalette, withoutPalette } from "../colorLayers";
 import { useApp, type OpenDoc } from "../store";
+import { useColorInfo, useColorView } from "../colorView";
 import NumberField from "./NumberField";
 
 const NEW_COLOR = "#E0533DFF";
@@ -13,16 +14,15 @@ export function ColorsPanel({ doc, selectedGlyph }: { doc: OpenDoc; selectedGlyp
   const fontId = doc.summary.id;
   const run = useApp((s) => s.run);
   const setHistory = useApp((s) => s.setHistory);
-  const [info, setInfo] = useState<ColorInfo | null>(null);
-  const [palette, setPalette] = useState(0);
+  // The palettes and layers are shared with the grid and the editor; the palette shown here is the one they use.
+  const info = useColorInfo((s) => s.byFont[fontId] ?? null);
+  const setInfo = (i: ColorInfo) => useColorInfo.getState().put(fontId, i);
+  const palette = useColorView((s) => s.palette);
+  const setPalette = useColorView((s) => s.setPalette);
   const [picked, setPicked] = useState<number | null>(null);
 
   useEffect(() => {
-    let live = true;
-    engine.colorInfo(fontId).then((i) => live && setInfo(i)).catch(() => live && setInfo(null));
-    return () => {
-      live = false;
-    };
+    useColorInfo.getState().load(fontId);
   }, [fontId, doc.changes]);
 
   const apply = (label: string, task: () => Promise<ColorInfo & { history: History }>) =>
@@ -50,7 +50,7 @@ export function ColorsPanel({ doc, selectedGlyph }: { doc: OpenDoc; selectedGlyp
         <div className="colors-head">
           <span className="dock-sub">Palette</span>
           {palettes.length ? (
-            <select value={shown} onChange={(e) => setPalette(Number(e.target.value))} aria-label="Palette shown">
+            <select value={shown} onChange={(e) => setPalette(Number(e.target.value))} aria-label="Palette shown" title="The palette colour glyphs are shown in">
               {palettes.map((_, i) => (
                 <option key={i} value={i}>
                   Palette {i + 1}

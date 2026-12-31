@@ -24,6 +24,7 @@ import { DockPortals } from "../dock/DockPortals";
 import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { MasterSwitch, stepMaster, useMasterOutlines } from "./glyphEditor/masters";
 import { useColorStack } from "./glyphEditor/colorStack";
+import { useColorView } from "../colorView";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
@@ -750,6 +751,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   // -- drawing ------------------------------------------------------------------
   const masterOutlines = useMasterOutlines(fontId, glyphName, contours, mastersShown && layer === "Fore");
   const colorStack = useColorStack(fontId, glyphName);
+  const colorPreview = useColorView((s) => s.on);
   const otherLayerContours = useMemo(
     () => (data ? Object.entries(data.otherLayers).flatMap(([, cs]) => cs) : []),
     [data],
@@ -764,7 +766,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
     });
   });
 
