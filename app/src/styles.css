@@ -8,6 +8,7 @@
   --canvas: #ffffff;       /* working area */
   --ink: #1c1c1c;
   --path: #1c1c1c;         /* the outline being edited */
+  --stroke-edge: #616161;  /* the thin edge of a stroke preview */
   --muted: #616161;
   --faint: #8f8f8f;
   --rule: #cccccc;         /* panel borders */
@@ -56,6 +57,7 @@
   --canvas: #262626;
   --ink: #e6e6e6;
   --path: #a6c8ff;         /* light blue, bright against the blue fill */
+  --stroke-edge: #86aeee;
   --muted: #a8a8a8;
   --faint: #7a7a7a;
   --rule: #1c1c1c;

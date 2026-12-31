@@ -96,7 +96,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const c = {
     canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
-    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), path: css("--path"), advance: css("--advance"), widthHandle: css("--width-handle"), zone: css("--zone"), chrome: css("--chrome"),
+    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), path: css("--path"), strokeEdge: css("--stroke-edge"), advance: css("--advance"), widthHandle: css("--width-handle"), zone: css("--zone"), chrome: css("--chrome"),
     ref: css("--reference"), danger: css("--error-ink"),
   };
   const { scale, ox, oy } = view;
@@ -263,7 +263,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.fillStyle = c.fill;
     ctx.fill("nonzero");
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = c.muted;
+    ctx.strokeStyle = c.strokeEdge;
     ctx.lineWidth = 0.75;
     ctx.stroke();
   }
