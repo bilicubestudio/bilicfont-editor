@@ -505,7 +505,8 @@ function nearest<T extends { at: Pt; r: number }>(arcs: T[], at: Pt): T | undefi
   let bestD = Infinity;
   for (const arc of arcs) {
     const d = len(sub(arc.at, at));
-    if (d < bestD && d <= Math.max(3, 0.25 * arc.r)) [best, bestD] = [arc, d];
+    // Between curves the arc's tangents meet away from the old corner, further the bigger the radius.
+    if (d < bestD && d <= Math.max(3, 0.6 * arc.r)) [best, bestD] = [arc, d];
   }
   return best;
 }

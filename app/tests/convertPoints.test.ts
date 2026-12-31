@@ -137,3 +137,19 @@ test("a corner between curves, beside a circle's arc, stays a live corner after 
   assert.equal(again.length, 1);
   assert.ok(again[0].r > lc[0].r, `bigger radius, got ${again[0].r}`);
 });
+
+test("a sharp corner of a teardrop keeps its widget however far it is rounded", async () => {
+  const { prepareCorners, cornerSelection } = await import("../src/editor/corners.ts");
+  const drop: Contour[] = [{ closed: true, points: [
+    { x: 180, y: 700, type: "curve", smooth: false },
+    { x: 320, y: 650 }, { x: 460, y: 560 }, { x: 460, y: 450, type: "curve", smooth: true },
+    { x: 460, y: 300 }, { x: 300, y: 270 }, { x: 220, y: 280, type: "curve", smooth: true },
+    { x: 100, y: 300 }, { x: 60, y: 420 }, { x: 90, y: 470, type: "curve", smooth: true },
+    { x: 150, y: 560 }, { x: 200, y: 640 },
+  ] }];
+  const { base, keys, targets } = prepareCorners(drop, new Set(["0:0" as const]));
+  for (const r of [5, 15, 30, 50]) {
+    const out = roundCornersToRadius(base, keys, r).contours;
+    assert.ok(cornerSelection(out, targets).size === 2, `radius ${r}: the rounded corner stays selected`);
+  }
+});
