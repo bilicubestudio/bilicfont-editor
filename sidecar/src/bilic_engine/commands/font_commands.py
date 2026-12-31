@@ -171,9 +171,11 @@ def font_save(session: Session, fontId: str, path: str | None = None) -> dict[st
     fontId=Param(str), path=Param(str, True, "absolute output path"),
     autohint=Param(bool, False, "default false"),
     round=Param(bool, False, "round coordinates to integers, default true"),
+    correctDirection=Param(bool, False, "turn every contour the way its nesting asks (outlines out, counters in), so "
+                           "shapes drawn the other way don't cut holes where they overlap; default true"),
 )
 def font_export(session: Session, fontId: str, path: str, autohint: bool = False,
-                round: bool = True) -> dict[str, Any]:
+                round: bool = True, correctDirection: bool = True) -> dict[str, Any]:
     # FontForge's 'no-hints' flag writes unreadable fonts (20251009), so hints already in
     # the font are always written; autohint replaces them with fresh ones.
     entry = session.get(fontId)
@@ -190,8 +192,15 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     flags = ["opentype"]
     if round:
         flags.append("round")
-    # Stroke skeletons not yet expanded are left out of the exported font, then put back.
+    # Stroke skeletons not yet expanded are left out of the exported font, and with correctDirection every contour is
+    # turned the way its nesting asks; the glyphs are put back as they were afterwards, so the font itself is unchanged.
     held = _hold_skeletons(session.fontforge, font)
+    skipped = sorted(held)
+    if correctDirection:
+        for g in font.glyphs():
+            if any(c.closed for c in g.foreground):
+                held.setdefault(g.glyphname, g.foreground.dup())
+                g.foreground = _orient_by_nesting(session.fontforge, g.foreground)
     try:
         font.generate(path, flags=tuple(flags))
     except OSError as exc:
@@ -203,8 +212,38 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     return {
         "fontId": entry.id, "path": path, "format": ext[1:],
         "size": os.path.getsize(path) if os.path.isfile(path) else None,
-        "skippedSkeletons": sorted(held),
+        "skippedSkeletons": skipped,
     }
+
+
+def _orient_by_nesting(ff, layer):
+    """A copy of the layer with each closed contour turned the way its nesting asks: one wholly inside an odd number of
+    others is a counter (counter-clockwise), every other one an outline (clockwise, PostScript's way). Unlike
+    FontForge's correctDirection, shapes that only overlap are both outlines, so the overlap stays filled."""
+    polys = [[(p.x, p.y) for p in c] if c.closed and len(c) >= 3 else None for c in layer]
+
+    def inside(poly, x, y):
+        hit = False
+        j = len(poly) - 1
+        for i in range(len(poly)):
+            (xi, yi), (xj, yj) = poly[i], poly[j]
+            if (yi > y) != (yj > y) and x < xi + (y - yi) * (xj - xi) / (yj - yi):
+                hit = not hit
+            j = i
+        return hit
+
+    out = ff.layer()
+    out.is_quadratic = layer.is_quadratic
+    for ci, c in enumerate(layer):
+        c = c.dup()
+        poly = polys[ci]
+        if poly:
+            depth = sum(1 for oi, o in enumerate(polys)
+                        if oi != ci and o and all(inside(o, x, y) for x, y in poly))
+            if c.isClockwise() != (depth % 2 == 0):
+                c.reverseDirection()
+        out += c
+    return out
 
 
 def _hold_skeletons(ff, font) -> dict[str, Any]:

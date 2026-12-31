@@ -47,3 +47,48 @@ def test_export_leaves_skeletons_out_and_keeps_them_in_the_font(session, tmp_pat
     assert xs == [400, 500]
     # The skeleton is back in the font being edited.
     assert [c.get("stroke") for c in call(session, "glyph.get", fontId=fid, name="O")["contours"]] == [True, None]
+
+
+def test_export_corrects_direction_and_leaves_the_font_as_drawn(session, tmp_path):
+    """Two overlapping shapes drawn opposite ways: the exported font turns them the same way, so the overlap stays
+    filled; the font being edited keeps them as drawn."""
+    fid = call(session, "font.new")["id"]
+    call(session, "font.addGlyphs", fontId=fid, unicodes=[68])
+    other = [{"x": 150, "y": 150, "type": "line"}, {"x": 450, "y": 150, "type": "line"},
+             {"x": 450, "y": 450, "type": "line"}, {"x": 150, "y": 450, "type": "line"}]  # the other way round
+    call(session, "glyph.setOutline", fontId=fid, name="D", contours=[
+        {"closed": True, "points": SQUARE}, {"closed": True, "points": other}])
+
+    def turns(contours):
+        out = []
+        for c in contours:
+            r = [p for p in c["points"] if "type" in p]
+            a = sum(p["x"] * r[(i + 1) % len(r)]["y"] - r[(i + 1) % len(r)]["x"] * p["y"] for i, p in enumerate(r))
+            out.append(a > 0)
+        return out
+
+    drawn = turns(call(session, "glyph.get", fontId=fid, name="D")["contours"])
+    assert drawn[0] != drawn[1]
+    out = str(tmp_path / "dir.otf")
+    call(session, "font.export", fontId=fid, path=out)
+    exported = turns(call(session, "glyph.get", fontId=call(session, "font.open", path=out)["id"], name="D")["contours"])
+    assert len(exported) == 2 and exported[0] == exported[1]
+    assert turns(call(session, "glyph.get", fontId=fid, name="D")["contours"]) == drawn
+
+
+def test_export_keeps_a_counter_a_counter(session, tmp_path):
+    fid = call(session, "font.new")["id"]
+    call(session, "font.addGlyphs", fontId=fid, unicodes=[79])
+    hole = [{"x": 100, "y": 100, "type": "line"}, {"x": 100, "y": 200, "type": "line"},
+            {"x": 200, "y": 200, "type": "line"}, {"x": 200, "y": 100, "type": "line"}]  # drawn the same way as SQUARE
+    call(session, "glyph.setOutline", fontId=fid, name="O", contours=[
+        {"closed": True, "points": SQUARE}, {"closed": True, "points": hole}])
+    out = str(tmp_path / "o.otf")
+    call(session, "font.export", fontId=fid, path=out)
+    exported = call(session, "glyph.get", fontId=call(session, "font.open", path=out)["id"], name="O")["contours"]
+
+    def turn(c):
+        r = [p for p in c["points"] if "type" in p]
+        return sum(p["x"] * r[(i + 1) % len(r)]["y"] - r[(i + 1) % len(r)]["x"] * p["y"] for i, p in enumerate(r)) > 0
+
+    assert len(exported) == 2 and turn(exported[0]) != turn(exported[1])
