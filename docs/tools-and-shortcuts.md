@@ -27,6 +27,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Knife | `C` | Drag across shapes to cut them into closed pieces; Alt for a straight cut, Alt+Shift snaps to 45°. Closed shapes only: an open path (drawn as a line, unfilled) is left alone with a note. | M9 ✅ |
 | Eraser | `Shift+E` | Drag over a shape to erase that part; `[` and `]` change the brush size, Shift for a straight line. Closed shapes only, as with the Knife. | M9 ✅ |
 | Point Reduce Brush | `Shift+B` | Brush over points to remove the ones the shape doesn't need, with a live preview. The curves are refitted to the original outline within the Tolerance set in the bar above the canvas (font units); corners, extrema and open ends stay. `[` and `]` change the brush size. | M9 ✅ |
+| Width | `Shift+W` | Drag across an open path to set the stroke width at that point; between width points the width changes evenly. Alt+click a width point to remove it. See *Stroke on open paths*. | M13 ✅ |
 | Measure | `I` | Drag to read distance, angle, dx and dy. Every crossing with the outline is marked and the length between crossings is shown, so a line across a stem reads its thickness. Shift snaps to 45°; the measurement stays until the next one, Esc or another tool. | M9 ✅ |
 | Pencil | `N` | Draw freehand; the stroke becomes clean curves with points on the extremes and sharp turns kept as corners. End near the start to close the shape. Start or end on an end of an open path to carry it on; ending on its other end closes it, ending on another open path joins the two. Smoothing (top bar, in screen pixels) sets how closely the curves follow the stroke. | M10 ✅, continue M12 |
 | Brush | `B` | Paint a filled shape: the stroke is smoothed like a pencil stroke and outlined at the brush Size (font units) with round ends. Shapes it overlaps join it; hold Alt as you let go to keep it apart. `[` and `]` step the size. | M10 ✅ |
@@ -143,3 +144,7 @@ While the glyph has open paths, or the Pen or Pencil is active, the editor bar s
 - **Nib**: Round, Flat (a broad calligraphy pen: thick and thin strokes) or Oval. Flat and Oval add **Angle** (degrees) and **Thickness %** (the thin stroke as a share of the width).
 - **Preview** shows the stroke on every open path while you draw and edit it; the path stays editable.
 - **Expand** turns the stroke into outlines: the selected open paths, or all of them when none is selected.
+
+### Width tool (Shift+W)
+
+Drag across an open path to set the stroke width there: on an anchor, or anywhere along the path (an anchor is added). Between width points the width changes evenly along the path; an end without one takes the bar's **Width**. Alt+click a width point to remove it. Widths are kept in the font file (as point names), so they survive saving and undo. A path with width points is stroked with a round pen; **Expand** turns it into a smooth closed outline.

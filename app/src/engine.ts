@@ -50,6 +50,8 @@ export interface OutlinePoint {
   /** On-curve points only; off-curve (handle) points have no type. */
   type?: "move" | "line" | "curve" | "qcurve";
   smooth?: boolean;
+  /** Width tool: the stroke width at this on-curve point, font units. */
+  w?: number;
 }
 
 export interface Contour {

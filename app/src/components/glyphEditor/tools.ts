@@ -2,7 +2,7 @@
 import {
   Circle, CircleMinus, CirclePlus, FlipHorizontal2, Hand, MousePointer2, PenTool, RotateCw, Scale3d,
   Scaling, Spline, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, ZoomIn,
-  Slice, Ruler, Brush, Eraser, Pencil, Paintbrush, Combine,
+  Slice, Ruler, Brush, Eraser, Pencil, Paintbrush, Combine, UnfoldHorizontal,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   type LucideIcon,
 } from "lucide-react";
@@ -21,6 +21,7 @@ export const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon:
   { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
   { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it; start or end on the end of an open path to carry it on", Icon: Pencil },
   { id: "brush", group: "pen", name: "Brush", hint: "paint a filled shape at the brush size; overlapping shapes join it (hold Alt as you let go to keep it apart). [ and ] change the size", Icon: Paintbrush },
+  { id: "width", group: "pen", name: "Width", hint: "drag across an open path to set the stroke width there; between width points it changes evenly. Alt+click a width point to remove it", Icon: UnfoldHorizontal },
   { id: "shapeBuilder", group: "shape", name: "Shape Builder", hint: "drag across the areas of overlapping shapes to join them; hold Alt to delete areas. Works on the selected shapes, or all of them", Icon: Combine },
   { id: "rectangle", group: "shape", name: "Rectangle", hint: "drag; Shift for a square, Alt from the center", Icon: Square },
   { id: "ellipse", group: "shape", name: "Ellipse", hint: "drag; Shift for a circle, Alt from the center", Icon: Circle },

@@ -105,6 +105,37 @@ const onMouseDown = (e: React.MouseEvent) => {
     setDrag({ kind: "guide", scope: "glyph", index: -1, at });
     return;
   }
+  // Width tool: grab an anchor of an open path, or a spot on one (a point is added there), and drag across it.
+  if (tool === "width") {
+    let pick: { ci: number; pi: number; base: Contour[] } | null = null;
+    if (hit && !contours[hit[0]].closed && isOn(contours[hit[0]].points[hit[1]])) pick = { ci: hit[0], pi: hit[1], base: contours };
+    if (!pick) {
+      let best: { ci: number; node: number; t: number; dist: number } | null = null;
+      contours.forEach((c, ci) => {
+        if (c.closed || c.points.length < 2) return;
+        const n = nearestOnContour(c, f.x, f.y);
+        if (n && n.dist * view.scale <= HIT && (!best || n.dist < best.dist)) best = { ci, ...n };
+      });
+      if (best) {
+        const b = best as { ci: number; node: number; t: number };
+        const r = addAnchor(contours, b.ci, b.node, b.t);
+        pick = { ci: b.ci, pi: r.point, base: r.contours };
+      }
+    }
+    if (!pick) return;
+    const p = pick.base[pick.ci].points[pick.pi];
+    if (e.altKey) {
+      if (p.w) {
+        const next = clone(pick.base);
+        delete next[pick.ci].points[pick.pi].w;
+        commit(next, "Remove width point");
+      }
+      return;
+    }
+    setContours(pick.base);
+    setDrag({ kind: "strokeWidth", ...pick, orig: contours, at: { x: p.x, y: p.y }, w: p.w ?? 0, moved: false });
+    return;
+  }
   // Drag a corner widget (Direct Selection) to round the selected corners.
   if (tool === "direct" && sel.size && !e.shiftKey) {
     for (const w of cornerWidgets(contours, sel)) {
@@ -455,6 +486,14 @@ const onMouseMove = (e: React.MouseEvent) => {
     case "width":
       setWidth(Math.max(0, Math.round(f.x)));
       break;
+    case "strokeWidth": {
+      const w = Math.max(1, Math.round(2 * Math.hypot(f.x - drag.at.x, f.y - drag.at.y)));
+      const next = clone(drag.base);
+      next[drag.ci].points[drag.pi].w = w;
+      setContours(next);
+      setDrag({ ...drag, w, moved: true });
+      break;
+    }
     case "cornerRadius": {
       // Along the bisector, in font units: how far the arc's middle has moved into the corner.
       const along = ((sx - drag.rest.x) * drag.dir.x - (sy - drag.rest.y) * drag.dir.y) / view.scale;
@@ -562,6 +601,9 @@ const onMouseUp = (e: React.MouseEvent) => {
     runCut(drag.points);
   } else if (drag.kind === "penClose") {
     commit(contours, "Close contour");
+  } else if (drag.kind === "strokeWidth") {
+    if (drag.moved) commit(contours, "Width");
+    else setContours(drag.orig); // a click without a drag leaves no stray point
   } else if (drag.kind === "cornerRadius") {
     if (drag.r) {
       setSel(new globalThis.Set());

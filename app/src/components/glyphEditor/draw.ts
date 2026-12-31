@@ -10,6 +10,7 @@ import {
 } from "../../editor/geometry";
 import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
 import { CORNER_WIDGET_OFFSET, cornerWidgets } from "../../editor/corners";
+import { widthMarks } from "../../editor/widthStroke";
 import { RULER, RULER_STEPS, TRANSFORM_TOOLS, css, type Drag, type Pt, type Tool, type View } from "./shared";
 
 type Summary = OpenDoc["summary"];
@@ -56,6 +57,8 @@ export interface DrawState {
   handlesShown: boolean;
   /** The stroke on open paths, as outlines, drawn under them. */
   strokePreview: Contour[];
+  /** The stroke width from the editor bar: what ends without a width point get. */
+  strokeWidth: number;
   combOn: boolean;
   combScale: number;
   refPoint: Pt | null;
@@ -349,6 +352,37 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       }
     });
   });
+
+  // Width tool: a bar across the path at every anchor, as wide as the stroke there; set ones are solid.
+  if (tool === "width") {
+    ctx.lineWidth = 1;
+    contours.forEach((ct) => {
+      if (ct.closed || ct.points.length < 2) return;
+      for (const m of widthMarks(ct, s.strokeWidth)) {
+        const r = m.w / 2;
+        const a = { x: X(m.at.x + m.n.x * r), y: Y(m.at.y + m.n.y * r) };
+        const b = { x: X(m.at.x - m.n.x * r), y: Y(m.at.y - m.n.y * r) };
+        ctx.strokeStyle = m.own ? c.select : c.muted;
+        ctx.setLineDash(m.own ? [] : [3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (const q of [a, b]) {
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, 3, 0, Math.PI * 2);
+          ctx.fillStyle = m.own ? c.select : c.canvas;
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    });
+    if (drag?.kind === "strokeWidth" && hover) {
+      ctx.fillStyle = c.select;
+      ctx.fillText(`Width ${drag.w}`, hover.sx + 12, hover.sy - 8);
+    }
+  }
 
   // Corner widgets (Direct Selection): drag one into its corner to round the selected corners.
   if (tool === "direct" && (!drag || drag.kind === "cornerRadius")) {

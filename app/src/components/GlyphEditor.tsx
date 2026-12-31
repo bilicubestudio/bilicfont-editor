@@ -2,6 +2,7 @@ import { CircleMinus, EyeOff, Link, Scissors, Spline } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { loadStroke, openPaths, saveStroke, type StrokeStyle } from "../editor/stroke";
+import { profiled, widthOutline, widthPreview } from "../editor/widthStroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { inkTraps, roundCorners, roundCornersToRadius } from "../editor/corners";
@@ -633,7 +634,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, strokePreview, combOn, combScale, refPoint, guides, regionAt, regionsAlong
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, refPoint, guides, regionAt, regionsAlong
     });
   });
 
@@ -661,20 +662,26 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const strokeAsk = useRef(0);
   useEffect(() => {
     const ask = ++strokeAsk.current;
-    if (!strokeStyle.preview || !openIdx.length) {
+    if (!(strokeStyle.preview || tool === "width") || !openIdx.length) {
       setStrokePreview([]);
       return;
     }
-    const open = openIdx.map((i) => contours[i]);
     const { width, cap, join, nib, angle, ratio } = strokeStyle;
+    // Paths with width points are stroked here, at once (round pen); the rest by the engine.
+    const local = openIdx.flatMap((i) => (profiled(contours[i]) ? [widthPreview(contours[i], width, cap)!] : []));
+    const open = openIdx.map((i) => contours[i]).filter((c) => !profiled(c));
+    if (!open.length) {
+      setStrokePreview(local);
+      return;
+    }
     const t = window.setTimeout(() => {
       engine
         .strokeOutline(open, width, { cap, join, nib, angle, ratio })
-        .then((r) => ask === strokeAsk.current && setStrokePreview(r.contours))
-        .catch(() => ask === strokeAsk.current && setStrokePreview([]));
+        .then((r) => ask === strokeAsk.current && setStrokePreview([...local, ...r.contours]))
+        .catch(() => ask === strokeAsk.current && setStrokePreview(local));
     }, 90);
     return () => window.clearTimeout(t);
-  }, [contours, openIdx, strokeStyle]);
+  }, [contours, openIdx, strokeStyle, tool]);
 
   /** Expand: the stroke becomes outlines, on the selected open paths or, with none selected, on all of them. */
   const expandStroke = () => {
@@ -685,9 +692,23 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     const { width, join, cap, nib, angle, ratio } = strokeStyle;
+    // Paths with width points become outlines here (in place, so indices hold), then lose their overlaps in the
+    // engine; the others the engine strokes as a whole.
+    const varied = target.filter((i) => profiled(contours[i]));
+    const plain = target.filter((i) => !profiled(contours[i]));
+    let next = contours;
+    if (varied.length) {
+      next = contours.map((c, i) => (varied.includes(i) ? (widthOutline(c, width, cap) ?? c) : c));
+      commit(next, "Expand stroke");
+    }
     commitChain.current = commitChain.current.then(async () => {
       try {
-        const g = await engine.outlineStroke(fontId, glyphName, width, join, target, layer, { cap, nib, angle, ratio });
+        let g: GlyphData | null = null;
+        if (varied.length) g = await engine.pathOp(fontId, glyphName, "removeOverlap", { contours: varied, layer });
+        // removeOverlap moves its results to the end: the plain paths before them shift down.
+        const shifted = plain.map((i) => i - varied.filter((v) => v < i).length);
+        if (shifted.length) g = await engine.outlineStroke(fontId, glyphName, width, join, shifted, layer, { cap, nib, angle, ratio });
+        if (!g) return;
         setData(g);
         setContours(g.contours);
         setHistory(fontId, g.history);
@@ -1223,7 +1244,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     : effTool === "knife" ? cur.knife
     : effTool === "pencil" ? cur.pencil
     : effTool === "shapeBuilder" ? cur.builder(altDown)
-    : effTool === "measure" ? cur.crosshair
+    : effTool === "measure" || effTool === "width" ? cur.crosshair
     : effTool === "eraser" || effTool === "pointReduce" || effTool === "brush" ? "none"
     : effTool === "freeTransform" ? freeTransformCursor()
     : effTool === "rotate" || effTool === "reflect" || effTool === "scale" ? (selBox ? cur.crosshair : cur.selection)
@@ -1369,7 +1390,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             <button onClick={() => runCornerRadius(cornerRadius)} title={`Round the selected corners to radius ${cornerRadius}`}>Round</button>
           </span>
         ) : null}
-        {openIdx.length || tool === "pen" || tool === "pencil" ? (
+        {openIdx.length || tool === "pen" || tool === "pencil" || tool === "width" ? (
           <span
             className="bar-group"
             role="group"

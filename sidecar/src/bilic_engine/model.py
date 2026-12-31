@@ -67,8 +67,26 @@ def contour_to_dict(contour) -> dict[str, Any]:
                 kind = "line" if prev.on_curve else on_curve_type
             entry["type"] = kind
             entry["smooth"] = False if is_open_end else _is_smooth(prev, p, points[(i + 1) % n])
+            w = _width_of(p)
+            if w is not None:
+                entry["w"] = w
         out.append(entry)
     return {"closed": closed, "points": out}
+
+
+WIDTH_PREFIX = "w:"
+
+
+def _width_of(p) -> float | None:
+    """A stroke width the Width tool set at this point, kept in the point's name ("w:40") so files and undo keep it."""
+    name = getattr(p, "name", None) or ""
+    if not name.startswith(WIDTH_PREFIX):
+        return None
+    try:
+        w = float(name[len(WIDTH_PREFIX):])
+    except ValueError:
+        return None
+    return _num(w) if w > 0 else None
 
 
 def glyph_to_dict(glyph, layer: str | int = "Fore") -> dict[str, Any]:
@@ -297,7 +315,11 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
     contour = ff.contour()
     contour.is_quadratic = source_quadratic
     for p in points:
-        contour += ff.point(p["x"], p["y"], "type" in p)
+        pt = ff.point(p["x"], p["y"], "type" in p)
+        w = p.get("w")
+        if "type" in p and isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0:
+            pt.name = f"{WIDTH_PREFIX}{_num(round(float(w), 2))}"
+        contour += pt
     contour.closed = closed
     if source_quadratic != quadratic:
         contour.is_quadratic = quadratic
