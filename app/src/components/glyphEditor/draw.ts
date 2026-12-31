@@ -636,7 +636,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       ctx.setLineDash([]);
     });
   }
-  if ((tool === "eraser" || tool === "pointReduce" || tool === "brush") && cursor && !spaceDown) {
+  if ((tool === "eraser" || tool === "pointReduce" || tool === "smooth" || tool === "brush") && cursor && !spaceDown) {
     ctx.strokeStyle = c.select;
     ctx.lineWidth = 1;
     ctx.beginPath();

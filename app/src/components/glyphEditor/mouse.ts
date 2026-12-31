@@ -12,6 +12,7 @@ import {
   IDENTITY, moveOffset, scissorsAt, type RepeatTransform,
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
+import { smoothPoints } from "../../editor/smooth";
 import { useEditorBus } from "../../editorBus";
 import { CORNER_WIDGET_OFFSET, cornerSelection, cornerWidgets, prepareCorners, roundCornersToRadius, widgetAnchor } from "../../editor/corners";
 import { boxCenter, hitTransformBox, snapReference, type Box, type Transform } from "../../editor/transform";
@@ -82,6 +83,8 @@ export interface MouseContext {
   transformFor: (d: Extract<Drag, { kind: "transform" }>, f: Pt, e: React.MouseEvent) => Transform | null;
   brushPoints: (base: Contour[], ax: number, ay: number, sx: number, sy: number, picked: globalThis.Set<PointKey>) => globalThis.Set<PointKey>;
   commit: (next: Contour[], label: string) => void;
+  /** How far, in font units, the Smooth tool may move the outline. */
+  smoothTol: number;
   /** Keep a finished move or transform for Repeat transform. */
   remember: (t: RepeatTransform) => void;
   /** The transform the current box drag would make, kept for `remember` when it ends. */
@@ -97,8 +100,12 @@ export interface MouseContext {
 
 export function createMouseHandlers(ctx: MouseContext) {
   const {
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
   } = ctx;
+
+  // The Point Reduce and Smooth brushes: what the outline becomes with the points swept so far.
+  const brushed = (base: Contour[], picked: globalThis.Set<PointKey>) =>
+    tool === "smooth" ? smoothPoints(base, picked, smoothTol) : reducePoints(base, picked, reduceTol);
 
   // The reference point snaps to the selection box's corners, edge middles and centre, and to the outline's anchors.
   const refSnap = (p: Pt): Pt =>
@@ -223,12 +230,12 @@ const onMouseDown = (e: React.MouseEvent) => {
     return;
   }
 
-  if (tool === "pointReduce") {
+  if (tool === "pointReduce" || tool === "smooth") {
     setPen(NO_PEN);
     setSel(new Set());
     const picked = brushPoints(contours, sx, sy, sx, sy, new Set());
     setDrag({ kind: "reduce", base: contours, picked, sx, sy });
-    setContours(reducePoints(contours, picked, reduceTol));
+    setContours(brushed(contours, picked));
     return;
   }
 
@@ -568,7 +575,7 @@ const onMouseMove = (e: React.MouseEvent) => {
     case "reduce": {
       const picked = brushPoints(drag.base, drag.sx, drag.sy, sx, sy, drag.picked);
       setDrag({ ...drag, picked, sx, sy });
-      if (picked.size !== drag.picked.size) setContours(reducePoints(drag.base, picked, reduceTol));
+      if (picked.size !== drag.picked.size) setContours(brushed(drag.base, picked));
       break;
     }
     case "trail": {
@@ -703,7 +710,7 @@ const onMouseUp = (e: React.MouseEvent) => {
   } else if (drag.kind === "measure") {
     if (measure && Math.hypot(measure.b.x - measure.a.x, measure.b.y - measure.a.y) * view.scale < 2) setMeasure(null);
   } else if (drag.kind === "reduce") {
-    if (contours !== drag.base) commit(contours, "Reduce points");
+    if (contours !== drag.base) commit(contours, tool === "smooth" ? "Smooth" : "Reduce points");
   } else if (drag.kind === "trail" && tool === "pencil") {
     const drawn = view ? fitPencil(drag.points, pencilSmooth / view.scale, 10 / view.scale) : null;
     if (drawn && view) {

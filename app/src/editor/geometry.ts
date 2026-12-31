@@ -597,13 +597,13 @@ export function ellipseContour(x0: number, y0: number, x1: number, y1: number): 
 
 // -- nodes: a contour as on-curve points with the handles leading into each -------
 
-interface Node {
+export interface Node {
   on: OutlinePoint;
   handles: OutlinePoint[]; // off-curve points of the segment that ends at `on` (none for a line or an open start)
   index: number; // index of `on` in the original point list
 }
 
-function toNodes(c: Contour): Node[] {
+export function toNodes(c: Contour): Node[] {
   const n = c.points.length;
   const first = c.points.findIndex(isOn);
   if (first < 0) return [];
@@ -623,7 +623,7 @@ function toNodes(c: Contour): Node[] {
   return nodes;
 }
 
-function fromNodes(closed: boolean, nodes: Node[]): Contour {
+export function fromNodes(closed: boolean, nodes: Node[]): Contour {
   const points: OutlinePoint[] = [];
   nodes.forEach((nd, k) => {
     if (k > 0) points.push(...nd.handles);
@@ -645,7 +645,7 @@ function cubicAt(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: number): Pt {
 }
 
 /** Point on the segment ending at node k (k > 0, or any k on a closed contour). Lines and cubics only. */
-function segmentAt(nodes: Node[], k: number, t: number): Pt {
+export function segmentAt(nodes: Node[], k: number, t: number): Pt {
   const a = nodes[(k - 1 + nodes.length) % nodes.length].on;
   const b = nodes[k];
   return b.handles.length === 2 ? cubicAt(a, b.handles[0], b.handles[1], b.on, t) : lerp(a, b.on, t);

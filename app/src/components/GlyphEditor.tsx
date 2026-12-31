@@ -184,6 +184,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
   const [reduceSize, setReduceSize] = useState(32);
   const [reduceTol, setReduceTol] = useState(2);
+  const [smoothTol, setSmoothTol] = useState(12);
   const [pencilSmooth, setPencilSmooth] = useState(3); // px: how far the curves may stray from the stroke
   const commitChain = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -526,7 +527,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     if (mod) return; // leave Ctrl+Z, Ctrl+S, ... to the app shortcuts
-    if ((tool === "eraser" || tool === "pointReduce" || tool === "brush") && (e.key === "[" || e.key === "]")) {
+    if ((tool === "eraser" || tool === "pointReduce" || tool === "smooth" || tool === "brush") && (e.key === "[" || e.key === "]")) {
       e.preventDefault();
       const dir = e.key === "]" ? 1 : -1;
       if (tool === "eraser") setEraserSize(stepSize(ERASER_SIZES, eraserSize, dir));
@@ -1413,14 +1414,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     : effTool === "pencil" ? cur.pencil
     : effTool === "shapeBuilder" ? cur.builder(altDown)
     : effTool === "measure" || effTool === "width" || effTool === "scissors" ? cur.crosshair
-    : effTool === "eraser" || effTool === "pointReduce" || effTool === "brush" ? "none"
+    : effTool === "eraser" || effTool === "pointReduce" || effTool === "smooth" || effTool === "brush" ? "none"
     : effTool === "freeTransform" ? freeTransformCursor()
     : effTool === "rotate" || effTool === "reflect" || effTool === "scale" ? (drag?.kind === "refPoint" ? "grabbing" : selBox ? (onRefMarker() ? "grab" : cur.crosshair) : cur.selection)
     : "default");
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);
@@ -1469,7 +1470,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           </label>
           <NumberField label="Advance" value={width} onCommit={commitWidth} title="Advance width: how far the next glyph starts, in font units" />
         </span>
-        {combOn || tool === "brush" || tool === "pencil" || tool === "pointReduce" ? (
+        {combOn || tool === "brush" || tool === "pencil" || tool === "pointReduce" || tool === "smooth" ? (
           <span className="bar-zone" role="group" aria-label="Tool options">
           {combOn ? (
             <NumberField
@@ -1497,6 +1498,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               value={pencilSmooth}
               onCommit={(v) => setPencilSmooth(Math.max(0.5, Math.min(30, v)))}
               title="How far, in screen pixels, the curves may stray from your stroke: higher gives fewer points"
+            />
+          ) : null}
+          {tool === "smooth" ? (
+            <NumberField
+              label="Smoothness"
+              value={smoothTol}
+              onCommit={(v) => setSmoothTol(Math.max(1, Math.min(200, v)))}
+              title="How far, in font units, the outline may move when the brush smooths it: higher rounds off more"
             />
           ) : null}
           {tool === "pointReduce" ? (

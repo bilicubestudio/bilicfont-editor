@@ -83,6 +83,23 @@ function fitStretch(pts: Pt[], t1: Pt, t2: Pt, tol: number, out: { end: Pt; seg:
   fitStretch(pts.slice(split), mid, t2, tol, out);
 }
 
+/**
+ * Fit a run of samples with cubics (and lines where the run is straight), leaving the start along `t1` and arriving
+ * at the end from `t2` (pointing back into the run), with no corners of its own. Returns the points after the start:
+ * handles, then on-curve points, the last on-curve point at the end. Joints inside the run are smooth.
+ */
+export function fitRun(pts: Pt[], t1: Pt, t2: Pt, tol: number): OutlinePoint[] {
+  const segs: { end: Pt; seg: Segment; smooth: boolean }[] = [];
+  fitStretch(pts, unit(t1.x, t1.y), unit(t2.x, t2.y), tol, segs);
+  const r = (p: Pt) => ({ x: Math.round(p.x), y: Math.round(p.y) });
+  const out: OutlinePoint[] = [];
+  segs.forEach(({ end, seg, smooth }) => {
+    if (!seg.line) out.push(r(seg.h1), r(seg.h2));
+    out.push({ ...r(end), type: seg.line ? "line" : "curve", smooth });
+  });
+  return out;
+}
+
 /** The sample `reach` units of arc before (dir -1) or after (dir 1) sample i, or the stroke's end. */
 function along(pts: Pt[], i: number, dir: 1 | -1, reach: number): number {
   let j = i;

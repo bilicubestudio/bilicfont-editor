@@ -2,7 +2,7 @@
 import {
   Circle, CircleMinus, CirclePlus, FlipHorizontal2, Hand, MousePointer2, PenTool, RotateCw, Scale3d,
   Scaling, Spline, SplinePointer, Square, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, ZoomIn,
-  Slice, Scissors, Ruler, Brush, Eraser, Pencil, Paintbrush, Combine, UnfoldHorizontal,
+  Slice, Scissors, Waves, Ruler, Brush, Eraser, Pencil, Paintbrush, Combine, UnfoldHorizontal,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   type LucideIcon,
 } from "lucide-react";
@@ -19,6 +19,7 @@ export const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon:
   { id: "deleteAnchor", group: "pen", name: "Delete Anchor Point", hint: "click a point to remove it; the curve is refitted", Icon: CircleMinus },
   { id: "anchorPoint", group: "pen", name: "Anchor Point", hint: "click a point for a corner, drag for smooth handles; drag a handle to move it alone; drag a segment to bend it", Icon: Spline },
   { id: "pointReduce", group: "pen", name: "Point Reduce Brush", hint: "brush over points to remove the ones the shape doesn't need; corners and extrema stay. [ and ] change the size; set the tolerance above", Icon: Brush },
+  { id: "smooth", group: "pen", name: "Smooth", hint: "brush along a path to even out its curves: bumps and small corners round off and spare points go. Brush again for more; [ and ] change the size, set the smoothness above", Icon: Waves },
   { id: "pencil", group: "pen", name: "Pencil", hint: "draw freehand; the stroke becomes smooth curves, sharp turns stay corners. End near the start to close it; start or end on the end of an open path to carry it on", Icon: Pencil },
   { id: "brush", group: "pen", name: "Brush", hint: "paint a filled shape at the brush size; overlapping shapes join it (hold Alt as you let go to keep it apart). [ and ] change the size", Icon: Paintbrush },
   { id: "width", group: "pen", name: "Width", hint: "drag across an open path to set the stroke width there; between width points it changes evenly. Alt+click a width point to remove it", Icon: UnfoldHorizontal },
