@@ -297,7 +297,8 @@ input {
 .grid-empty { padding: 40px 24px; color: var(--muted); }
 
 /* Glyph editor ---------------------------------------------------------------- */
-.editor { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
+/* One column that never grows past the pane: a long bar wraps instead of pushing the canvas under the panels. */
+.editor { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
 .editor-bar {
   display: flex; align-items: center; gap: 4px; flex-wrap: wrap; row-gap: 2px;
   min-height: 32px; padding: 3px 8px; background: var(--bar); border-bottom: 1px solid var(--rule);
@@ -312,7 +313,7 @@ input {
 .editor-bar { gap: 0; row-gap: 2px; padding: 0 4px; min-height: 32px; }
 .editor-bar .bar-xywh .num { width: 58px; }
 .editor-bar .bar-zone {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; white-space: nowrap;
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; white-space: nowrap; max-width: 100%;
 }
 .editor-bar .bar-zone + .bar-zone { border-left: 1px solid var(--bar-sep); }
 .editor-bar fieldset.bar-zone { margin: 0; border-top: 0; border-right: 0; border-bottom: 0; min-width: 0; }
@@ -406,7 +407,7 @@ input {
 /* Font window views ----------------------------------------------------------- */
 .font-window { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; }
 /* Glyph tabs over the editor and the font window. */
-.doc-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
+.doc-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden; }
 .glyph-tabs {
   display: flex; align-items: stretch; gap: 1px; height: 28px; padding: 0 8px; overflow-x: auto; overflow-y: hidden;
   background: var(--chrome); border-bottom: 1px solid var(--rule);
