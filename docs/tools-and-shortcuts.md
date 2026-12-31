@@ -104,6 +104,17 @@ In the glyph grid, click a glyph to select it, Shift+click to select the run fro
 | Paste into glyphs | `Ctrl+V` | Puts the copied shapes into every selected glyph, replacing their outlines and components. Shapes from vector apps land on the baseline at x 0. | M13 ✅ |
 | Mark color | Glyph panel | Tints glyphs in the grid to keep track of work (to draw, to check, done). Saved in the .sfd file. Glyph → Clear mark color removes it. | M13 ✅ |
 
+### Accented glyphs
+
+Glyph → Build accented glyphs makes `Á`, `ấ`, `Ç` and other accented letters from the letter and its combining accents as components, one undo step. *Selected* builds the selected glyphs; *All empty ones* builds every accented glyph with no outline, and rebuilds those it built before (after an accent is drawn or moved). A glyph with its own outline, or made from other components, is left alone. Adding glyphs (Glyph → Add glyphs) builds the new accented glyphs straight away when the letter and accents are already drawn.
+
+- The accent is placed by anchors: the letter's `top` (or `bottom`, …) base anchor meets the accent's `_top` mark anchor. For stacked accents (`ấ`), give the first accent a mark-to-mark anchor named `top_mkmk`; it lives in its own mark-to-mark lookup.
+- Without anchors the accent is centred over the letter and clears it by 4% of the em; the report says which glyphs that was.
+- `i` and `j` take `ı` and `ȷ` under top accents when the font has them; capitals take `.case` accents when the font has them.
+- Accents not drawn yet are still put in; the report lists them, and building again after drawing them places them.
+
+Engine command: `glyph.buildComposites` (M13 ✅).
+
 A Unicode value another glyph already has asks before moving it over; the other glyph is left without one. Engine commands for AI apps and the AI designer: `glyph.create`, `glyph.rename`, `glyph.setUnicode`, `glyph.duplicate`, `glyph.delete`, `glyph.setColor`, `glyph.pasteOutline`.
 
 ## Modifiers while dragging

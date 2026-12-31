@@ -12,6 +12,8 @@ from .session import OpenFont, Session
 ANCHOR_TYPES = {"base", "mark", "basemark", "entry", "exit", "ligature"}
 MARK_LOOKUP = "BilicFont mark"
 MARK_SUBTABLE = "BilicFont mark-1"
+MKMK_LOOKUP = "BilicFont mkmk"
+MKMK_SUBTABLE = "BilicFont mkmk-1"
 
 
 def _state(glyph) -> dict[str, Any]:
@@ -160,7 +162,8 @@ def glyph_decompose(session: Session, fontId: str, name: str, components: list |
     return _record(session, entry, name, before, "Decompose")
 
 
-def _ensure_class(font, cls: str) -> None:
+def _ensure_class(font, cls: str, stack: bool = False) -> None:
+    """Make sure anchor class `cls` exists: in a mark-to-base lookup, or mark-to-mark (`stack`) for basemark anchors."""
     for lookup in font.gpos_lookups:
         for sub in font.getLookupSubtables(lookup):
             try:
@@ -168,10 +171,12 @@ def _ensure_class(font, cls: str) -> None:
                     return
             except Exception:  # noqa: BLE001 - not an anchor subtable
                 continue
-    if MARK_LOOKUP not in font.gpos_lookups:
-        font.addLookup(MARK_LOOKUP, "gpos_mark2base", (), (("mark", (("DFLT", ("dflt",)), ("latn", ("dflt",)))),))
-        font.addLookupSubtable(MARK_LOOKUP, MARK_SUBTABLE)
-    font.addAnchorClass(MARK_SUBTABLE, cls)
+    lookup, sub, kind, feature = (MKMK_LOOKUP, MKMK_SUBTABLE, "gpos_mark2mark", "mkmk") if stack else \
+        (MARK_LOOKUP, MARK_SUBTABLE, "gpos_mark2base", "mark")
+    if lookup not in font.gpos_lookups:
+        font.addLookup(lookup, kind, (), ((feature, (("DFLT", ("dflt",)), ("latn", ("dflt",)))),))
+        font.addLookupSubtable(lookup, sub)
+    font.addAnchorClass(sub, cls)
 
 
 @command(
@@ -196,11 +201,213 @@ def glyph_set_anchors(session: Session, fontId: str, name: str, anchors: list) -
             raise EngineError("anchor x and y must be numbers", "invalid_params")
         points.append((a["name"].strip(), t, float(a["x"]), float(a["y"])))
     before = _state(glyph)
-    for n, *_ in points:
-        _ensure_class(entry.font, n)
+    for n, t, *_ in points:
+        _ensure_class(entry.font, n, stack=t == "basemark")
     try:
         glyph.anchorPoints = tuple(points)
     except Exception as err:  # noqa: BLE001 - FontForge refuses e.g. a type that doesn't fit the class
         glyph.anchorPoints = tuple(before["anchors"])
         raise EngineError(f"FontForge refused the anchors: {err}", "invalid_params") from err
     return _record(session, entry, name, before, "Anchors")
+
+
+# -- accented glyphs built from components ---------------------------------------
+
+# Spacing accents stand in for combining marks a font doesn't have (acute for U+0301 ...).
+SPACING_ACCENT = {0x300: 0x60, 0x301: 0xB4, 0x302: 0x2C6, 0x303: 0x2DC, 0x304: 0xAF, 0x306: 0x2D8, 0x307: 0x2D9,
+                  0x308: 0xA8, 0x30A: 0x2DA, 0x30B: 0x2DD, 0x30C: 0x2C7, 0x327: 0xB8, 0x328: 0x2DB}
+# i and j drop their dot under an accent above, when the font has the dotless forms.
+DOTLESS = {0x69: 0x131, 0x6A: 0x237}
+
+
+def accent_parts(u: int) -> list[int]:
+    """A letter and the combining marks it decomposes into (canonically, fully), or [] if it isn't one."""
+    import unicodedata
+
+    def full(c: int) -> list[int]:
+        d = unicodedata.decomposition(chr(c))
+        if not d or d.startswith("<"):
+            return [c]
+        parts = [int(x, 16) for x in d.split()]
+        return full(parts[0]) + parts[1:]
+
+    parts = full(u)
+    # Only letters: a mark made of marks (U+0344) is not built.
+    if len(parts) < 2 or not unicodedata.category(chr(parts[0])).startswith("L") or not all(unicodedata.category(chr(m)) == "Mn" for m in parts[1:]):
+        return []
+    return parts
+
+
+def _stack_class(name: str) -> str:
+    """The mark class a mark-to-mark anchor stacks: top_mkmk, mkmk_top and top all stack "top" accents."""
+    for affix in ("_mkmk", ".mkmk", "mkmk_", "mkmk."):
+        name = name.replace(affix, "")
+    return name
+
+
+def _bbox(font, name: str, dx: float = 0, dy: float = 0):
+    x0, y0, x1, y1 = font[name].boundingBox()
+    return None if x0 == x1 == y0 == y1 == 0 else (x0 + dx, y0 + dy, x1 + dx, y1 + dy)
+
+
+def _plan(font, target: str, by_uni: dict[int, str]) -> dict[str, Any]:
+    """How to build `target` from components: {refs, width, noAnchor} or {missing: [...]}."""
+    import unicodedata
+
+    glyph = font[target]
+    parts = accent_parts(glyph.unicode) if glyph.unicode >= 0 else []
+    if not parts:
+        return {"skip": "not an accented letter"}
+    base_u, marks = parts[0], parts[1:]
+    above = lambda m: unicodedata.combining(chr(m)) >= 230  # noqa: E731
+    if base_u in DOTLESS and above(marks[0]) and DOTLESS[base_u] in by_uni:
+        base_u = DOTLESS[base_u]
+    missing: list[str] = []
+    base = by_uni.get(base_u)
+    if base is None:
+        missing.append(f"U+{base_u:04X} {chr(base_u)}")
+    upper = unicodedata.category(chr(parts[0])) == "Lu"
+    mark_names: list[str] = []
+    for m in marks:
+        name = by_uni.get(m) or by_uni.get(SPACING_ACCENT.get(m, -1))
+        if name is None:
+            missing.append(f"U+{m:04X}")
+            continue
+        # Capitals take the flatter .case accents when the font has them.
+        mark_names.append(f"{name}.case" if upper and f"{name}.case" in font else name)
+    if missing:
+        return {"missing": missing}
+
+    refs: list[tuple[str, tuple]] = [(base, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0))]
+    used: set[str] = set()  # anchor classes a mark already took from the letter
+    no_anchor = False
+    blank: list[str] = []  # accents with nothing drawn yet: placed when they are, by building again
+    gap = round(font.em * 0.04)
+    for m, mark in zip(marks, mark_names):
+        own = {n: (ax, ay) for n, t, ax, ay in _anchors_of(font, mark) if t == "mark"}
+        if not own and _bbox(font, mark) is None:
+            blank.append(mark)
+            refs.append((mark, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)))
+            continue
+        found = None
+        # The latest component first: an accent's mark-to-mark anchor carries the next accent up the stack.
+        for ref, mat in reversed(refs):
+            for n, t, ax, ay in _anchors_of(font, ref, mat):
+                if t == "basemark" and _stack_class(n) in own:
+                    found = (_stack_class(n), ax - own[_stack_class(n)][0], ay - own[_stack_class(n)][1])
+                    break
+                if t == "base" and n in own and n not in used:
+                    found = (n, ax - own[n][0], ay - own[n][1])
+                    break
+            if found:
+                break
+        if found:
+            used.add(found[0])
+            dx, dy = found[1], found[2]
+        else:
+            # No anchors to go by: centre over the letter, then clear what is already there above or below it.
+            no_anchor = True
+            acc = _bbox(font, mark)
+            letter = _bbox(font, base)
+            dx = dy = 0.0
+            if acc:
+                cx = (letter[0] + letter[2]) / 2 if letter else font[base].width / 2
+                dx = cx - (acc[0] + acc[2]) / 2
+                boxes = [b for b in (_bbox(font, r, mt[4], mt[5]) for r, mt in refs) if b]
+                ccc = unicodedata.combining(chr(m))
+                if boxes and ccc >= 230:
+                    top = max(b[3] for b in boxes)
+                    dy = max(0.0, top + gap - acc[1])
+                elif boxes and ccc in (218, 220, 222):
+                    bottom = min(b[1] for b in boxes)
+                    dy = min(0.0, bottom - gap - acc[3])
+        refs.append((mark, (1.0, 0.0, 0.0, 1.0, float(round(dx)), float(round(dy)))))
+    return {"refs": refs, "width": font[base].width, "noAnchor": no_anchor, "blank": blank}
+
+
+def build_composites(session: Session, entry: OpenFont, names: list[str] | None,
+                     only_ready: bool = False) -> tuple[dict[str, dict], dict[str, Any]]:
+    """Build accented glyphs in place. Returns the state each changed glyph had before, and a report."""
+    font = entry.font
+    by_uni = {g.unicode: g.glyphname for g in font.glyphs() if g.unicode >= 0}
+    explicit = names is not None
+    if names is None:
+        names = [g.glyphname for g in font.glyphs()
+                 if g.unicode >= 0 and accent_parts(g.unicode) and not len(g.foreground)]
+    report: dict[str, Any] = {"built": [], "noAnchor": [], "blankAccent": [], "missing": [], "skipped": []}
+    before: dict[str, dict] = {}
+    for name in names:
+        if name not in font:
+            raise EngineError(f"glyph '{name}' not found", "unknown_glyph", {"glyph": name})
+        glyph = font[name]
+        if len(glyph.foreground):
+            report["skipped"].append({"glyph": name, "reason": "has its own outline"})
+            continue
+        plan = _plan(font, name, by_uni)
+        if "skip" in plan:
+            if explicit:
+                report["skipped"].append({"glyph": name, "reason": plan["skip"]})
+            continue
+        if "missing" in plan:
+            report["missing"].append({"glyph": name, "needs": plan["missing"]})
+            continue
+        # When glyphs are only being added, build just what their parts are already drawn for.
+        if only_ready and any(not len(font[r].foreground) and not font[r].references for r, _ in plan["refs"]):
+            continue
+        if not explicit and glyph.references:
+            # Rebuild a composite only when it was built from these same parts (accents drawn or moved since);
+            # one made from other parts is the designer's own.
+            have = [(r[0], tuple(round(v, 3) for v in r[1])) for r in glyph.references]
+            want = [(r, tuple(round(v, 3) for v in m)) for r, m in plan["refs"]]
+            if sorted(n for n, _ in have) != sorted(n for n, _ in want) or (
+                    sorted(have) == sorted(want) and glyph.width == plan["width"]):
+                continue
+        before[name] = _with_width(_state(glyph), glyph)
+        _set_refs(glyph, plan["refs"])
+        glyph.width = plan["width"]
+        report["built"].append(name)
+        if plan["noAnchor"]:
+            report["noAnchor"].append(name)
+        if plan["blank"]:
+            report["blankAccent"].append({"glyph": name, "accents": plan["blank"]})
+    return before, report
+
+
+def _with_width(state: dict[str, Any], glyph) -> dict[str, Any]:
+    return {**state, "width": glyph.width}
+
+
+def apply_states(session: Session, entry: OpenFont, states: dict[str, dict]) -> None:
+    for n, s in states.items():
+        if n in entry.font:
+            _apply(session, entry, n, s)
+            entry.font[n].width = s["width"]
+
+
+def after_states(entry: OpenFont, names) -> dict[str, dict]:
+    return {n: _with_width(_state(entry.font[n]), entry.font[n]) for n in names}
+
+
+@command(
+    "glyph.buildComposites",
+    "Build accented letters (Á, ấ, ç ...) from their base letter and accent glyphs as components, placed by "
+    "anchors: an accent's mark anchor lands on the letter's base anchor of the same name, and stacked accents ride "
+    "on the accent below (its mark-to-mark anchor). Capitals use .case accents when present; i and j lose their "
+    "dot under accents above. Without anchors an accent is centred above or below and listed in noAnchor. "
+    "names: default every empty accented glyph; a glyph with its own outline is left alone. One undo step",
+    mutates=True,
+    fontId=Param(str), names=Param(list, False, "glyph names, default all empty accented glyphs"),
+)
+def glyph_build_composites(session: Session, fontId: str, names: list | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    if names is not None and not all(isinstance(n, str) for n in names):
+        raise EngineError("names must be glyph names", "invalid_params")
+    before, report = build_composites(session, entry, names)
+    font = entry.font
+    if before:
+        after = {n: _with_width(_state(font[n]), font[n]) for n in before}
+        built = list(before)
+        _commit(session, entry, f"Build {len(built)} accented glyph{'s' if len(built) != 1 else ''}", built,
+                lambda: apply_states(session, entry, before), lambda: apply_states(session, entry, after))
+    report["history"] = entry.history()
+    return report

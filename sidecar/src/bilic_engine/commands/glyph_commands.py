@@ -1189,11 +1189,23 @@ def font_add_glyphs(session: Session, fontId: str, unicodes: list) -> dict[str, 
             if name in font:
                 font.removeGlyph(name)
 
+    from .component_commands import after_states, apply_states, build_composites
+
     create()
     names = [name for _, name, _ in specs]
+    composites: dict[str, Any] = {"built": [], "noAnchor": []}
     if names:
-        _commit(session, entry, f"Add {len(names)} glyph{'s' if len(names) != 1 else ''}", names, remove, create)
-    return {"added": names, "history": entry.history()}
+        # New accented letters whose letter and accent are already drawn come in built from them.
+        before, report = build_composites(session, entry, names, only_ready=True)
+        composites = {"built": report["built"], "noAnchor": report["noAnchor"]}
+        built = after_states(entry, before)
+
+        def redo() -> None:
+            create()
+            apply_states(session, entry, built)
+
+        _commit(session, entry, f"Add {len(names)} glyph{'s' if len(names) != 1 else ''}", names, remove, redo)
+    return {"added": names, "composites": composites, "history": entry.history()}
 
 
 # -- history -------------------------------------------------------------------

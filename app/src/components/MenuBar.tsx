@@ -10,7 +10,7 @@ import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "
 import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
 import {
-  copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
+  buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
   setMarkColor, stepGlyph,
 } from "../glyphOps";
 
@@ -228,6 +228,14 @@ function useMenus(): Menu[] {
             ...GLYPH_SETS.map((s): Item => ({ label: s.label, run: () => addGlyphs(s.unicodes), disabled: !hasDoc })),
             "sep",
             { label: "Custom…", run: openAddGlyphs, disabled: !hasDoc },
+          ],
+        },
+        {
+          label: "Build accented glyphs",
+          disabled: !hasDoc,
+          sub: [
+            { label: targets.length === 1 ? `Only ${targets[0]}` : targets.length ? `Selected (${targets.length})` : "Selected", run: () => buildAccented(targets), disabled: !targets.length },
+            { label: "All empty ones", run: () => buildAccented(), disabled: !hasDoc },
           ],
         },
         "sep",

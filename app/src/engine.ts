@@ -1,5 +1,6 @@
 // Typed client for the engine sidecar, through the Rust bridge.
 
+import type { CompositeReport } from "./composites";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -432,7 +433,10 @@ export const engine = {
   deleteGlyphs: (fontId: string, names: string[], decompose = false) =>
     call<{ deleted: string[]; decomposed: string[]; history: History }>("glyph.delete", { fontId, names, decompose }),
   addGlyphs: (fontId: string, unicodes: number[]) =>
-    call<{ added: string[]; history: History }>("font.addGlyphs", { fontId, unicodes }),
+    call<{ added: string[]; composites: { built: string[]; noAnchor: string[] }; history: History }>("font.addGlyphs", { fontId, unicodes }),
+  /** Accented letters built from their letter and accent glyphs as components, placed by anchors. */
+  buildComposites: (fontId: string, names?: string[]) =>
+    call<CompositeReport & { history: History }>("glyph.buildComposites", names ? { fontId, names } : { fontId }),
   history: (fontId: string) => call<History>("font.history", { fontId }),
   undo: (fontId: string) => call<HistoryStep>("font.undo", { fontId }),
   redo: (fontId: string) => call<HistoryStep>("font.redo", { fontId }),

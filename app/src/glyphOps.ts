@@ -1,7 +1,8 @@
 // Managing glyphs as a whole: new glyph, rename, Unicode value, duplicate, delete. Used by the Glyph menu, the
 // glyph grid's keys, the Glyph panel and the New/Rename dialog.
 
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
+import { compositeReport } from "./composites";
 import { engine, EngineError } from "./engine";
 import { contoursToSvg, isOwnSvg, placePasted } from "./editor/clipboard";
 import { useApp, type OpenDoc } from "./store";
@@ -110,6 +111,20 @@ export async function setGlyphUnicode(name: string, unicode: number | null): Pro
     useApp.getState().setHistory(doc.summary.id, res.history);
     return true;
   }
+}
+
+/**
+ * Build accented glyphs (Á, ấ, ç ...) from their letter and accent as components, placed by anchors: the given glyphs,
+ * or every empty accented glyph. One undo step; a short report says what was built and what is still missing.
+ */
+export async function buildAccented(names?: string[]): Promise<void> {
+  const doc = activeDoc();
+  if (!doc) return;
+  const res = await useApp.getState().run("Building accented glyphs", () => engine.buildComposites(doc.summary.id, names));
+  if (!res) return;
+  useApp.getState().setHistory(doc.summary.id, res.history);
+  if (res.built.length) useApp.getState().setGridSelection({ selection: res.built, primary: res.built[0], anchor: res.built[0] });
+  await message(compositeReport(res), { title: "Build accented glyphs", kind: res.built.length ? "info" : "warning" });
 }
 
 /** Duplicate the glyphs in one undo step; the copies become the selection. */
