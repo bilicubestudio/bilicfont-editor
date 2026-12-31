@@ -96,7 +96,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const c = {
     canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
-    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), chrome: css("--chrome"),
+    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), zone: css("--zone"), chrome: css("--chrome"),
     ref: css("--reference"), danger: css("--error-ink"),
   };
   const { scale, ox, oy } = view;
@@ -169,22 +169,39 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   ctx.font = "10.5px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
   ctx.textBaseline = "bottom";
 
-  // Vertical metrics.
-  const metrics: [string, number | null][] = [
-    ["Ascender", ascent], ["Cap height", capHeight], ["x-height", xHeight], ["Baseline", 0], ["Descender", -descent],
+  // Vertical metrics, top to bottom. Each has an overshoot zone on its outer side, where round letters reach past
+  // the line (1.6% of the em, as in common font editors); the baseline is the strongest line.
+  const metrics: [string, number | null, 1 | -1][] = [
+    ["Ascender", ascent, 1], ["Cap height", capHeight, 1], ["x-height", xHeight, 1], ["Baseline", 0, -1], ["Descender", -descent, -1],
   ];
+  const zone = Math.round(unitsPerEm * 0.016);
+  ctx.fillStyle = c.zone;
+  for (const [, v, side] of metrics) {
+    if (v == null || !zone) continue;
+    const a = Y(v), b = Y(v + side * zone);
+    ctx.fillRect(0, Math.min(a, b), size.w, Math.abs(b - a));
+  }
   ctx.lineWidth = 1;
+  let lastLabel = -Infinity;
   for (const [label, v] of metrics) {
     if (v == null) continue;
     const y = Math.round(Y(v)) + 0.5;
-    ctx.strokeStyle = v === 0 ? c.rule : c.hair;
+    ctx.strokeStyle = v === 0 ? c.baseline : c.metric;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(size.w, y);
     ctx.stroke();
+    // Name above the line, its value after it; a label too close to the one above goes under its line.
+    const below = y - 13 < lastLabel;
+    ctx.textBaseline = below ? "top" : "bottom";
+    const ty = below ? y + 2 : y - 2;
+    ctx.fillStyle = c.muted;
+    ctx.fillText(label, RULER + 6, ty);
     ctx.fillStyle = c.faint;
-    ctx.fillText(`${label} ${v}`, RULER + 6, y - 2);
+    ctx.fillText(String(v), RULER + 10 + ctx.measureText(label).width, ty);
+    lastLabel = below ? y + 13 : y;
   }
+  ctx.textBaseline = "bottom";
   // Advance width.
   for (const x of [0, width]) {
     const sx = Math.round(X(x)) + 0.5;

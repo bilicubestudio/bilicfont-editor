@@ -58,6 +58,9 @@ def font_new(session: Session, familyName: str | None = None, unitsPerEm: int | 
         if not 16 <= unitsPerEm <= 16384:
             raise EngineError("unitsPerEm must be between 16 and 16384", "invalid_params")
         font.em = unitsPerEm
+    # x-height and cap height from the start, so the editor shows all five metric lines (FontForge leaves them 0).
+    font.os2_xheight = round(font.em * 0.5)
+    font.os2_capheight = round(font.em * 0.7)
     entry = session.add_font(font, None, None)
     entry.dirty = True
     session.emit("font.opened", fontId=entry.id)

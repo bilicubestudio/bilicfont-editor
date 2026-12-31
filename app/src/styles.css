@@ -11,6 +11,9 @@
   --faint: #8f8f8f;
   --rule: #cccccc;         /* panel borders */
   --hair: #dedede;         /* grid lines inside the canvas */
+  --metric: #b5b5b5;       /* vertical metric lines */
+  --baseline: #7d7d7d;     /* the baseline, strongest of them */
+  --zone: rgba(0, 0, 0, 0.045); /* overshoot zones beside the metric lines */
   --panel-head: #dadada;
   --caption: #f0f0f0;
   --hover: #e0e0e0;
@@ -53,6 +56,9 @@
   --faint: #7a7a7a;
   --rule: #1c1c1c;
   --hair: #383838;
+  --metric: #4f4f4f;
+  --baseline: #8a8a8a;
+  --zone: rgba(255, 255, 255, 0.05);
   --panel-head: #3c3c3c;
   --caption: #2e2e2e;
   --hover: #474747;

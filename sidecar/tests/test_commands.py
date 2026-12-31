@@ -126,3 +126,11 @@ def test_reopening_a_loaded_file_reuses_its_entry(session, test_font_path):
     again = REGISTRY.call(session, "font.open", {"path": str(test_font_path)})
     assert again["id"] == first["id"] and again.get("alreadyOpen") is True
     assert len(session.fonts) == 1
+
+
+def test_new_font_has_x_height_and_cap_height(session):
+    info = call(session, "font.new", unitsPerEm=1000)
+    assert info["xHeight"] == 500
+    assert info["capHeight"] == 700
+    info = call(session, "font.new", unitsPerEm=2048)
+    assert (info["xHeight"], info["capHeight"]) == (1024, 1434)
