@@ -274,3 +274,29 @@ def test_svg_glyphs_are_built_from_the_layers(session, tmp_path):
     import xml.dom.minidom
 
     xml.dom.minidom.parseString(doc.data)  # well-formed
+
+
+def test_ai_designer_and_mcp_offer_the_colour_commands(session):
+    from bilic_engine.agent.tools import DESIGN, READ, run_engine_tool
+    from bilic_engine.commands import REGISTRY
+    from bilic_engine.mcp.protocol import McpServer
+    from test_m5_mcp import Client
+
+    colour = {n for n in REGISTRY.names() if n.startswith("color.")}
+    assert "color.info" in READ and colour <= set(DESIGN)
+    # The AI works on its own font: a palette, a layer with the glyph's outline, a gradient on it.
+    fid = _font(session)
+    assert not run_engine_tool(session, fid, "color.setPalettes", {"palettes": [["#202020", "#d4a017"]]})[1]
+    assert not run_engine_tool(session, fid, "color.addLayer", {"glyph": "A", "color": 0, "copyOutline": True})[1]
+    assert not run_engine_tool(session, fid, "color.setLayerPaint", {"glyph": "A", "index": 0, "paint": {"type": "linear"}})[1]
+    _blocks, err, info = run_engine_tool(session, fid, "color.info", {})
+    assert not err and info["layers"]["A"][0]["paint"]["type"] == "linear"
+
+    c = Client(McpServer(session))
+    c.result("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "pytest"}})
+    tools = {t["name"] for t in c.result("tools/list")["tools"]}
+    assert {n.replace(".", "_") for n in colour} <= tools
+    assert "skill://color-fonts" in {r["uri"] for r in c.result("resources/list")["resources"]}
+    msg = c.result("prompts/get", {"name": "color_glyphs", "arguments": {"fontId": fid, "goal": "gold capitals"}})
+    text = msg["messages"][0]["content"]["text"]
+    assert "gold capitals" in text and "skill://color-fonts" in text and "color_addLayer" in text

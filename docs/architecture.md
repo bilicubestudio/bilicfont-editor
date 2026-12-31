@@ -148,12 +148,13 @@ Pengetahuan type design dikemas sebagai **skill pack** (file Markdown + contoh),
 | `critique-rubric` | rubrik penilaian Critic: konsistensi, ritme, warna, keterbacaan, karakter |
 | `qa-checklist` | syarat teknis sebelum ekspor (validasi, hinting, nama, metrik vertikal) |
 | `dsl-reference` | sintaks resep + contoh few-shot glyph yang sudah bagus |
+| `color-fonts` | palet, layer warna, gradien, cadangan hitam-putih, kontras, format ekspor COLR v0/v1 dan SVG (M16) |
 
 Prompt sistem untuk tiap peran (Designer/Critic/Orchestrator) mewajibkan: kerja bertahap, selalu render sebelum melanjutkan, menyebut angka terukur saat mengkritik, dan tidak pernah menyunting outline mentah kecuali untuk koreksi kecil.
 
 **Skill yang sama dipakai di dalam dan luar aplikasi:**
 - Panel AI internal: dimuat langsung oleh agen di sidecar.
-- MCP: diekspos sebagai **MCP Resources** (`skill://type-fundamentals`, …) dan **MCP Prompts** (`design_new_font`, `critique_glyph`, `space_font`), sehingga Claude Desktop/Claude Code yang tersambung juga mendapat workflow dan pengetahuan yang sama.
+- MCP: diekspos sebagai **MCP Resources** (`skill://type-fundamentals`, …) dan **MCP Prompts** (`design_new_font`, `critique_glyph`, `space_font`, `build_masters`, `color_glyphs`), sehingga Claude Desktop/Claude Code yang tersambung juga mendapat workflow dan pengetahuan yang sama.
 - Opsional: dipaketkan sebagai Agent Skill (`SKILL.md`) untuk Claude Code.
 
 ### Lapis tambahan (opsional, fase lanjut)

@@ -374,6 +374,25 @@ Goal: {goal}
 Report the masters, the instances and any glyph that still does not interpolate."""
 
 
+def _colors(v: dict[str, str]) -> str:
+    goal = v.get("goal") or "a two-colour version of the capitals: the body in the text colour, a drop shadow in one colour"
+    glyphs = v.get("glyphs") or "the glyphs the goal names"
+    return f"""Make colour glyphs in font {v['fontId']} in BilicFont Editor, following skill://color-fonts.
+Goal: {goal}
+Glyphs: {glyphs}
+
+1. color_info: the palettes and colour glyphs there are already. Keep what the user made unless the goal says otherwise.
+2. color_setPalettes with as few colours as the goal needs (two to four), with clear contrast between them; add a
+   second palette for dark backgrounds if the goal mentions them.
+3. For each glyph: color_addLayer with copyOutline for the base layer, then a layer per extra part (shadow, inline,
+   highlight), drawn on its layer glyph (A.color1, ...) with the glyph tools. Keep the same layer order in every
+   glyph and the plain glyph as the fallback.
+4. color_setLayerPaint only where the goal asks for gradients (they need COLR version 1).
+5. Check each glyph with color_info and qa_measureGlyph on the layer glyphs; render_proof shows outlines only.
+Export (font_export with colorFormat) only when the user asks, to the path they choose.
+Report the palettes, the layers of each glyph and anything left to do."""
+
+
 PROMPTS: dict[str, dict[str, Any]] = {
     "design_new_font": {
         "title": "Design a new typeface",
@@ -401,5 +420,13 @@ PROMPTS: dict[str, dict[str, Any]] = {
         "arguments": [("fontId", "The open font's id (see bilic://fonts)", True),
                       ("goal", "Which masters and instances, e.g. 'Light 300 and Bold 700, instances every 100'", False)],
         "build": _masters,
+    },
+    "color_glyphs": {
+        "title": "Make colour glyphs",
+        "description": "Palettes and colour layers (and gradients) on chosen glyphs, with a plain fallback, for a COLR colour font",
+        "arguments": [("fontId", "The open font's id (see bilic://fonts)", True),
+                      ("goal", "What the colour design is, e.g. 'gold capitals with a dark red shadow'", False),
+                      ("glyphs", "Which glyphs, e.g. 'A-Z' or 'the figures'", False)],
+        "build": _colors,
     },
 }

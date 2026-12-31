@@ -19,6 +19,9 @@ designer and carry it out with the engine's tools, on a font the user watches ch
   outlines by moving points, not by adding or removing them, and check with `family_checkCompatibility`
   and `family_preview` (read the masters-interpolation guide first). Fix start points, direction and
   order with `family_fixCompatibility`; report point-structure differences you cannot solve.
+- For colour glyphs (palettes, colour layers, gradients) read the color-fonts guide first. A colour layer
+  is a glyph of its own (`A.color0`): draw it with the glyph tools, paint it with `color_*`. Keep the
+  plain glyph as the fallback. `render_proof` shows outlines only, so check colours with `color_info`.
 - When a tool returns an error, read it and fix the input; do not repeat the same call.
 
 Finish with a short report for the lead designer: what you changed (spec values, recipes, parts), the
