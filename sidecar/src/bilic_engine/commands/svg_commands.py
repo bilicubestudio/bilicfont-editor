@@ -26,6 +26,21 @@ def _one_to_one(svg: str) -> str:
     return _ROOT.sub(root, svg, count=1)
 
 
+_SCRATCH: dict[int, Any] = {}
+
+
+def _scratch(ff):
+    """A private font to import SVG into, opened once and kept: closing a FontForge font corrupts memory that
+    crashes the engine later, at random. Its one glyph is removed after each import."""
+    font = _SCRATCH.get(id(ff))
+    if font is None:
+        font = ff.font()
+        font.em = _EM
+        font.ascent, font.descent = _ASCENT, _EM - _ASCENT
+        _SCRATCH[id(ff)] = font
+    return font
+
+
 @command(
     "svg.toContours",
     "Convert SVG markup to contours in font units (1 SVG unit = 1 unit, y up: an SVG y of 0 is the baseline). "
@@ -35,10 +50,7 @@ def _one_to_one(svg: str) -> str:
 def svg_to_contours(session: Session, svg: str, quadratic: bool = False) -> dict[str, Any]:
     if not _ROOT.search(svg):
         raise EngineError("Not SVG: no <svg> element found")
-    ff = session.fontforge
-    font = ff.font()
-    font.em = _EM
-    font.ascent, font.descent = _ASCENT, _EM - _ASCENT
+    font = _scratch(session.fontforge)
     fd, path = tempfile.mkstemp(suffix=".svg")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -60,7 +72,8 @@ def svg_to_contours(session: Session, svg: str, quadratic: bool = False) -> dict
             contours.append(d)
         return {"contours": contours}
     finally:
-        font.close()
+        if "pasted" in font:
+            font.removeGlyph("pasted")
         os.remove(path)
 
 

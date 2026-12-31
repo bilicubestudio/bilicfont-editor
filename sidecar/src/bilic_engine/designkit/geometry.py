@@ -9,7 +9,7 @@ PostScript convention FontForge expects, so unions keep their counters.
 from __future__ import annotations
 
 import math
-from typing import Iterable
+from typing import Any, Iterable
 
 Segment = tuple
 Contour = list
@@ -156,18 +156,34 @@ def from_layer(layer) -> Shape:
     return shape
 
 
+_SCRATCH: dict[int, Any] = {}
+
+
+def _scratch_font(ff):
+    """One private font per FontForge module for boolean operations, opened once and never closed."""
+    font = _SCRATCH.get(id(ff))
+    if font is None:
+        font = ff.font()
+        font.encoding = "UnicodeFull"
+        _SCRATCH[id(ff)] = font
+    return font
+
+
 class Booleans:
     """Union, subtraction and intersection, run in a private scratch font."""
 
     def __init__(self, ff, em: int):
         self.ff = ff
-        self.font = ff.font()
-        self.font.em = em
-        self.font.encoding = "UnicodeFull"
+        self.font = _scratch_font(ff)
+        if self.font.em != em:
+            self.font.em = em
         self._n = 0
 
     def close(self) -> None:
-        self.font.close()
+        # The scratch font is shared and stays open: closing a FontForge font corrupts memory that crashes the
+        # engine later, at random (seen in nameFromUnicode after Start design). Each scratch glyph is removed
+        # right after use, so the font stays empty.
+        pass
 
     def _glyph(self, shape: Shape):
         self._n += 1
