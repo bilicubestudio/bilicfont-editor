@@ -1,4 +1,4 @@
-import { CircleMinus, EyeOff, Link, Scissors, Spline } from "lucide-react";
+import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { fills, loadStroke, openPaths, saveStroke, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
@@ -1350,7 +1350,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       <div className="editor-bar">
         {/* The bar is in zones, each one job: the glyph, the tool's options, the picked points, the stroke, new shapes. */}
         <span className="bar-zone" role="group" aria-label="Glyph">
-          <button className="back" onClick={closeGlyph} title="Back to the font overview (Esc)">‹ All glyphs</button>
+          <button className="back" onClick={closeGlyph} title="Back to the font overview (Esc)" aria-label="All glyphs"><ChevronLeft aria-hidden="true" /></button>
           <span className="glyph-title">{glyphName}</span>
           <label className="bar-field" title="Layer being edited; the last entry copies this outline to the background layer as a reference">
             <select
@@ -1412,6 +1412,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           </span>
         ) : null}
         {selAnchors > 0 ? (
+          <>
           <span
             className="bar-zone"
             role="group"
@@ -1419,7 +1420,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             // Buttons here don't take the keyboard focus, so tool shortcuts keep reaching the canvas.
             onMouseDown={keepCanvasFocus}
           >
-            <span className="bar-label">Convert</span>
+            <span className="bar-label">Point</span>
             <button className="icon" onClick={() => runAction("path.toCorner")} title="Convert selected anchor points to corner: pull their handles in" aria-label="Convert to corner">
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
                 <path d="M2 13 8 4l6 9" />
@@ -1435,7 +1436,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 <rect x="6.5" y="2.5" width="3" height="3" fill="var(--bar)" />
               </svg>
             </button>
-            <span className="sep" />
+          </span>
+          <span className="bar-zone" role="group" aria-label="Handles" onMouseDown={keepCanvasFocus}>
             <span className="bar-label">Handles</span>
             <span className="segmented bar-toggle" role="group" aria-label="Handles">
               <button className={handlesShown ? "icon on" : "icon"} aria-pressed={handlesShown} onClick={() => showHandles(true)} title="Show handles">
@@ -1445,8 +1447,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 <EyeOff aria-hidden="true" />
               </button>
             </span>
-            <span className="sep" />
-            <span className="bar-label">Anchors</span>
+          </span>
+          <span className="bar-zone" role="group" aria-label="Anchors" onMouseDown={keepCanvasFocus}>
+            <span className="bar-label">Anchor</span>
             <button className="icon" onClick={() => runAction("path.removeAnchors")} title="Remove selected anchor points, keeping the shape" aria-label="Remove selected anchor points">
               <CircleMinus aria-hidden="true" />
             </button>
@@ -1456,9 +1459,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             <button className="icon" onClick={() => runAction("path.join")} title="Connect the two selected end points (Ctrl+J)" aria-label="Connect selected end points">
               <Link aria-hidden="true" />
             </button>
-            <span className="sep" />
+          </span>
+          <span className="bar-zone" role="group" aria-label="Corners" onMouseDown={keepCanvasFocus}>
+            <span className="bar-label">Corner</span>
             <NumberField
-              label="Corners"
               value={cornerRadius}
               onCommit={(v) => {
                 const r = Math.max(1, Math.min(1000, Math.round(v)));
@@ -1467,8 +1471,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               }}
               title="Corner radius in font units: type a value and press Enter to round the selected corners"
             />
-            <button onClick={() => runCornerRadius(cornerRadius)} title={`Round the selected corners to radius ${cornerRadius}`}>Round</button>
+            <button className="icon" onClick={() => runCornerRadius(cornerRadius)} title={`Round the selected corners to radius ${cornerRadius}`} aria-label="Round selected corners">
+              <SquareRoundCorner aria-hidden="true" />
+            </button>
           </span>
+          </>
         ) : null}
         {openIdx.length || strokeMode || tool === "pen" || tool === "pencil" || tool === "width" ? (
           <span className="bar-zone" role="group" aria-label="Stroke" onMouseDown={keepCanvasFocus}>

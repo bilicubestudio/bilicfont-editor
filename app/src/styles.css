@@ -15,6 +15,9 @@
   --caption: #f0f0f0;
   --hover: #e0e0e0;
   --press: #d4d4d4;
+  --seg-track: #e4e4e4;    /* on/off toggles: track and the chosen part */
+  --seg-on: #ffffff;
+  --bar-sep: #dadada;      /* hairline between groups in a bar */
   --cell-hover: #f7f7f7;
   --guide: #e5e5e5;
   --select: #2f6bed;       /* selection is the only colour in the chrome */
@@ -54,6 +57,9 @@
   --caption: #2e2e2e;
   --hover: #474747;
   --press: #525252;
+  --seg-track: #2e2e2e;
+  --seg-on: #555555;
+  --bar-sep: #4d4d4d;
   --cell-hover: #2c2c2c;
   --guide: #3a3a3a;
   --select: #3d73e0;
@@ -229,23 +235,36 @@ input {
 .editor-bar svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.3; }
 .editor-bar button { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .editor-bar .bar-group { display: inline-flex; align-items: center; gap: 2px; }
-/* Zones: each a box of its own, so where one job ends and the next starts is plain; a bar too narrow wraps whole zones. */
-.editor-bar { gap: 6px; row-gap: 4px; }
+/* Flat bar in three levels of emphasis: the glyph name and the values you change are strongest,
+   the small grey labels come second, and the hairlines between groups are faintest. */
+.editor-bar { gap: 0; row-gap: 2px; padding: 0 4px; min-height: 32px; }
 .editor-bar .bar-zone {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 1px 8px;
-  background: var(--canvas); border: 1px solid var(--rule); border-radius: 4px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; white-space: nowrap;
 }
-.editor-bar .bar-zone .sep { margin: 0 2px; }
-.editor-bar .zone-label { color: var(--muted); font-size: 11px; text-transform: none; letter-spacing: 0.02em; padding-right: 2px; border-right: 1px solid var(--hair); margin-right: 2px; padding-right: 8px; }
-.editor-bar .bar-zone .back { padding-left: 2px; }
-/* Sized to the layer names, not to the long "Copy outline to" entry at the end of the list. */
+.editor-bar .bar-zone + .bar-zone { border-left: 1px solid var(--bar-sep); }
+.editor-bar .zone-label, .editor-bar .bar-label { color: var(--faint); font-size: 11px; margin-right: 2px; }
+.editor-bar .bar-field { color: var(--faint); font-size: 11px; gap: 4px; }
+.editor-bar .bar-field input, .editor-bar .bar-field select { font-size: 12px; color: var(--ink); }
+.editor-bar .bar-field + .bar-field { margin-left: 4px; }
+.editor-bar button, .editor-bar .bar-field input, .editor-bar .bar-field select { height: 22px; box-sizing: border-box; }
+.editor-bar button { padding: 0 7px; border-radius: 4px; }
+.editor-bar .num { width: 52px; height: 22px; box-sizing: border-box; font-size: 12px; color: var(--ink); padding: 0 5px; border-radius: 4px; border-color: var(--rule); }
+.editor-bar .bar-field select { padding: 0 4px; border-radius: 4px; }
 .editor-bar .bar-zone select[aria-label="Layer"] { width: 112px; }
-.editor-bar .bar-label { color: var(--muted); margin-right: 4px; }
 .editor-bar .bar-check { gap: 4px; }
-.editor-bar button.icon { padding: 2px 4px; }
+.editor-bar button.icon { padding: 0; width: 24px; justify-content: center; }
 .editor-bar button.icon svg { width: 16px; height: 16px; }
-.editor-bar .bar-toggle button { border: 0; border-radius: 0; }
-.editor-bar .bar-toggle button.on { background: var(--press); }
+.editor-bar .back { padding: 0; width: 22px; justify-content: center; color: var(--muted); }
+.editor-bar .glyph-title { font-size: 13px; font-weight: 600; color: var(--ink); padding: 0 8px 0 2px; }
+/* One look for every on/off choice in the bar: a sunken grey track, the chosen part raised. */
+.editor-bar .segmented { border: 0; border-radius: 5px; padding: 2px; gap: 2px; background: var(--seg-track); }
+.editor-bar .segmented button { height: 20px; border: 0; border-radius: 4px; color: var(--muted); }
+.editor-bar .segmented button + button { border-left: 0; }
+.editor-bar .segmented button.icon { width: 24px; }
+.editor-bar .segmented button.on, .editor-bar .segmented button.on:hover:not(:disabled) {
+  background: var(--seg-on); color: var(--ink); box-shadow: 0 0 0 1px var(--rule);
+}
+.editor-bar .segmented button:hover:not(:disabled):not(.on) { background: transparent; color: var(--ink); }
 .glyph-title { font-weight: 600; padding: 0 4px; white-space: nowrap; }
 .segmented { display: flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
 .segmented button { border: none; border-radius: 0; padding: 2px 9px; }
