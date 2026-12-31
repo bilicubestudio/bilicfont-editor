@@ -105,6 +105,21 @@ export interface KernGroups {
   otherClassSubtables: number;
 }
 
+/** A colour layer: a glyph of its own drawn in one palette colour (null: the text colour). */
+export interface ColorLayer {
+  glyph: string;
+  color: number | null;
+  /** The layer glyph is gone from the font. */
+  missing: boolean;
+}
+
+/** Palettes (#RRGGBBAA, all the same length) and each colour glyph's layers, bottom to top (M16.2). */
+export interface ColorInfo {
+  palettes: string[][];
+  layers: Record<string, ColorLayer[]>;
+  colorGlyphs: string[];
+}
+
 export interface MetricsKeys {
   /** glyph → its keys, such as { left: "=n", right: "=|o" }. */
   keys: Record<string, { left?: string; right?: string }>;
@@ -574,6 +589,17 @@ export const engine = {
     call<Spacing>("glyph.setSidebearings", { fontId, name, ...side }),
   kerning: (fontId: string, glyph?: string) => call<KerningList>("font.kerning", { fontId, glyph }),
   metricsKeys: (fontId: string) => call<MetricsKeys>("metrics.keys", { fontId }),
+  colorInfo: (fontId: string) => call<ColorInfo>("color.info", { fontId }),
+  setPalettes: (fontId: string, palettes: string[][]) => call<ColorInfo & { history: History }>("color.setPalettes", { fontId, palettes }),
+  removeColor: (fontId: string, index: number) => call<ColorInfo & { history: History }>("color.removeColor", { fontId, index }),
+  addColorLayer: (fontId: string, glyph: string, opts: { color?: number | null; copyOutline?: boolean } = {}) =>
+    call<ColorInfo & { layer: string; history: History }>("color.addLayer", { fontId, glyph, ...opts }),
+  removeColorLayer: (fontId: string, glyph: string, index: number) =>
+    call<ColorInfo & { deleted: string | null; history: History }>("color.removeLayer", { fontId, glyph, index }),
+  moveColorLayer: (fontId: string, glyph: string, index: number, to: number) =>
+    call<ColorInfo & { history: History }>("color.moveLayer", { fontId, glyph, index, to }),
+  setLayerColor: (fontId: string, glyph: string, index: number, color: number | null) =>
+    call<ColorInfo & { history: History }>("color.setLayerColor", { fontId, glyph, index, color }),
   setMetricsKey: (fontId: string, glyph: string, side: "left" | "right", key: string) =>
     call<MetricsKeys & { history: History }>("metrics.setKey", { fontId, glyph, side, key }),
   updateMetrics: (fontId: string, glyphs?: string[]) =>

@@ -1170,6 +1170,32 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 
 /* Long file names and glyph lists in the Masters panel wrap instead of widening it. */
 .masters .dock-hint, .compat-list { overflow-wrap: anywhere; }
+/* Colors panel (M16.2): palettes as rows of swatches, the glyph's colour layers top first. */
+.colors-section { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--hair); }
+.colors-section:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
+.colors-head { display: flex; align-items: center; gap: 4px; min-height: 22px; }
+.colors-head .dock-sub { flex: 1; margin-bottom: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.colors-head select { width: 96px; flex: none; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+/* Opacity shows against a light chequer. */
+.swatch, .layer-swatch { background-color: #fff; background-image: conic-gradient(#d6d6d6 25%, #fff 0 50%, #d6d6d6 0 75%, #fff 0); background-size: 8px 8px; }
+.swatch { position: relative; width: 24px; height: 24px; padding: 0; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+.swatch > span { position: absolute; inset: 0; }
+.swatch.on { border-color: var(--select); box-shadow: 0 0 0 1px var(--select); }
+.swatch.add { display: inline-flex; align-items: center; justify-content: center; background: var(--bar); color: var(--muted); }
+.color-editor { display: grid; grid-template-columns: minmax(0, 1fr) 30px 46px auto 22px; align-items: center; gap: 4px; }
+.color-editor .dock-sub { margin-bottom: 0; }
+.color-editor input[type="color"] { width: 30px; height: 22px; padding: 1px; border: 1px solid var(--rule); border-radius: 3px; background: var(--canvas); }
+.color-editor .unit { color: var(--faint); font-size: 11px; }
+.color-layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.color-layer { display: grid; grid-template-columns: 12px 56px minmax(0, 1fr) repeat(3, 22px); align-items: center; gap: 4px; padding: 2px 4px; border-radius: 3px; }
+.color-layer.on { background: var(--select-soft); }
+.color-layer.missing .layer-name { color: var(--faint); text-decoration: line-through; }
+.layer-swatch { width: 12px; height: 12px; border: 1px solid var(--rule); border-radius: 2px; }
+.color-layer select { width: 100%; min-width: 0; }
+.color-layer .layer-name { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none; text-align: left; }
+.color-layer .layer-name:hover:not(:disabled) { text-decoration: underline; }
+.colors .dock-hint { overflow-wrap: anywhere; }
 .panel-actions button.default:not(:disabled) { border-color: var(--select); }
 .kern-head.suggest > span:nth-child(3) { text-align: left; padding: 0; }
 .kern-head.suggest > span:nth-child(4) { padding-right: 0; }

@@ -2,6 +2,7 @@
 // tool feedback, snapping hints and rulers. A pure function of the editor's state, called after every render.
 import type { Contour, GlyphBackground, GlyphData, Guide, GuideScope } from "../../engine";
 import type { MasterOutline } from "../../masterOverlay";
+import type { StackLayer } from "./colorStack";
 import type { OpenDoc } from "../../store";
 import { curvatureComb, cubicSegments, tunniLine } from "../../editor/curves";
 import {
@@ -58,6 +59,8 @@ export interface DrawState {
   otherLayerContours: Contour[];
   /** Other masters of the family, drawn thin behind the outline, with lines to the points that interpolate. */
   masterOutlines: MasterOutline[];
+  /** The other layers of a colour glyph, bottom to top, filled in their colour behind the outline. */
+  colorStack?: StackLayer[];
   /** The glyph's character to outline faintly behind the outline as a size guide, or null for none. */
   sample?: string | null;
   measure: { a: Pt; b: Pt } | null;
@@ -252,6 +255,20 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.lineJoin = "round";
     ctx.strokeStyle = css("--placeholder");
     ctx.strokeText(s.sample, X(width / 2), Y(0));
+    ctx.restore();
+  }
+
+  // The colour glyph's other layers, each filled in its palette colour (the text colour when it has none), faint
+  // while drawing so the layer being edited stays the clear one.
+  if (s.colorStack?.length) {
+    ctx.save();
+    ctx.globalAlpha = s.preview ? 1 : 0.4;
+    s.colorStack.forEach((l) => {
+      ctx.beginPath();
+      l.contours.forEach((ct) => traceContour(ctx, ct, tx));
+      ctx.fillStyle = l.color ?? c.ink;
+      ctx.fill("nonzero");
+    });
     ctx.restore();
   }
 

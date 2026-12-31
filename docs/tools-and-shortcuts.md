@@ -89,11 +89,18 @@ Right-click the canvas or a glyph in the grid for a menu of what applies there. 
 
 Each glyph you open gets a tab above the editor; the tabs stay when you go back to the font window (Esc or the back arrow), so you can jump between glyphs. A new tab opens right of the active one. Ctrl+W, the × on a tab or a middle click closes it, and the next tab opens; with no tab left you are back in the font window. `[` and `]` show the glyph before or after in the active tab instead of opening more tabs. In the font window with no glyph open, Ctrl+W closes the font.
 
-<<<<<<< Updated upstream
-=======
 ## Project files (.bfp)
 
 **File > Save as** offers a **BilicFont project** (.bfp) first: one file holding the whole font as FontForge source plus the project's own settings, easy to share or back up. A font already kept as .sfd is offered .sfd first, and either can be picked. Open reads .bfp along with every other format; Save and autosave write back to the file the font came from. A .bfp made by an unrelated program is refused, as is one from a newer version of the app. Masters of a family stay .sfd files, since the .designspace lists them.
+
+## Colors: palettes and colour layers
+
+The **Colors** panel (beside Glyph in the dock, or Window > Colors) holds the font's **palettes** and the **colour layers** of the selected glyph.
+
+- **Palettes.** A palette is a row of colours, each with its opacity. Click a swatch to change it (the picker applies when it closes) or remove it; **+** adds a colour. A font can have several palettes, say light and dark: the copy button makes a new palette from the one shown, and every palette has the same colours in number. A colour a layer uses cannot be removed; removing another one keeps every layer on its colour.
+- **Layers.** A colour glyph is a stack of layers, listed top first. Each layer is a glyph of its own (A.color0, A.color1, …) painted with one palette colour, or with the text colour; every drawing tool works on it. **Layer from outline** starts a layer with a copy of the glyph's outline, **Empty layer** with nothing; either opens the new layer in the editor. The arrows reorder the stack, the bin removes a layer and its glyph. Click a layer's name to edit it.
+- While a layer, or the colour glyph itself, is open in the editor, the other layers of its stack show behind the outline in their colours (the first palette), faint while drawing and solid in Preview.
+- Palettes and layers are saved with the font, in .bfp and .sfd alike, and every change can be undone. The glyph itself stays as it is: it is the plain outline shown where colour is not supported.
 
 ## Start page and recent fonts
 
@@ -101,7 +108,6 @@ With no font open the window shows the start page: **New font** (Ctrl+N), **Open
 
 In the glyph grid, a plain click on any empty spot of the window, away from the glyph cells and the controls, clears the selection. Glyphs added to a font that had none are not selected; added to a font with glyphs, the new ones are.
 
->>>>>>> Stashed changes
 ## Text preview under the glyph editor
 
 The strip under the canvas shows a line of text in the font as you edit; click a glyph in it to edit that glyph, and the arrow folds it away. Drag its top edge to make it taller or shorter: the text grows with it, and it stops before it covers the editor bar, always leaving the canvas 160 px. Double-click the edge for the default height. The height is remembered.

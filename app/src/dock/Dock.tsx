@@ -21,12 +21,14 @@ import {
   SquaresUnite,
   Type,
   X,
+  Palette,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FontPanel, GlyphInfoPanel, MetricsPanel } from "../components/FontPanels";
 import { KerningPanel } from "../components/KerningPanel";
 import { MastersPanel } from "../components/MastersPanel";
+import { ColorsPanel } from "../components/ColorsPanel";
 import type { OpenDoc } from "../store";
 import { useDock } from "./dockStore";
 import { PANEL_TITLES, visibleFloats, visibleGroups, type DropTarget, type PanelId, type PlaceTarget, type ShownGroup } from "./layout";
@@ -36,6 +38,7 @@ export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   metrics: Baseline,
   kerning: BetweenHorizontalStart,
   masters: Layers2,
+  colors: Palette,
   glyph: CaseSensitive,
   transform: Scaling,
   align: AlignStartVertical,
@@ -60,6 +63,7 @@ function PanelBody({ id, doc, selectedGlyph }: { id: PanelId; doc: OpenDoc; sele
   else if (id === "metrics") content = <MetricsPanel doc={doc} />;
   else if (id === "kerning") content = <KerningPanel doc={doc} />;
   else if (id === "masters") content = <MastersPanel doc={doc} />;
+  else if (id === "colors") content = <ColorsPanel doc={doc} selectedGlyph={selectedGlyph} />;
   else if (id === "glyph") content = <GlyphInfoPanel doc={doc} selectedGlyph={selectedGlyph} />;
   return content ? <div className="dock-body">{content}</div> : <div className="dock-body" ref={slotRef} />;
 }
