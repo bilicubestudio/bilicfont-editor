@@ -961,13 +961,16 @@ def _stroke_args(cap: str | None, join: str | None) -> tuple[str, str]:
     return cap, join
 
 
-STROKE_NIBS = {"round", "flat", "oval"}
+STROKE_NIBS = {"round", "flat", "rounded", "oval"}
+_KAPPA = 0.5523  # a quarter circle as one cubic
 
 
-def _apply_stroke(out, width: float, cap: str, join: str, nib: str | None, angle: float | None,
+def _apply_stroke(ff, out, width: float, cap: str, join: str, nib: str | None, angle: float | None,
                   ratio: float | None) -> None:
     """Stroke a FontForge layer in place. nib: round (a circle of `width`), flat (a broad pen: `width` wide and
-    `ratio` x width thick, held at `angle` degrees) or oval (an ellipse of the same size)."""
+    `ratio` x width thick, held at `angle` degrees), rounded (the same broad pen with its two short ends round, so
+    the thick and thin strokes stay but the edges come out smooth, with no bumps where the pen's corners take turns)
+    or oval (an ellipse of the same size)."""
     nib = nib or "round"
     if nib not in STROKE_NIBS:
         raise EngineError(f"nib must be one of {sorted(STROKE_NIBS)}", "invalid_params")
@@ -980,7 +983,33 @@ def _apply_stroke(out, width: float, cap: str, join: str, nib: str | None, angle
         raise EngineError("ratio must be greater than 0 and at most 1", "invalid_params")
     thick = max(1.0, width * r)
     a = math.radians(angle or 0.0)
+    if nib == "rounded":
+        out.stroke("convex", _rounded_nib(ff, width, thick), a, cap, join, extendcap=extend)
+        return
     out.stroke("calligraphic" if nib == "flat" else "elliptical", width, thick, a, cap, join, extendcap=extend)
+
+
+def _rounded_nib(ff, width: float, thick: float):
+    """A broad pen `width` long and `thick` across, lying along x, its two ends half circles: wound clockwise, as
+    FontForge wants a nib."""
+    r = thick / 2
+    hw = max(width / 2, r)
+    c = ff.contour()
+    # Bottom edge left to right, the right end's half circle up, the top edge back, the left end's half circle down;
+    # each half circle as two quarter arcs. Edges of no length are left out (FontForge refuses tiny splines).
+    k = _KAPPA * r
+    c.moveTo(-hw + r, -r)
+    if hw - r > 0.25:
+        c.lineTo(hw - r, -r)
+    c.cubicTo((hw - r + k, -r), (hw, -k), (hw, 0))
+    c.cubicTo((hw, k), (hw - r + k, r), (hw - r, r))
+    if hw - r > 0.25:
+        c.lineTo(-hw + r, r)
+    c.cubicTo((-hw + r - k, r), (-hw, k), (-hw, 0))
+    c.cubicTo((-hw, -k), (-hw + r - k, -r), (-hw + r, -r))
+    c.closed = True
+    c.reverseDirection()
+    return c
 
 
 def _ff_cap(cap: str) -> tuple[str, float]:
@@ -1044,13 +1073,14 @@ def glyph_offset(session: Session, fontId: str, name: str, distance: float, join
     "Outline stroke: turn contours into filled outlines of the given width, as if drawn with a pen along them. "
     "Open paths become a band with caps; a closed contour becomes a ring. cap: round (default), butt or square; "
     "join: round (default), miter or bevel. nib: round (default), flat (a broad calligraphy pen, thick and thin "
-    "strokes) or oval; for flat and oval, angle (degrees, default 0) and ratio (pen thickness / width, default "
+    "strokes), rounded (the broad pen with round ends: the same contrast with smooth edges) or oval; for flat, "
+    "rounded and oval, angle (degrees, default 0) and ratio (pen thickness / width, default "
     "0.15). contours: indices, default all. One undo step; the results replace the contours at the end of the "
     "list (resultContours)",
     mutates=True,
     fontId=Param(str), name=Param(str), width=Param(float, True, "stroke width, font units"),
     cap=Param(str, False, "round, butt or square"), join=Param(str, False, "round, miter or bevel"),
-    nib=Param(str, False, "round, flat or oval"), angle=Param(float, False, "pen angle in degrees, flat and oval"),
+    nib=Param(str, False, "round, flat, rounded or oval"), angle=Param(float, False, "pen angle in degrees, flat, rounded and oval"),
     ratio=Param(float, False, "pen thickness / width, flat and oval"),
     contours=Param(list, False, "contour indices, default all"), layer=Param(str, False, "default Fore"),
 )
@@ -1070,7 +1100,7 @@ def glyph_outline_stroke(session: Session, fontId: str, name: str, width: float,
     if not picked:
         raise EngineError("no contours to stroke", "invalid_params")
     out = contours_to_layer(ff, [current[i] for i in picked], False)
-    _apply_stroke(out, width, cap, join, nib, angle, ratio)
+    _apply_stroke(session.fontforge, out, width, cap, join, nib, angle, ratio)
     return _replace_contours(session, entry, name, layer, current, picked, _clean_outline(out, quadratic), "Outline stroke")
 
 
@@ -1080,7 +1110,7 @@ def glyph_outline_stroke(session: Session, fontId: str, name: str, width: float,
     "width, cap, join and nib as in glyph.outlineStroke. Returns {contours}",
     contours=Param(list, True, "contours ({closed, points}) to stroke"), width=Param(float, True, "font units"),
     cap=Param(str, False, "round, butt or square"), join=Param(str, False, "round, miter or bevel"),
-    nib=Param(str, False, "round, flat or oval"), angle=Param(float, False, "pen angle in degrees"),
+    nib=Param(str, False, "round, flat, rounded or oval"), angle=Param(float, False, "pen angle in degrees"),
     ratio=Param(float, False, "pen thickness / width"), quadratic=Param(bool, False, "TrueType curves"),
 )
 def stroke_outline(session: Session, contours: list, width: float, cap: str | None = None, join: str | None = None,
@@ -1096,7 +1126,7 @@ def stroke_outline(session: Session, contours: list, width: float, cap: str | No
         out = contours_to_layer(session.fontforge, picked, False)
     except OutlineError as err:
         raise EngineError(f"contours: {err}", "invalid_params") from err
-    _apply_stroke(out, width, cap, join, nib, angle, ratio)
+    _apply_stroke(session.fontforge, out, width, cap, join, nib, angle, ratio)
     return {"contours": _clean_outline(out, quadratic)}
 
 

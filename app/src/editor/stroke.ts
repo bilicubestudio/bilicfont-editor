@@ -2,16 +2,17 @@
 import type { Contour } from "../engine.ts";
 
 export type StrokeCap = "butt" | "round" | "square";
-export type StrokeNib = "round" | "flat" | "oval";
+/** round: a circle; flat: a broad pen; rounded: the broad pen with round ends (smooth edges); oval: an ellipse. */
+export type StrokeNib = "round" | "flat" | "rounded" | "oval";
 export interface StrokeStyle {
-  /** Font units: the pen's width (for a flat or oval nib, its long side). */
+  /** Font units: the pen's width (for a flat, rounded or oval nib, its long side). */
   width: number;
   cap: StrokeCap;
   join: "round" | "miter" | "bevel";
   nib: StrokeNib;
-  /** Degrees, for flat and oval nibs. */
+  /** Degrees, for flat, rounded and oval nibs. */
   angle: number;
-  /** The nib's thickness as a share of its width, 0–1, for flat and oval nibs. */
+  /** The nib's thickness as a share of its width, 0–1, for flat, rounded and oval nibs. */
   ratio: number;
   /** Show the stroke on open paths while drawing. */
   preview: boolean;

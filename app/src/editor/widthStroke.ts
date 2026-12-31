@@ -7,6 +7,13 @@ import { fitPencil } from "./pencil.ts";
 type Pt = { x: number; y: number };
 type Sample = { p: Pt; d: Pt; s: number };
 type Cap = "butt" | "round" | "square";
+/**
+ * The pen's shape, as on the editor bar: round (a circle as wide as the stroke), or a broad pen (flat, rounded:
+ * the broad pen with round ends, oval) the stroke's width long and `ratio` of it thick, held at `angle` degrees.
+ * Width points scale the whole pen.
+ */
+export type WidthPen = { nib: "round" | "flat" | "rounded" | "oval"; angle: number; ratio: number };
+const ROUND_PEN: WidthPen = { nib: "round", angle: 0, ratio: 1 };
 
 const isOn = (p: OutlinePoint) => p.type !== undefined;
 
@@ -108,6 +115,45 @@ function disc(c: Pt, r: number, phase = 0.3819): Pt[] {
   return Array.from({ length: n }, (_, k) => ({ x: c.x + Math.cos((2 * Math.PI * (k + phase)) / n) * R, y: c.y + Math.sin((2 * Math.PI * (k + phase)) / n) * R }));
 }
 
+/**
+ * A broad pen at one place, `w` long: a convex polygon counterclockwise. `phase` (0–1) turns it and swells it by a
+ * hair (under a fifth of a percent), so the pieces' edges never lie exactly along each other.
+ */
+function nibAt(c: Pt, w: number, pen: WidthPen, phase: number): Pt[] {
+  const swell = 1 + phase * 2e-3;
+  const hl = (w / 2) * swell;
+  const ht = Math.max(0.25, (w * Math.max(0.01, Math.min(1, pen.ratio))) / 2) * swell;
+  const a = (pen.angle * Math.PI) / 180 + phase * 2e-3;
+  const [ca, sa] = [Math.cos(a), Math.sin(a)];
+  let local: Pt[];
+  if (pen.nib === "flat") {
+    local = [{ x: -hl, y: -ht }, { x: hl, y: -ht }, { x: hl, y: ht }, { x: -hl, y: ht }];
+  } else {
+    // Steps within a quarter unit of the true curve, drawn just around it (as `disc`).
+    const r = pen.nib === "rounded" ? ht : Math.max(hl, ht);
+    const n = Math.min(64, Math.max(16, Math.ceil(Math.PI / Math.acos(Math.max(-1, 1 - 0.25 / Math.max(r, 0.25))))));
+    const grow = 1 / Math.cos(Math.PI / n);
+    if (pen.nib === "oval") {
+      local = Array.from({ length: n }, (_, k) => {
+        const t = (2 * Math.PI * (k + 0.5)) / n;
+        return { x: Math.cos(t) * hl * grow, y: Math.sin(t) * ht * grow };
+      });
+    } else {
+      // Two half circles of the pen's thickness, at its two ends.
+      const reach = Math.max(0, hl - ht);
+      const half = Math.ceil(n / 2);
+      local = [];
+      for (const side of [1, -1]) {
+        for (let k = 0; k <= half; k++) {
+          const t = -Math.PI / 2 + (Math.PI * k) / half + (side < 0 ? Math.PI : 0);
+          local.push({ x: side * reach + Math.cos(t) * ht * grow, y: Math.sin(t) * ht * grow });
+        }
+      }
+    }
+  }
+  return local.map((q) => ({ x: c.x + q.x * ca - q.y * sa, y: c.y + q.x * sa + q.y * ca }));
+}
+
 /** Convex hull, counterclockwise (y up), without collinear points. */
 function hull(pts: Pt[]): Pt[] {
   const p = pts.slice().sort((a, b) => a.x - b.x || a.y - b.y);
@@ -134,11 +180,12 @@ function hull(pts: Pt[]): Pt[] {
  */
 type Core = { c: Pt; r: number };
 
-function sweepPieces(c: Contour, base: number, cap: Cap): { pieces: Pt[][]; cores: Core[][] } | null {
+function sweepPieces(c: Contour, base: number, cap: Cap, pen: WidthPen = ROUND_PEN): { pieces: Pt[][]; cores: Core[][] } | null {
   if (!profiled(c)) return null;
   const { segs, anchorS } = sampleSegments(c);
   if (!segs.length) return null;
   const ws = anchorWidths(c, base);
+  if (pen.nib !== "round") return broadPieces(segs, anchorS, ws, pen, cap);
   const across = (sm: Sample): [Pt, Pt] => {
     const r = halfWidth(anchorS, ws, sm.s);
     return [{ x: sm.p.x - sm.d.y * r, y: sm.p.y + sm.d.x * r }, { x: sm.p.x + sm.d.y * r, y: sm.p.y - sm.d.x * r }];
@@ -188,6 +235,113 @@ function sweepPieces(c: Contour, base: number, cap: Cap): { pieces: Pt[][]; core
       add(hull([a, b, { x: a.x + d.x, y: a.y + d.y }, { x: b.x + d.x, y: b.y + d.y }]), []);
     }
   }
+  return { pieces, cores };
+}
+
+/** How far a broad pen `w` long reaches along a path going along `d`, either way. */
+function alongHalf(w: number, pen: WidthPen, d: Pt): number {
+  return Math.max(...nibAt({ x: 0, y: 0 }, w, pen, 0).map((p) => Math.abs(d.x * p.x + d.y * p.y)));
+}
+
+/** Half the width a broad pen `w` long covers across a path going along `d`. */
+function acrossHalf(w: number, pen: WidthPen, d: Pt): number {
+  const pts = nibAt({ x: 0, y: 0 }, w, pen, 0);
+  return Math.max(...pts.map((p) => Math.abs(-d.y * p.x + d.x * p.y)));
+}
+
+/**
+ * The end shapes a broad pen turns into near an end, by cap, around the end's place `c`, `r` the half width the pen
+ * covers there and `d` the path's direction: their support point (the farthest point) in direction `u`. Round: a
+ * circle; square: a square, sides along the path; butt: a line straight across.
+ */
+function endSupport(cap: Cap, c: Pt, r: number, dir: Pt, u: Pt, grow: number, phase: number): Pt {
+  if (cap === "round") return { x: c.x + u.x * r * grow, y: c.y + u.y * r * grow };
+  // Turned and swollen by a hair (as `nibAt`), so the pieces' straight sides never lie exactly along each other.
+  const a = phase * 2e-3;
+  const d = { x: dir.x * Math.cos(a) - dir.y * Math.sin(a), y: dir.x * Math.sin(a) + dir.y * Math.cos(a) };
+  r *= 1 + phase * 2e-3;
+  const n = { x: -d.y, y: d.x };
+  const along = cap === "square" ? r : 0.01;
+  const sd = u.x * d.x + u.y * d.y >= 0 ? along : -along;
+  const sn = u.x * n.x + u.y * n.y >= 0 ? r : -r;
+  return { x: c.x + d.x * sd + n.x * sn, y: c.y + d.y * sd + n.y * sn };
+}
+
+/**
+ * The pen `poly` (convex, around `c`) turned part way, by `t` (0–1), into the end shape: the support points of both,
+ * mixed, in a fan of directions. Every step between stays convex, so a pen that changes this way along a path still
+ * sweeps a smooth shape.
+ */
+function towardEnd(poly: Pt[], c: Pt, cap: Cap, r: number, d: Pt, t: number, phase: number): Pt[] {
+  const n = Math.min(64, Math.max(24, Math.ceil(Math.PI / Math.acos(Math.max(-1, 1 - 0.25 / Math.max(r, 0.25))))));
+  const grow = 1 / Math.cos(Math.PI / n);
+  return Array.from({ length: n }, (_, k) => {
+    const a = (2 * Math.PI * (k + phase)) / n;
+    const u = { x: Math.cos(a), y: Math.sin(a) };
+    let best = poly[0];
+    let bestD = -Infinity;
+    for (const q of poly) {
+      const dd = (q.x - c.x) * u.x + (q.y - c.y) * u.y;
+      if (dd > bestD) [best, bestD] = [q, dd];
+    }
+    const e = endSupport(cap, c, r, d, u, grow, phase);
+    return { x: best.x + (e.x - best.x) * t, y: best.y + (e.y - best.y) * t };
+  });
+}
+
+/**
+ * What a broad pen sweeps: between neighbouring samples the hull of the pen at both (the pen is convex), and the
+ * pen itself at corners. Near each end the pen turns, smoothly, into the cap's shape, as wide as the pen covers
+ * across the path there: a circle (round), a square (square) or a line straight across (butt). So the cap is part
+ * of one sweep and meets the stroke without a seam, and no corner of the broad pen sticks out past the end.
+ */
+function broadPieces(segs: Sample[][], anchorS: number[], ws: number[], pen: WidthPen, cap: Cap): { pieces: Pt[][]; cores: Core[][] } {
+  const pieces: Pt[][] = [];
+  const cores: Core[][] = [];
+  const thick = (w: number) => (w * Math.max(0.01, Math.min(1, pen.ratio))) / 2;
+  const first = segs[0][0];
+  const lastSeg = segs[segs.length - 1];
+  const last = lastSeg[lastSeg.length - 1];
+  const total = last.s;
+  const w0 = 2 * halfWidth(anchorS, ws, first.s);
+  const w1 = 2 * halfWidth(anchorS, ws, total);
+  const r0 = acrossHalf(w0, pen, first.d);
+  const r1 = acrossHalf(w1, pen, last.d);
+  // How far from an end the pen is still turning into the cap: long enough that the pen further on can't reach back
+  // past the end.
+  const span0 = Math.max(1.5 * r0, 1.2 * alongHalf(w0, pen, first.d));
+  const span1 = Math.max(1.5 * r1, 1.2 * alongHalf(w1, pen, last.d));
+  const ease = (u: number) => (u >= 1 ? 0 : 1 - u * u * (3 - 2 * u));
+  const inner = cap === "butt" ? 0 : 1; // the end shape's inside, as a share of r: what a core may hold
+  const penAt = (sm: Sample, w: number, phase: number): { poly: Pt[]; core: Core } => {
+    const poly = nibAt(sm.p, w, pen, phase);
+    const [t0, t1] = [ease(sm.s / span0), ease((total - sm.s) / span1)];
+    const [t, r, d] = t0 >= t1 ? [t0, r0, first.d] : [t1, r1, last.d];
+    const core = { c: sm.p, r: Math.max(0, thick(w) + (r * inner - thick(w)) * t - 0.05) };
+    return { poly: t > 0 ? towardEnd(poly, sm.p, cap, r, d, t, phase) : poly, core };
+  };
+  const add = (poly: Pt[], cs: Core[]) => {
+    if (poly.length < 3) return;
+    pieces.push(poly);
+    cores.push(cs);
+  };
+  segs.forEach((seg, k) => {
+    for (let i = 1; i < seg.length; i++) {
+      const [a, b] = [seg[i - 1], seg[i]];
+      const wa = 2 * halfWidth(anchorS, ws, a.s);
+      const wb = 2 * halfWidth(anchorS, ws, b.s);
+      const phase = (pieces.length * 0.618034) % 1;
+      const [pa, pb] = [penAt(a, wa, phase), penAt(b, wb, phase)];
+      add(hull([...pa.poly, ...pb.poly]), [pa.core, pb.core]);
+    }
+    const next = segs[k + 1];
+    const end = seg[seg.length - 1];
+    if (next && end.d.x * next[0].d.x + end.d.y * next[0].d.y < 0.9999) {
+      const w = 2 * halfWidth(anchorS, ws, end.s);
+      const pe = penAt(end, w, (pieces.length * 0.618034) % 1);
+      add(hull(pe.poly), [pe.core]);
+    }
+  });
   return { pieces, cores };
 }
 
@@ -317,8 +471,9 @@ export function unionOutline(pieces: Pt[][], cores?: Core[][]): Pt[][] {
     from.get(k)!.push(i);
   });
   // Where three edges cross at nearly one point, the crossings come out a hair apart: an end with no exact
-  // successor takes the nearest start within SNAP.
-  const SNAP = 0.05;
+  // successor takes the nearest start within SNAP. Where several pens' edges touch almost tangentially (the tips of
+  // long thin pens, nested), a crossing can drop a sliver of outline a few tenths long: half a unit bridges it.
+  const SNAP = 0.5;
   const cellOf = (p: Pt) => [Math.floor(p.x / SNAP), Math.floor(p.y / SNAP)];
   const near = new Map<string, number[]>();
   kept.forEach((e, i) => {
@@ -381,20 +536,27 @@ function simplifyRing(loop: Pt[]): Pt[] {
  * the pen gives a clean shape instead of folds. Outer loops run clockwise (y up) and holes counterclockwise, as in
  * the rest of the font; null for a path that can't be stroked.
  */
-export function widthPolygons(c: Contour, base: number, cap: Cap): Pt[][] | null {
-  const swept = sweepPieces(c, base, cap);
+export function widthPolygons(c: Contour, base: number, cap: Cap, pen?: WidthPen): Pt[][] | null {
+  const swept = sweepPieces(c, base, cap, pen);
   if (!swept) return null;
-  return unionOutline(swept.pieces, swept.cores).map((l) => l.reverse());
+  let loops = unionOutline(swept.pieces, swept.cores);
+  // A broad pen can leave pockets between strokes far narrower than the pen is thick: no counter, so filled.
+  if (pen && pen.nib !== "round") {
+    const t = base * Math.max(0.01, Math.min(1, pen.ratio));
+    const area = (l: Pt[]) => l.reduce((a, p, i) => a + p.x * l[(i + 1) % l.length].y - l[(i + 1) % l.length].x * p.y, 0) / 2;
+    loops = loops.filter((l) => area(l) > 0 || -area(l) >= t * t);
+  }
+  return loops.map((l) => l.reverse());
 }
 
 /** The polygons as contours of straight lines, for the live preview. */
-export function widthPreview(c: Contour, base: number, cap: Cap): Contour[] {
-  return (widthPolygons(c, base, cap) ?? []).map((poly) => ({ closed: true, points: poly.map((p) => ({ x: p.x, y: p.y, type: "line" as const })) }));
+export function widthPreview(c: Contour, base: number, cap: Cap, pen?: WidthPen): Contour[] {
+  return (widthPolygons(c, base, cap, pen) ?? []).map((poly) => ({ closed: true, points: poly.map((p) => ({ x: p.x, y: p.y, type: "line" as const })) }));
 }
 
 /** The stroke as smooth closed outlines (curves fitted to the polygons). */
-export function widthOutlines(c: Contour, base: number, cap: Cap): Contour[] {
-  return (widthPolygons(c, base, cap) ?? []).flatMap((poly) => {
+export function widthOutlines(c: Contour, base: number, cap: Cap, pen?: WidthPen): Contour[] {
+  return (widthPolygons(c, base, cap, pen) ?? []).flatMap((poly) => {
     if (poly.length < 3) return [];
     // The fit works on a dense stroke: fill long straight edges in so they read as such and the ring closes.
     const dense: Pt[] = [];

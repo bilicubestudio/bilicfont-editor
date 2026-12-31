@@ -210,13 +210,13 @@ The editor bar is in zones, each a box of its own: the **glyph** (back to all gl
 While the glyph has open paths or stroke skeletons, Stroke mode is on, or the Pen, Pencil or Width tool is active, the editor bar shows **Stroke**:
 
 - **Weight** (the stroke width), **Cap** (butt, round, square) and **Join** (miter, round, bevel).
-- **Nib**: Round, Flat (a broad calligraphy pen: thick and thin strokes) or Oval. Flat and Oval add **Angle** (degrees) and **Thickness %** (the thin stroke as a share of the width).
+- **Nib**: Round, Flat (a broad calligraphy pen: thick and thin strokes), Flat rounded (the same broad pen with round ends: the same contrast, but smooth edges, without the bumps and notches a flat pen leaves where its two corners take turns along a curve) or Oval. Flat, Flat rounded and Oval add **Angle** (degrees) and **Thickness %** (the thin stroke as a share of the width).
 - **Preview** shows the stroke on every open path while you draw and edit it; the path stays editable.
 - **Expand** turns the stroke into outlines: the selected open paths, or all of them when none is selected.
 
 ### Width tool (Shift+W)
 
-Drag across an open path to set the stroke width there: on an anchor, or anywhere along the path (an anchor is added). Between width points the width changes smoothly along the path; an end without one takes the bar's stroke **Weight**. Alt+click a width point to remove it. Widths are kept in the font file (as point names), so they survive saving and undo. A path with width points is stroked with a round pen; **Expand** turns it into a smooth closed outline. The outline is the edge of everything the pen sweeps, so a curve much tighter than the stroke still comes out clean, both in the preview and after Expand; where the stroke closes off a gap (say between the legs of an arch) that gap becomes a counter.
+Drag across an open path to set the stroke width there: on an anchor, or anywhere along the path (an anchor is added). Between width points the width changes smoothly along the path; an end without one takes the bar's stroke **Weight**. Alt+click a width point to remove it. Widths are kept in the font file (as point names), so they survive saving and undo. A path with width points is stroked with the bar's pen; **Expand** turns it into a smooth closed outline. The outline is the edge of everything the pen sweeps, so a curve much tighter than the stroke still comes out clean, both in the preview and after Expand; where the stroke closes off a gap (say between the legs of an arch) that gap becomes a counter. With a Flat, Flat rounded or Oval nib the same pen is swept along the path, scaled by the width at each point, so the thick and thin strokes stay; near each end the pen turns smoothly into the Cap's shape (a circle for Round, a square for Square, a line straight across for Butt), as wide as the pen covers there, so the cap runs into the stroke without a seam and no corner of the pen sticks out past the end.
 
 ### Metrics view
 

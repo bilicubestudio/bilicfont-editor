@@ -820,8 +820,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     const { width, cap, join, nib, angle, ratio } = strokeStyle;
-    // Paths with width points are stroked here, at once (round pen); the rest by the engine.
-    const local = openIdx.flatMap((i) => (profiled(contours[i]) ? widthPreview(contours[i], width, cap) : []));
+    // Paths with width points are stroked here, at once, with the bar's pen; the rest by the engine.
+    const local = openIdx.flatMap((i) => (profiled(contours[i]) ? widthPreview(contours[i], width, cap, { nib, angle, ratio }) : []));
     const open = openIdx.map((i) => contours[i]).filter((c) => !profiled(c));
     if (!open.length) {
       setStrokePreview(local);
@@ -851,7 +851,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const plain: number[] = [];
     let next: Contour[] = [];
     contours.forEach((c, i) => {
-      const parts = target.includes(i) && profiled(c) ? widthOutlines(c, width, cap) : [];
+      const parts = target.includes(i) && profiled(c) ? widthOutlines(c, width, cap, { nib, angle, ratio }) : [];
       if (parts.length) {
         parts.forEach((p) => varied.push(next.push(p) - 1));
         return;
@@ -1675,13 +1675,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               label="Weight"
               value={strokeStyle.width}
               onCommit={(v) => setStrokeStyle({ width: Math.max(1, Math.min(2000, Math.round(v))) })}
-              title="Stroke width in font units (for a flat or oval nib, its long side)"
+              title="Stroke width in font units (for a flat, rounded or oval nib, its long side)"
             />
-            <label className="bar-field" title="Pen shape: round, flat (a broad calligraphy pen: thick and thin strokes) or oval">
+            <label className="bar-field" title="Pen shape: round, flat (a broad calligraphy pen: thick and thin strokes), flat rounded (the broad pen with round ends: the same contrast, smooth edges) or oval">
               Nib
               <select value={strokeStyle.nib} onChange={(e) => setStrokeStyle({ nib: e.target.value as StrokeStyle["nib"] })}>
                 <option value="round">Round</option>
                 <option value="flat">Flat</option>
+                <option value="rounded">Flat rounded</option>
                 <option value="oval">Oval</option>
               </select>
             </label>

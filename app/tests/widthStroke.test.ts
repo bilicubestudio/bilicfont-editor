@@ -13,7 +13,7 @@ const one = (c: Contour, base: number, cap: "butt" | "round" | "square") => {
 
 const bbox = (pts: { x: number; y: number }[]) => [
   Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y)),
-].map(Math.round);
+].map((v) => Math.round(v) + 0);
 
 const line = (w0?: number, w1?: number): Contour => ({
   closed: false,
@@ -79,4 +79,36 @@ test("the edge has no notch where the width peaks", () => {
   const near = poly.filter((p) => Math.abs(p.y - 200) < 30).sort((a, b) => a.y - b.y);
   const steps = near.slice(1).map((p, i) => Math.abs(p.x - near[i].x));
   assert.ok(Math.max(...steps) < 2, `steps ${steps.map((s) => s.toFixed(1))}`);
+});
+
+test("a broad pen keeps its shape along a path with width points", () => {
+  // A vertical line with the pen held flat (angle 0): the stroke is the pen's full length across.
+  // Butt ends: cut off square at the path's ends.
+  const flat = widthPolygons(line(80, 80), 80, "butt", { nib: "flat", angle: 0, ratio: 0.2 })!;
+  assert.equal(flat.length, 1);
+  assert.deepEqual(bbox(flat[0]), [-40, 0, 40, 400]);
+  // Round ends: as wide as the pen covers there.
+  const round = widthPolygons(line(80, 80), 80, "round", { nib: "flat", angle: 0, ratio: 0.2 })!;
+  assert.deepEqual(bbox(round[0]), [-40, -40, 40, 440]);
+  // Held along the line (angle 90): only the pen's thickness across, and no blade sticking out at the ends.
+  const thin = widthPolygons(line(80, 80), 80, "round", { nib: "flat", angle: 90, ratio: 0.2 })!;
+  assert.deepEqual(bbox(thin[0]), [-8, -8, 8, 408]);
+  // Width points scale the whole pen; each nib gives one clean outline, and nibs differ from the round pen.
+  for (const nib of ["flat", "rounded", "oval"] as const) {
+    const loops = widthPolygons(line(40, 120), 80, "round", { nib, angle: 30, ratio: 0.2 })!;
+    assert.equal(loops.length, 1, nib);
+    assert.ok(widthOutlines(line(40, 120), 80, "round", { nib, angle: 30, ratio: 0.2 }).length === 1, nib);
+    const [x0, , x1] = bbox(loops[0]);
+    assert.ok(x1 - x0 < 120, `${nib} is narrower across than the round pen`);
+  }
+});
+
+test("a broad pen on a curve with fast width changes gives one clean outline", () => {
+  // The s skeleton, its width growing fast from the top end and falling to the bottom one.
+  const ws = [80, 200, 220, 120];
+  let k = 0;
+  const pts = [[360, 312, "move"], [340, 341], [283, 405], [200, 369, "curve"], [117, 334], [60, 253], [290, 169, "curve"], [438, 105], [245, -33], [140, 55, "curve"]];
+  const s: Contour = { closed: false, points: pts.map(([x, y, type]) => (type ? { x: x as number, y: y as number, type: type as "move" | "curve", w: ws[k++] } : { x: x as number, y: y as number })) };
+  for (const nib of ["flat", "rounded", "oval"] as const)
+    for (const cap of ["round", "butt", "square"] as const) assert.equal(widthPolygons(s, 80, cap, { nib, angle: 30, ratio: 0.2 })!.length, 1, `${nib} ${cap}`);
 });
