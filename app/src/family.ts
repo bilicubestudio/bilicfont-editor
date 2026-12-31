@@ -1,4 +1,5 @@
 // The family of masters each open font belongs to (M15), fetched from the engine and refreshed on family events.
+import { useEffect } from "react";
 import { create } from "zustand";
 import { engine, type CompatReport, type Family } from "./engine";
 
@@ -34,6 +35,15 @@ export const useFamily = create<FamilyState>((set, get) => ({
       return { byFont };
     }),
 }));
+
+/** The family this font is a master of (loaded once if not known yet), or null. */
+export function useFontFamily(fontId: string) {
+  const fam = useFamily((s) => s.byFont[fontId]);
+  useEffect(() => {
+    if (fam === undefined) useFamily.getState().load(fontId);
+  }, [fam, fontId]);
+  return fam ?? null;
+}
 
 /** Axis values as a short label: "Weight 700", "Weight 700, Width 75". */
 export const locationLabel = (fam: Family, loc: Record<string, number>) => fam.axes.map((a) => `${a.name} ${loc[a.name] ?? a.default}`).join(", ");

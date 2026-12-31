@@ -1055,4 +1055,5 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .compat-list .compat-issue .msg { color: var(--faint); }
 .compat-list .compat-issue.fixable .msg { color: inherit; }
 .compat-ok { color: var(--faint); font-size: 11px; margin: 0; }
+.axis-sliders { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 

@@ -185,6 +185,8 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
           <Plus aria-hidden="true" />
         </button>
       </div>
+      <Instances fam={fam} update={update} />
+
       <Compatibility fam={fam} />
 
       {linkable.length ? (
@@ -285,6 +287,89 @@ function Compatibility({ fam }: { fam: Family }) {
         </>
       )}
       {report?.notOpen.length ? <p className="dock-hint">Not checked (closed): {report.notOpen.join(", ")}.</p> : null}
+    </>
+  );
+}
+
+const WEIGHTS: [number, string][] = [
+  [100, "Thin"], [200, "ExtraLight"], [300, "Light"], [400, "Regular"], [500, "Medium"], [600, "SemiBold"], [700, "Bold"], [800, "ExtraBold"], [900, "Black"],
+];
+
+/** Named instances: places on the axes with a style name, saved in the .designspace and exported as static fonts. */
+function Instances({ fam, update }: { fam: Family; update: (changes: Parameters<typeof engine.familyUpdate>[1]) => Promise<unknown> }) {
+  const run = useApp((s) => s.run);
+  const [note, setNote] = useState<string | null>(null);
+  if (fam.masters.length < 2) return null;
+  const set = (list: Family["instances"]) => update({ instances: list });
+  const wght = fam.axes.find((a) => a.tag === "wght");
+  const addInstance = () => {
+    // The next standard weight between the masters that has no instance yet, else the middle of the axes.
+    const taken = new Set(fam.instances.map((i) => i.name));
+    const std = wght ? WEIGHTS.find(([v, n]) => v >= wght.minimum && v <= wght.maximum && !taken.has(n) && !fam.masters.some((m) => m.location[wght.name] === v)) : undefined;
+    const location = Object.fromEntries(fam.axes.map((a) => [a.name, a === wght && std ? std[0] : Math.round((a.minimum + a.maximum) / 2)]));
+    let name = std?.[1] ?? "Instance";
+    for (let k = 2; taken.has(name); k++) name = `${std?.[1] ?? "Instance"} ${k}`;
+    set([...fam.instances, { name, location }]);
+  };
+  const exportOne = async (inst: Family["instances"][number]) => {
+    const base = fam.masters.find((m) => m.isDefault)?.path;
+    const file = `${fam.familyName.replace(/\s+/g, "")}-${inst.name.replace(/\s+/g, "")}.otf`;
+    const path = await save({
+      defaultPath: base ? `${dirOf(base)}${sep(base)}${file}` : file,
+      filters: [
+        { name: "OpenType (CFF)", extensions: ["otf"] },
+        { name: "TrueType", extensions: ["ttf"] },
+        { name: "Web font", extensions: ["woff2", "woff"] },
+      ],
+    });
+    if (!path) return;
+    const r = await run(`Exporting ${inst.name}`, () => engine.familyExportInstance(fam.id, path, { instance: inst.name }));
+    if (r)
+      setNote(
+        r.skipped.length
+          ? `${inst.name} exported. ${r.skipped.length} glyphs do not match every master and were taken from the default master: ${r.skipped.slice(0, 10).join(", ")}${r.skipped.length > 10 ? " …" : ""}`
+          : `${inst.name} exported to ${r.path}.`,
+      );
+  };
+  return (
+    <>
+      <div className="masters-head">
+        <h4>Instances</h4>
+        <button className="icon" onClick={addInstance} title="Add a named instance between the masters" aria-label="Add instance">
+          <Plus aria-hidden="true" />
+        </button>
+      </div>
+      {fam.instances.length ? null : <p className="dock-hint">Named styles between the masters, such as Medium or SemiBold. Preview them in Preview; export each as a static font.</p>}
+      {fam.instances.map((inst, k) => (
+        <div key={inst.name} className="master-row">
+          <input
+            className="master-name"
+            defaultValue={inst.name}
+            aria-label={`Name of instance ${inst.name}`}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v && v !== inst.name) set(fam.instances.map((x, j) => (j === k ? { ...x, name: v } : x)));
+              else e.target.value = inst.name;
+            }}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          />
+          {fam.axes.map((a) => (
+            <NumberField
+              key={a.name}
+              value={inst.location[a.name]}
+              onCommit={(v) => set(fam.instances.map((x, j) => (j === k ? { ...x, location: { ...x.location, [a.name]: v } } : x)))}
+              title={`${a.name} of ${inst.name}`}
+            />
+          ))}
+          <button className="link" onClick={() => exportOne(inst)} title={`Export ${inst.name} as a static font, interpolated between the masters`}>
+            Export
+          </button>
+          <button className="icon" onClick={() => set(fam.instances.filter((_, j) => j !== k))} title={`Remove ${inst.name}`} aria-label={`Remove instance ${inst.name}`}>
+            <Trash2 aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+      {note ? <p className="dock-hint">{note}</p> : null}
     </>
   );
 }

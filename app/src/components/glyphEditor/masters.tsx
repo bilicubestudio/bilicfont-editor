@@ -2,20 +2,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Layers2 } from "lucide-react";
 import { engine, type Contour } from "../../engine";
-import { useFamily } from "../../family";
+import { useFamily, useFontFamily } from "../../family";
 import { masterLinks, type MasterOutline } from "../../masterOverlay";
 import { useApp } from "../../store";
 
 const COPY = "\u0001copy";
-
-/** The family this font is a master of (loaded once if not known yet). */
-export function useFontFamily(fontId: string) {
-  const fam = useFamily((s) => s.byFont[fontId]);
-  useEffect(() => {
-    if (fam === undefined) useFamily.getState().load(fontId);
-  }, [fam, fontId]);
-  return fam ?? null;
-}
 
 /** The same glyph in the other open masters, refetched when one of them changes. */
 export function useMasterOutlines(fontId: string, glyphName: string, contours: Contour[], on: boolean): MasterOutline[] {

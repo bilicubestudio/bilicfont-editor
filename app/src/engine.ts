@@ -607,6 +607,10 @@ export const engine = {
   familyFix: (familyId: string, glyphs?: string[]) => call<CompatReport>("family.fixCompatibility", { familyId, glyphs }),
   familyCopyGlyph: (familyId: string, fromFontId: string, glyph: string, toFontIds?: string[]) =>
     call<{ glyph: string; copiedTo: string[] }>("family.copyGlyph", { familyId, fromFontId, glyph, toFontIds }),
+  familyPreview: (familyId: string, text: string, location: Record<string, number>, kerning = true) =>
+    call<Preview & { location: Record<string, number>; incompatible: string[] }>("family.preview", { familyId, text, location, kerning }),
+  familyExportInstance: (familyId: string, path: string, target: { instance?: string; location?: Record<string, number>; name?: string }) =>
+    call<{ path: string; format: string; style: string; skipped: string[] }>("family.exportInstance", { familyId, path, ...target }),
   familySave: (familyId: string, path?: string) => call<Family>("family.save", { familyId, path }),
   familyOpen: (path: string) => call<Family & { fonts: (FontSummary & { alreadyOpen?: boolean })[]; alreadyOpen?: boolean }>("family.open", { path }),
   kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),
