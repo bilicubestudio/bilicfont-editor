@@ -35,3 +35,39 @@ test("the outline tapers from 40 to 120 with butt caps", () => {
   assert.equal(out.closed, true);
   assert.deepEqual(bbox(out.points), [-60, 0, 60, 400]);
 });
+
+test("the inside of a curve tighter than the pen has no loop", () => {
+  // A tight arch: radius 31 at the top, under half the 80-unit stroke; the legs stay apart.
+  const arch: Contour = {
+    closed: false,
+    points: [
+      { x: 0, y: 0, type: "move", w: 80 }, { x: 0, y: 120 }, { x: 100, y: 120 }, { x: 100, y: 0, type: "curve", w: 80 },
+    ],
+  };
+  const poly = widthPolygon(arch, 80, "butt")!;
+  const n = poly.length;
+  let crossings = 0;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const [a, b, c, d] = [poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n]];
+      const den = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / den;
+      const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / den;
+      if (t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9) crossings++;
+    }
+  assert.equal(crossings, 0);
+});
+
+test("the edge has no notch where the width peaks", () => {
+  const peak: Contour = {
+    closed: false,
+    points: [{ x: 0, y: 0, type: "move", w: 20 }, { x: 0, y: 200, type: "line", w: 120 }, { x: 0, y: 400, type: "line", w: 20 }],
+  };
+  const poly = widthPolygon(peak, 20, "butt")!.filter((p) => p.x > 0.5);
+  // Along the right edge the outward slope eases to zero at the peak instead of turning sharply.
+  const near = poly.filter((p) => Math.abs(p.y - 200) < 30).sort((a, b) => a.y - b.y);
+  const steps = near.slice(1).map((p, i) => Math.abs(p.x - near[i].x));
+  assert.ok(Math.max(...steps) < 2, `steps ${steps.map((s) => s.toFixed(1))}`);
+});

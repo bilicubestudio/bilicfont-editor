@@ -1,5 +1,5 @@
 // Width tool: a stroke whose width changes along an open path. Widths sit on anchor points (`w`, in font units,
-// kept by the engine in the point's name); between them the width changes evenly with distance along the path,
+// kept by the engine in the point's name); between them the width changes smoothly with distance along the path,
 // and an end without one takes the stroke width from the editor bar.
 import type { Contour, OutlinePoint } from "../engine.ts";
 import { fitPencil } from "./pencil.ts";
@@ -35,7 +35,7 @@ function sampleSegments(c: Contour): { segs: Sample[][]; anchorS: number[]; anch
     }
     if (from) {
       const pts: Pt[] = handles.length === 2 ? [from, handles[0], handles[1], p] : [from, p];
-      const steps = pts.length === 4 ? 32 : 1;
+      const steps = pts.length === 4 ? 32 : 16;
       const seg: Sample[] = [];
       let prev: Pt | null = null;
       for (let i = 0; i <= steps; i++) {
@@ -97,7 +97,9 @@ export function widthPolygon(c: Contour, base: number, cap: Cap): Pt[] | null {
     let k = 0;
     while (k < anchorS.length - 2 && s > anchorS[k + 1]) k++;
     const span = anchorS[k + 1] - anchorS[k];
-    const t = span > 0 ? Math.min(1, Math.max(0, (s - anchorS[k]) / span)) : 0;
+    const u = span > 0 ? Math.min(1, Math.max(0, (s - anchorS[k]) / span)) : 0;
+    // Eased, so the width has no kink at a width point: a sharp change of width would put a notch in the edge.
+    const t = u * u * (3 - 2 * u);
     return (ws[k] + (ws[k + 1] - ws[k]) * t) / 2;
   };
   const side = (sign: 1 | -1): Pt[] => {
@@ -127,8 +129,8 @@ export function widthPolygon(c: Contour, base: number, cap: Cap): Pt[] | null {
     }
     return out;
   };
-  const left = side(1);
-  const right = side(-1).reverse();
+  const left = unloop(side(1));
+  const right = unloop(side(-1)).reverse();
   const first = segs[0][0];
   const lastSeg = segs[segs.length - 1];
   const last = lastSeg[lastSeg.length - 1];
@@ -146,6 +148,35 @@ export function widthPolygon(c: Contour, base: number, cap: Cap): Pt[] | null {
     return out;
   };
   return [...left, ...capAt(last, half(last.s), true), ...right, ...capAt(first, half(first.s), false)];
+}
+
+function crossAt(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
+  const r = { x: b.x - a.x, y: b.y - a.y };
+  const s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
+  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  return t > 0 && t < 1 && u > 0 && u < 1 ? { x: a.x + r.x * t, y: a.y + r.y * t } : null;
+}
+
+/**
+ * Cut out the small loops an offset line makes on the inside of a curve tighter than the pen: where the line
+ * crosses itself, everything between the two crossings goes. Crossings are looked for within a stretch of the
+ * line, so only local folds are removed.
+ */
+export function unloop(pts: Pt[], reach = 120): Pt[] {
+  const out = pts.slice();
+  for (let i = 0; i < out.length - 3; i++) {
+    for (let j = Math.min(out.length - 2, i + reach); j >= i + 2; j--) {
+      const x = crossAt(out[i], out[i + 1], out[j], out[j + 1]);
+      if (x) {
+        out.splice(i + 1, j - i, x);
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /** The polygon as a contour of straight lines, for the live preview. */
