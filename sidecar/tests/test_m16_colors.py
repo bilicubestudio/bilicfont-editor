@@ -152,3 +152,37 @@ def test_the_preview_carries_colour_layers_and_their_outlines(session):
     assert p["paths"]["A.color0"].startswith("M")
     plain = call(session, "font.preview", fontId=fid, text="B")
     assert plain["colors"]["layers"] == {}
+
+
+@pytest.mark.parametrize("ext", [".otf", ".ttf", ".woff2"])
+def test_export_writes_cpal_and_colr_v0(session, tmp_path, ext):
+    from fontTools.ttLib import TTFont
+
+    fid = _font(session)
+    call(session, "color.setPalettes", fontId=fid, palettes=[["#FF000080", "#00FF00"], ["#0000FF", "#FFFFFF"]])
+    call(session, "color.addLayer", fontId=fid, glyph="A", color=1, copyOutline=True)
+    call(session, "color.addLayer", fontId=fid, glyph="A", copyOutline=True)  # no colour: the text colour
+    out = tmp_path / f"color{ext}"
+    res = call(session, "font.export", fontId=fid, path=str(out))
+    assert res["color"] == {"colorGlyphs": 1, "palettes": 2, "colors": 2}
+    tt = TTFont(str(out))
+    assert tt["COLR"].version == 0
+    layers = [(l.name, l.colorID) for l in tt["COLR"].ColorLayers["A"]]
+    assert layers == [("A.color0", 1), ("A.color1", 0xFFFF)]
+    cpal = tt["CPAL"]
+    assert [(c.red, c.green, c.blue, c.alpha) for c in cpal.palettes[0]] == [(255, 0, 0, 128), (0, 255, 0, 255)]
+    assert (cpal.palettes[1][0].blue, cpal.numPaletteEntries) == (255, 2)
+    # The colour glyph keeps its outline as the plain fallback, and the font itself is unchanged.
+    assert tt.getGlyphSet()["A"] is not None and "A" in tt.getBestCmap().values()
+    assert call(session, "color.info", fontId=fid)["colorGlyphs"] == ["A"]
+
+
+def test_export_without_colour_glyphs_adds_no_colour_tables(session, tmp_path):
+    from fontTools.ttLib import TTFont
+
+    fid = _font(session)
+    call(session, "color.setPalettes", fontId=fid, palettes=[["#FF0000"]])
+    out = tmp_path / "plain.otf"
+    assert call(session, "font.export", fontId=fid, path=str(out))["color"] is None
+    tt = TTFont(str(out))
+    assert "COLR" not in tt and "CPAL" not in tt

@@ -9,6 +9,7 @@ from typing import Any
 from .. import __version__, bfp
 from ..model import font_to_dict, glyph_summary, is_skeleton
 from ..nesting import ring_inside
+from .color_export import COLOR_FORMATS, add_color_tables
 from .registry import REGISTRY, EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -241,11 +242,19 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     finally:
         for name, layer in held.items():
             font[name].foreground = layer
+    # Colour glyphs (M16.4): CPAL palettes and COLR v0 layers, added to the generated font.
+    color = None
+    if ext in COLOR_FORMATS:
+        try:
+            color = add_color_tables(font, path)
+        except ImportError as exc:
+            raise EngineError("colour export needs fontTools", "missing_dependency", {"path": path}) from exc
     session.emit("font.exported", fontId=entry.id, path=path)
     return {
         "fontId": entry.id, "path": path, "format": ext[1:],
         "size": os.path.getsize(path) if os.path.isfile(path) else None,
         "skippedSkeletons": skipped,
+        "color": color,
     }
 
 
