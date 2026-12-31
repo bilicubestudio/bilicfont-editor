@@ -867,6 +867,65 @@ export function cutAtAnchors(contours: Contour[], sel: Set<PointKey>): { contour
   return { contours: out, ends };
 }
 
+/**
+ * Delete / Backspace on anchors: each selected anchor goes with both segments beside it, so a closed contour opens
+ * there (its ends at the two neighbours) and an open one splits or gets shorter. Pieces left with no segment go,
+ * so a contour selected whole goes too. A contour where only handles are selected loses just those handles. For
+ * removing an anchor and keeping the path closed, see removeAnchors.
+ */
+export function deleteAnchors(contours: Contour[], sel: Set<PointKey>): Contour[] {
+  const anchors = new Map<number, Set<number>>();
+  const handles = new Set<PointKey>();
+  for (const k of sel) {
+    const [ci, pi] = parseKey(k);
+    const p = contours[ci]?.points[pi];
+    if (!p) continue;
+    if (!isOn(p)) {
+      handles.add(k);
+      continue;
+    }
+    if (!anchors.has(ci)) anchors.set(ci, new Set());
+    anchors.get(ci)!.add(pi);
+  }
+  const out: Contour[] = [];
+  contours.forEach((c, ci) => {
+    const gone = anchors.get(ci);
+    if (!gone) {
+      const own = new Set([...handles].filter((k) => parseKey(k)[0] === ci).map((k) => key(0, parseKey(k)[1])));
+      out.push(...(own.size ? deleteSelection([c], own) : [c]));
+      return;
+    }
+    const nodes = toNodes(c);
+    const n = nodes.length;
+    const dead = nodes.map((nd) => gone.has(nd.index));
+    // Segment k runs from node k to node k + 1, with the handles of the node it ends at.
+    const segs = c.closed ? n : n - 1;
+    const start = c.closed ? dead.indexOf(true) : 0;
+    let run: OutlinePoint[] = [];
+    const flush = () => {
+      if (run.length > 1) {
+        run[run.length - 1] = { ...run[run.length - 1], smooth: false };
+        out.push({ closed: false, points: run });
+      }
+      run = [];
+    };
+    for (let s = 0; s < segs; s++) {
+      const k = (start + s) % n;
+      const to = (k + 1) % n;
+      if (dead[k] || dead[to]) {
+        flush();
+        continue;
+      }
+      if (!run.length) run.push({ ...nodes[k].on, type: "move", smooth: false });
+      const nd = nodes[to];
+      run.push(...nd.handles.map((h) => ({ ...h })));
+      run.push({ ...nd.on, type: nd.handles.length ? nd.on.type : "line" });
+    }
+    flush();
+  });
+  return out;
+}
+
 export function joinEnds(contours: Contour[], sel: Set<PointKey>): Contour[] | null {
   const ends = [...sel].map(parseKey).filter(([ci, pi]) => {
     const c = contours[ci];

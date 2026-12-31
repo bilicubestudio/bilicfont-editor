@@ -21,7 +21,7 @@ import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
-import { clone, contourKeys, convertPoints, cutAtAnchors, removeAnchors, deleteSelection, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { clone, contourKeys, convertPoints, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp } from "../engine";
@@ -525,7 +525,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     }
     if ((e.key === "Delete" || e.key === "Backspace") && sel.size) {
       e.preventDefault();
-      const next = deleteSelection(contours, sel);
+      // Anchors go with the segments beside them, opening the path there (the Delete Anchor tool keeps it closed).
+      const next = deleteAnchors(contours, sel);
       setSel(new Set());
       setPen(NO_PEN);
       commit(next, "Delete points");
