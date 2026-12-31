@@ -4,7 +4,7 @@
 type View = { scale: number; ox: number; oy: number };
 
 /** Half the handle's size, in screen pixels; it is hit a few pixels around that. */
-export const WIDTH_HANDLE_HALF = 5;
+export const WIDTH_HANDLE_HALF = 7;
 const HIT = WIDTH_HANDLE_HALF + 3;
 
 /** Where the handle sits on screen: just under the foot of the width line, which ends 10% of the em below the descender. */

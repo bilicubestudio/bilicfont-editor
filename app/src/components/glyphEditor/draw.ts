@@ -96,7 +96,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const c = {
     canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
-    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), advance: css("--advance"), zone: css("--zone"), chrome: css("--chrome"),
+    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), advance: css("--advance"), widthHandle: css("--width-handle"), zone: css("--zone"), chrome: css("--chrome"),
     ref: css("--reference"), danger: css("--error-ink"),
   };
   const { scale, ox, oy } = view;
@@ -223,11 +223,13 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.lineTo(x, y + s);
     ctx.lineTo(x - s, y);
     ctx.closePath();
-    ctx.fillStyle = drag?.kind === "width" ? c.select : c.canvas;
+    // Solid amber with a ring of the canvas colour, so it stands out on either theme; blue while dragged.
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = c.canvas;
+    ctx.stroke();
+    ctx.fillStyle = drag?.kind === "width" ? c.select : c.widthHandle;
     ctx.fill();
     ctx.lineWidth = 1;
-    ctx.strokeStyle = drag?.kind === "width" ? c.select : c.rule;
-    ctx.stroke();
   }
 
   // Other layers (reference) and components.
