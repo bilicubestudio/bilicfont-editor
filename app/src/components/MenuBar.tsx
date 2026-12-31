@@ -16,6 +16,7 @@ import { exportVariableFont } from "./MastersPanel";
 import { useFontFamily } from "../family";
 import { useColorInfo, useColorView } from "../colorView";
 import { usePalette } from "../palette";
+import { useAbout } from "../about";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
   setMarkColor, stepGlyph,
@@ -75,7 +76,6 @@ export function useMenus(): Menu[] {
   const toggleBoundingBox = useEditorBus((s) => s.toggleBoundingBox);
   const canPathfind = useEditorBus((s) => s.canPathfind);
   const hasContours = useEditorBus((s) => s.hasContours);
-  const appVersion = useUpdater((s) => s.appVersion);
   const selectedGlyph = useApp((s) => s.selectedGlyph);
   const selection = useApp((s) => s.selection);
   const glyphTarget = doc ? (doc.editing ?? selectedGlyph) : null;
@@ -411,7 +411,7 @@ export function useMenus(): Menu[] {
         { label: "Keyboard shortcuts", shortcut: "Ctrl+/", run: () => usePalette.getState().show("shortcuts") },
         { label: "Check for updates…", run: () => useUpdater.getState().checkNow(true) },
         "sep",
-        { label: appVersion ? `BilicFont Editor ${appVersion}` : "BilicFont Editor", run: () => {}, disabled: true },
+        { label: "About BilicFont Editor", run: () => useAbout.getState().setOpen(true) },
       ],
     },
   ];
