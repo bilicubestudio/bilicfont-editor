@@ -137,9 +137,10 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
 
       <h4>Masters</h4>
       {fam.masters.map((m) => (
-        <div key={m.fontId ?? m.name} className={`master-row${m.fontId === doc.summary.id ? " current" : ""}`}>
+        <div key={m.fontId ?? m.name} className={`master-row${m.fontId === doc.summary.id ? " current" : ""}${m.isDefault ? " default" : ""}`}>
           <input
             className="master-name"
+            title={m.isDefault ? "Default master: at the default of every axis" : undefined}
             defaultValue={m.name}
             key={m.name}
             aria-label={`Name of master ${m.name}`}
@@ -171,7 +172,6 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
           >
             <Trash2 aria-hidden="true" />
           </button>
-          {m.isDefault ? <span className="master-default" title="At the default of every axis">default</span> : null}
         </div>
       ))}
 

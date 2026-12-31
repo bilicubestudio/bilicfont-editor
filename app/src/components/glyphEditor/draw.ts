@@ -253,7 +253,8 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
     m.contours.forEach((ct) => traceContour(ctx, ct, tx));
-    ctx.strokeStyle = m.links ? c.ref : "#c26a00";
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = m.links ? c.muted : "#c26a00";
     ctx.stroke();
     ctx.restore();
     if (m.links) {
@@ -265,8 +266,8 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
         ctx.lineTo(bx, by);
       });
       ctx.save();
-      ctx.globalAlpha = 0.45;
-      ctx.strokeStyle = c.ref;
+      ctx.globalAlpha = 0.6;
+      ctx.strokeStyle = c.muted;
       ctx.stroke();
       ctx.restore();
     }

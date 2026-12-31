@@ -1045,8 +1045,11 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .master-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .master-row .master-name { flex: 1 1 70px; min-width: 60px; }
 .master-row .num { width: 52px; }
-.master-row.current .master-name { font-weight: 600; }
-.master-default { font-size: 10px; color: var(--text-2, #666); }
+.master-row.current .master-name { background: var(--hover, rgba(0,0,0,0.04)); }
+.masters button.icon { padding: 0; width: 22px; height: 22px; justify-content: center; flex: none; }
+.masters button.icon svg { width: 14px; height: 14px; }
+.masters button.icon:disabled { opacity: 0.35; }
+.master-row.default .master-name { font-weight: 600; }
 /* A glyph that does not interpolate between the masters: a small orange corner. */
 .glyph-cell.incompatible { position: relative; }
 .glyph-cell.incompatible::after { content: ""; position: absolute; top: 0; right: 0; border: 5px solid transparent; border-top-color: #c26a00; border-right-color: #c26a00; pointer-events: none; }

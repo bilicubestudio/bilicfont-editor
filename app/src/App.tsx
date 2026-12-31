@@ -348,13 +348,16 @@ function Tabs() {
     <div className="tabs" role="tablist">
       {order.map((id) => {
         const s = docs[id].summary;
+        // Masters of one family share the family name: their tabs show the style too ("Masa Bold").
+        const twin = order.some((o) => o !== id && docs[o].summary.familyName === s.familyName);
+        const label = twin && s.fullName ? s.fullName : s.familyName;
         return (
           <div key={id} role="tab" aria-selected={id === activeId} className={`tab${id === activeId ? " active" : ""}`}>
             <button className="tab-name" onClick={() => setActive(id)}>
               {s.dirty ? <span className="dot" title="Unsaved changes" /> : null}
-              {s.familyName}
+              {label}
             </button>
-            <button className="tab-close" onClick={() => closeFont(id)} title="Close (Ctrl+W)" aria-label={`Close ${s.familyName}`}>
+            <button className="tab-close" onClick={() => closeFont(id)} title="Close (Ctrl+W)" aria-label={`Close ${label}`}>
               ×
             </button>
           </div>
