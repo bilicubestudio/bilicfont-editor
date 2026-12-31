@@ -74,6 +74,9 @@ interface EditorBus {
   /** Stroke mode: closed shapes drawn from now on (Pen, Rectangle, Ellipse) are stroke skeletons; kept across sessions. */
   strokeMode: boolean;
   toggleStrokeMode: () => void;
+  /** Preview cards with a picture of the tool at work when the pointer rests on a tool in the rail; kept across sessions. */
+  toolPreviews: boolean;
+  toggleToolPreviews: () => void;
 }
 
 const SNAP_KEY = "bilic.snap";
@@ -83,6 +86,7 @@ const SAMPLE_KEY = "bilic.sample";
 const STROKE_MODE_KEY = "bilic.strokeMode";
 const GRID_KEY = "bilic.grid";
 const BOX_KEY = "bilic.boundingBox";
+const TOOL_PREVIEWS_KEY = "bilic.toolPreviews";
 const GRID_STEP_KEY = "bilic.gridStep";
 
 export const useEditorBus = create<EditorBus>((set, get) => ({
@@ -120,6 +124,12 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
     const boundingBox = !get().boundingBox;
     localStorage.setItem(BOX_KEY, boundingBox ? "on" : "off");
     set({ boundingBox });
+  },
+  toolPreviews: localStorage.getItem(TOOL_PREVIEWS_KEY) !== "off",
+  toggleToolPreviews: () => {
+    const toolPreviews = !get().toolPreviews;
+    localStorage.setItem(TOOL_PREVIEWS_KEY, toolPreviews ? "on" : "off");
+    set({ toolPreviews });
   },
   strokeMode: localStorage.getItem(STROKE_MODE_KEY) === "on",
   toggleStrokeMode: () => {
