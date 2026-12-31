@@ -56,9 +56,9 @@
   --faint: #7a7a7a;
   --rule: #1c1c1c;
   --hair: #383838;
-  --metric: #4f4f4f;
-  --baseline: #8a8a8a;
-  --zone: rgba(255, 255, 255, 0.05);
+  --metric: #6b6b6b;       /* clearly above the grid (#383838) */
+  --baseline: #a0a0a0;
+  --zone: rgba(255, 255, 255, 0.028);
   --panel-head: #3c3c3c;
   --caption: #2e2e2e;
   --hover: #474747;
