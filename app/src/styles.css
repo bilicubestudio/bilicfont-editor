@@ -1118,3 +1118,5 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .panel-actions button.default:not(:disabled) { border-color: var(--select); }
 .kern-head.suggest > span:nth-child(3) { text-align: left; padding: 0; }
 .kern-head.suggest > span:nth-child(4) { padding-right: 0; }
+.masters select { width: 100%; min-width: 0; }
+.panel-action.default:not(:disabled) { border-color: var(--select); }

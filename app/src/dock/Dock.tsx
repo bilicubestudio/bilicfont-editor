@@ -140,8 +140,10 @@ function GroupHead(props: {
   closeLabel: string;
   onFold?: () => void;
   onStartDrag?: (kind: DragState["kind"], id: PanelId, e: React.PointerEvent) => void;
+  /** A floating group goes back into the dock (double-click on its tab row). */
+  onDock?: () => void;
 }) {
-  const { group, counts, drag, onTab, onClose, closeLabel, onFold, onStartDrag } = props;
+  const { group, counts, drag, onTab, onClose, closeLabel, onFold, onStartDrag, onDock } = props;
   const target = drag?.moved && drag.target && !("float" in drag.target) ? drag.target : null;
   const joining = target && "join" in target && group.panels.includes(target.join);
   const Chevron = group.folded ? ChevronRight : ChevronDown;
@@ -174,7 +176,11 @@ function GroupHead(props: {
         if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
         onStartDrag?.("group", group.panels[0], e);
       }}
-      title={onStartDrag ? "Drag to move this group, or out of the dock to float it" : undefined}
+      onDoubleClick={(e) => {
+        if (!onDock || (e.target as HTMLElement).closest(".dock-close, .dock-fold")) return;
+        onDock();
+      }}
+      title={onDock ? "Drag to move this group; double-click to put it back in the dock" : onStartDrag ? "Drag to move this group, or out of the dock to float it" : undefined}
     >
       {onFold ? (
         <button className="dock-fold" onMouseDown={keepFocus} onClick={onFold} aria-expanded={!group.folded} aria-label={group.folded ? "Unfold" : "Fold"} title={group.folded ? "Unfold" : "Fold"}>
@@ -272,17 +278,40 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
       setDrag({ ...d, moved: true, target: targetAt(d, e.clientX, e.clientY) });
     };
-    const onUp = () => {
+    let done = false;
+    // The drag always ends: on release (placing it), or cancelled by Escape, a lost pointer, the window losing
+    // focus, or a move with no button held (the release happened where the app could not see it).
+    const finish = (placeIt: boolean) => {
+      if (done) return;
+      done = true;
       const d = dragRef.current;
-      if (d?.moved && d.target) st.place(d.kind, d.id, d.target);
-      // Let the click that follows a drag pass without switching tabs.
-      setTimeout(() => setDrag(null), 0);
+      try {
+        if (placeIt && d?.moved && d.target) st.place(d.kind, d.id, d.target);
+      } finally {
+        // Let the click that follows a drag pass without switching tabs.
+        setTimeout(() => setDrag(null), 0);
+      }
     };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp, { once: true });
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    const onMoveOrEnd = (e: PointerEvent) => (e.buttons === 0 ? finish(false) : onMove(e));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      }
+    };
+    window.addEventListener("pointermove", onMoveOrEnd);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
+    window.addEventListener("keydown", onKey, true);
     return () => {
-      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointermove", onMoveOrEnd);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [drag?.id, drag?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -317,6 +346,12 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
     // A floating group is held where it was grabbed; anything else hangs from the pointer by its tab row.
     const box = (e.currentTarget as HTMLElement).closest<HTMLElement>(".dock-float")?.getBoundingClientRect();
     const grab = from === "float" && kind === "group" && box ? { grabX: e.clientX - box.left, grabY: e.clientY - box.top } : { grabX: 24, grabY: 12 };
+    // Hold the pointer, so the release is seen even when it happens outside the window.
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* the pointer is already gone */
+    }
     setDrag({ kind, id, from, startX: e.clientX, startY: e.clientY, ...grab, moved: false, target: null });
   };
 
@@ -349,6 +384,7 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
               closeLabel={`Close ${PANEL_TITLES[g.active]} (Window menu brings it back)`}
               onFold={() => st.setFolded(g.active, !g.folded)}
               onStartDrag={startDrag("float")}
+              onDock={() => st.place("group", g.panels[0], { gap: null })}
             />
             {g.folded ? null : <PanelBody id={g.active} doc={doc} selectedGlyph={selectedGlyph} />}
           </section>

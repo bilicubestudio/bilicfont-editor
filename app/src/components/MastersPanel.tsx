@@ -42,10 +42,13 @@ function StartFamily({ doc }: { doc: OpenDoc }) {
         Make this font the first master of a family, then add masters such as Light and Bold. Each master is its own .sfd; the family is saved as a
         .designspace file.
       </p>
-      <label className="field">
-        <span>Axis</span>
+      <section className="masters-section">
+        <div className="masters-head">
+          <span className="dock-sub">Axis</span>
+        </div>
         <select
           value={axis.tag}
+          aria-label="Axis"
           onChange={(e) => {
             const a = AXES.find((x) => x.tag === e.target.value)!;
             setAxis(a);
@@ -58,16 +61,23 @@ function StartFamily({ doc }: { doc: OpenDoc }) {
             </option>
           ))}
         </select>
-      </label>
-      <div className="axis-range">
-        <NumberField label="Min" value={range.min} onCommit={(v) => setRange({ ...range, min: v })} />
-        <NumberField label="Default" value={range.def} onCommit={(v) => setRange({ ...range, def: v })} />
-        <NumberField label="Max" value={range.max} onCommit={(v) => setRange({ ...range, max: v })} />
-      </div>
-      <p className="dock-hint">This font sits at the default ({range.def}).</p>
-      <button className="default" onClick={start} disabled={!(range.min <= range.def && range.def <= range.max && range.min < range.max)}>
-        Start a family
-      </button>
+        <div className="axis-range axis-labels" aria-hidden="true">
+          <span />
+          <span>Min</span>
+          <span>Default</span>
+          <span>Max</span>
+        </div>
+        <div className="axis-range">
+          <span className="axis-name">{axis.name}</span>
+          <NumberField value={range.min} onCommit={(v) => setRange({ ...range, min: v })} title={`${axis.name} minimum`} />
+          <NumberField value={range.def} onCommit={(v) => setRange({ ...range, def: v })} title={`${axis.name} default`} />
+          <NumberField value={range.max} onCommit={(v) => setRange({ ...range, max: v })} title={`${axis.name} maximum`} />
+        </div>
+        <p className="dock-hint">This font becomes the master at the default ({range.def}).</p>
+        <button className="panel-action default" onClick={start} disabled={!(range.min <= range.def && range.def <= range.max && range.min < range.max)}>
+          Start a family
+        </button>
+      </section>
     </div>
   );
 }
