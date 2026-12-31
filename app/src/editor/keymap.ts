@@ -38,6 +38,7 @@ export type ActionId =
   | "view.grid"
   | "view.tunni"
   | "view.comb"
+  | "view.sample"
   | "view.preview"
   | "view.boundingBox"
   | "path.toggleStroke"
@@ -102,6 +103,7 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "view.grid": ["Ctrl+'"],
   "view.tunni": [],
   "view.comb": [],
+  "view.sample": [],
   // Ctrl+Y is redo here, so Preview gets the key above Tab.
   "view.preview": ["`"],
   "view.boundingBox": ["Ctrl+Shift+b"],

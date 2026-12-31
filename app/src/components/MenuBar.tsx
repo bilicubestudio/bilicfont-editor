@@ -61,6 +61,8 @@ export function useMenus(): Menu[] {
   const toggleTunni = useEditorBus((s) => s.toggleTunni);
   const comb = useEditorBus((s) => s.comb);
   const toggleComb = useEditorBus((s) => s.toggleComb);
+  const sample = useEditorBus((s) => s.sample);
+  const toggleSample = useEditorBus((s) => s.toggleSample);
   const glyphPreview = useEditorBus((s) => s.preview);
   const toggleGlyphPreview = useEditorBus((s) => s.togglePreview);
   const boundingBox = useEditorBus((s) => s.boundingBox);
@@ -281,6 +283,7 @@ export function useMenus(): Menu[] {
             { label: "Handles", shortcut: label("view.handles"), run: act("view.handles"), disabled: !editorOpen },
             { label: "Tunni lines", shortcut: label("view.tunni"), run: toggleTunni, checked: tunni },
             { label: "Curvature comb", shortcut: label("view.comb"), run: toggleComb, checked: comb },
+            { label: "Sample letter", shortcut: label("view.sample"), run: toggleSample, checked: sample },
             { label: "Bounding box", shortcut: label("view.boundingBox"), run: toggleBoundingBox, checked: boundingBox },
             { label: "Glyph preview", shortcut: label("view.preview"), run: toggleGlyphPreview, checked: glyphPreview, disabled: !editorOpen },
           ],

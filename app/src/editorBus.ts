@@ -62,6 +62,9 @@ interface EditorBus {
   /** Show the curvature comb on every curve. */
   comb: boolean;
   toggleComb: () => void;
+  /** The glyph's character in a system font, outlined faintly behind the outline, to judge the size; kept across sessions. */
+  sample: boolean;
+  toggleSample: () => void;
   /** Preview: the glyph drawn solid as in text, without points, handles or other editing marks. Not kept. */
   preview: boolean;
   togglePreview: () => void;
@@ -76,6 +79,7 @@ interface EditorBus {
 const SNAP_KEY = "bilic.snap";
 const TUNNI_KEY = "bilic.tunni";
 const COMB_KEY = "bilic.comb";
+const SAMPLE_KEY = "bilic.sample";
 const STROKE_MODE_KEY = "bilic.strokeMode";
 const GRID_KEY = "bilic.grid";
 const BOX_KEY = "bilic.boundingBox";
@@ -91,6 +95,12 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   snap: localStorage.getItem(SNAP_KEY) !== "off",
   tunni: localStorage.getItem(TUNNI_KEY) === "on",
   comb: localStorage.getItem(COMB_KEY) === "on",
+  sample: localStorage.getItem(SAMPLE_KEY) !== "off",
+  toggleSample: () => {
+    const sample = !get().sample;
+    localStorage.setItem(SAMPLE_KEY, sample ? "on" : "off");
+    set({ sample });
+  },
   grid: localStorage.getItem(GRID_KEY) === "on",
   gridStep: Math.max(1, Number(localStorage.getItem(GRID_STEP_KEY)) || 10),
   toggleGrid: () => {

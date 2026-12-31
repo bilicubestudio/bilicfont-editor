@@ -11,6 +11,7 @@ const NAMES: Record<Exclude<ActionId, `tool.${string}`>, string> = {
   "view.grid": "Snap to grid",
   "view.tunni": "Tunni lines",
   "view.comb": "Curvature comb",
+  "view.sample": "Sample letter",
   "view.preview": "Glyph preview",
   "view.boundingBox": "Bounding box",
   "view.handles": "Handles",

@@ -58,6 +58,8 @@ export interface DrawState {
   otherLayerContours: Contour[];
   /** Other masters of the family, drawn thin behind the outline, with lines to the points that interpolate. */
   masterOutlines: MasterOutline[];
+  /** The glyph's character to outline faintly behind the outline as a size guide, or null for none. */
+  sample?: string | null;
   measure: { a: Pt; b: Pt } | null;
   /** The linear part of the transform being dragged, for the readout beside the cursor. */
   liveTransform: [number, number, number, number] | null;
@@ -237,6 +239,20 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.fillStyle = drag?.kind === "width" ? c.select : c.widthHandle;
     ctx.fill();
     ctx.lineWidth = 1;
+  }
+
+  // Sample letter: the character in a system font, the size the glyph grid shows it, outlined in thin grey with no
+  // fill, so it reads as a guide and never as part of the (blue, translucent) shape.
+  if (s.sample && !s.preview) {
+    ctx.save();
+    ctx.font = `${(ascent + descent) * 0.7 * scale}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.lineWidth = 1;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = css("--placeholder");
+    ctx.strokeText(s.sample, X(width / 2), Y(0));
+    ctx.restore();
   }
 
   // Other layers (reference) and components.
