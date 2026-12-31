@@ -57,7 +57,7 @@
   --rule: #1c1c1c;
   --hair: #383838;
   --metric: #6b6b6b;       /* clearly above the grid (#383838) */
-  --baseline: #a0a0a0;
+  --baseline: #8c8c8c;
   --zone: rgba(255, 255, 255, 0.028);
   --panel-head: #3c3c3c;
   --caption: #2e2e2e;
@@ -77,7 +77,7 @@
   --error-ink: #f0b4b4;
   --error-rule: #5c3030;
   --ok: #4fbf6f;
-  --glyph-fill: rgba(72, 124, 214, 0.22); /* translucent blue, so shapes stand apart from the grey guides */
+  --glyph-fill: rgba(58, 118, 235, 0.36); /* translucent blue, so shapes stand apart from the grey guides */
   --guideline: #e0609a;
   --reference: rgba(230, 230, 230, 0.25);
   color-scheme: dark;
