@@ -770,13 +770,22 @@ def _safe_minus(a, b):
     gives wrong pieces, so those are left alone: they do not overlap."""
     if not _interiors_meet(a, b):
         return a.dup()
-    out = b.dup()
-    out.exclude(a)
-    out.correctDirection()  # exclude can leave outer contours and counters running the same way
     whole = _layer_area(a)
-    if _layer_area(out) > whole * 1.01 + 2:
-        return a.dup()
-    return out
+    # exclude can fail where the cut shares an edge with the shape exactly (FontForge on Linux removes nothing
+    # there). Then the cut is grown by a hair (about 1/2000 of its size) so no edge is shared; rounding to whole
+    # units afterwards puts the edges back where they were.
+    for grow in (1.0, 1.0005):
+        cut = b.dup()
+        if grow != 1.0:
+            x0, y0, x1, y1 = cut.boundingBox()
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            cut.transform((grow, 0.0, 0.0, grow, cx - grow * cx, cy - grow * cy))
+        out = cut
+        out.exclude(a)
+        out.correctDirection()  # exclude can leave outer contours and counters running the same way
+        if _layer_area(out) < whole - 2:
+            return out
+    return a.dup()
 
 
 def _builder_shapes(current: list, picked: list) -> list[list[dict]]:
