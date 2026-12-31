@@ -28,6 +28,8 @@ import AiDialog from "./components/AiDialog";
 import AiPanel from "./components/AiPanel";
 import { useAgent } from "./agentStore";
 import UpdateDialog from "./components/UpdateDialog";
+import AboutDialog from "./components/AboutDialog";
+import { engineLabel } from "./about";
 import MenuBar from "./components/MenuBar";
 import ContextMenu from "./components/ContextMenu";
 import Palette from "./components/Palette";
@@ -586,18 +588,17 @@ function GridStepField({ step }: { step: number }) {
 
 function StatusBar() {
   const status = useApp((s) => s.engineStatus);
-  const version = useApp((s) => s.fontforgeVersion);
+  const engine = engineLabel(status, useApp((s) => s.fontforgeVersion));
   const busy = useApp((s) => s.busy);
   const error = useApp((s) => s.error);
   const clearError = useApp((s) => s.clearError);
   return (
     <footer className="statusbar">
       <EditorStatusSegs />
-      <span className="seg">
+      <span className="seg" title={engine.title}>
         <span className={`engine-dot ${status}`} />
-        {status === "ready" ? "Engine ready" : status === "starting" ? "Starting engine…" : "Engine stopped"}
+        {engine.text}
       </span>
-      {version ? <span className="seg">FontForge {version}</span> : null}
       <VersionStatus />
       {busy ? <span className="seg">{busy}…</span> : null}
       <AiStatus />
@@ -732,6 +733,7 @@ export default function App() {
       <AddGlyphsDialog />
       <AiDialog />
       <UpdateDialog />
+      <AboutDialog />
     </div>
   );
 }

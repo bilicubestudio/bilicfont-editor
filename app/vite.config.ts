@@ -9,6 +9,8 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
+    // Help > About shows the repository's LICENSE, which sits one folder up.
+    fs: { allow: [".", "../LICENSE"] },
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {
