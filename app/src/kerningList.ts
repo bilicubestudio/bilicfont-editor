@@ -54,3 +54,39 @@ export function pairContext(p: Pick<KernPair, "left" | "right" | "leftUnicode" |
 
 /** A key per pair, for selection. */
 export const pairKey = (p: Pick<KernPair, "left" | "right" | "subtable">) => `${p.subtable}\u0000${p.left}\u0000${p.right}`;
+
+/** Glyph names typed into a group: separated by spaces or commas. */
+export function parseMembers(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+}
+
+/**
+ * Groups after taking suggestions: a suggestion that joins a group adds its glyphs to that group, a new one
+ * becomes a group. A glyph already in a group on this side stays where it is; a new group left with fewer than
+ * two glyphs is dropped.
+ */
+export function mergeSuggestions(groups: string[][], picked: { glyphs: string[]; joins: string | null }[]): string[][] {
+  const out = groups.map((g) => [...g]);
+  const taken = new Set(out.flat());
+  for (const s of picked) {
+    const free = s.glyphs.filter((g) => !taken.has(g));
+    if (s.joins) {
+      const home = out.find((g) => `@${g[0]}` === s.joins);
+      if (!home) continue;
+      home.push(...free);
+    } else {
+      if (free.length < 2) continue;
+      out.push(free);
+    }
+    free.forEach((g) => taken.add(g));
+  }
+  return out;
+}
+
+/** Group kerning as list rows, so the pair list shows it next to glyph pairs. */
+export function groupRows(pairs: { left: string; right: string; value: number }[], subtable: string): KernPair[] {
+  return pairs.map((p) => ({
+    left: p.left, right: p.right, value: p.value, subtable, leftUnicode: null, rightUnicode: null,
+    active: true, missing: false, group: true,
+  }));
+}

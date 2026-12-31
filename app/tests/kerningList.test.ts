@@ -28,3 +28,20 @@ test("context text uses control glyphs for the kind of each side", () => {
   assert.equal(pairContext(pairs[2]), "nnr.HH");
   assert.equal(pairContext({ left: "one", right: "uni0301", leftUnicode: 49, rightUnicode: null }), "001/uni0301 HH");
 });
+
+import { mergeSuggestions, parseMembers } from "../src/kerningList.ts";
+
+test("group members parse from spaces or commas, without repeats", () => {
+  assert.deepEqual(parseMembers(" O, C G  O\nQ"), ["O", "C", "G", "Q"]);
+});
+
+test("suggestions join their group or start one, never moving a grouped glyph", () => {
+  const groups = [["A"], ["H", "I"]];
+  const merged = mergeSuggestions(groups, [
+    { glyphs: ["Aacute", "Agrave", "I"], joins: "@A" },
+    { glyphs: ["O", "C", "H"], joins: null },
+    { glyphs: ["x", "H"], joins: null },
+  ]);
+  assert.deepEqual(merged, [["A", "Aacute", "Agrave"], ["H", "I"], ["O", "C"]]);
+  assert.deepEqual(groups, [["A"], ["H", "I"]]); // the input is left alone
+});

@@ -36,6 +36,7 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [cursor, setCursor] = useState<MetricsCursor | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [exceptions, setExceptions] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   // Values sent by keyboard steps that the preview has not caught up with yet, so fast repeats add up.
   const pending = useRef(new Map<string, number>());
@@ -65,8 +66,9 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
   const refreshHistory = () => engine.history(fontId).then((h) => setHistory(fontId, h));
   const setSide = (name: string, side: "left" | "right", value: number) =>
     run("Changing spacing", () => engine.setSidebearings(fontId, name, { [side]: Math.round(value) })).then(refreshHistory);
+  // Kerning goes to the groups when both glyphs are in groups (and have no exception), unless exceptions are on.
   const setKern = (left: string, right: string, value: number) =>
-    run("Kerning", () => engine.setKerning(fontId, left, right, Math.round(value))).then((r) => r && setHistory(fontId, r.history));
+    run("Kerning", () => engine.setKernAt(fontId, left, right, Math.round(value), exceptions)).then((r) => r && setHistory(fontId, r.history));
 
   const line = preview?.lines[0];
   const k = preview ? size / preview.unitsPerEm : 0;
@@ -228,6 +230,9 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
         <select className="bar-select" value={mode} onChange={(e) => setMode(e.target.value as Mode)} aria-label="Show" title="How to show the text">
           {MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
         </select>
+        <label className="bar-check" title="On: kerning edits write a glyph pair (an exception) even when both glyphs are in groups. Off: they change the group kerning">
+          <input type="checkbox" checked={exceptions} onChange={(e) => setExceptions(e.target.checked)} /> Exception
+        </label>
         {sel?.name ? <span className="count">{sel.name}, width {sel.width}</span> : null}
         <label className="size-control" title="Size">
           <span aria-hidden="true">A</span>
@@ -275,9 +280,9 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
                   <button
                     key={i}
                     type="button"
-                    className={`metric-gap${v ? " set" : ""}${gap === i ? " current" : ""}`}
+                    className={`metric-gap${v ? " set" : ""}${gap === i ? " current" : ""}${g.kernSource === "group" ? " group" : ""}`}
                     style={{ left: at(g.x) }}
-                    title={`Kerning ${prev.name} ${g.name}: ${v}. Click to edit, drag to change`}
+                    title={`Kerning ${prev.name} ${g.name}: ${v}${g.kernSource === "group" ? " (from their groups)" : g.kernSource === "pair" && v ? " (glyph pair)" : ""}. Click to edit, drag to change`}
                     {...dragProps("kern", i)}
                   >
                     {v && (kernShown[j] || (drag?.what === "kern" && drag.index === i)) ? v : ""}

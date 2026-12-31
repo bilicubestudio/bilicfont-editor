@@ -220,6 +220,9 @@ def font_kerning(session: Session, fontId: str, glyph: str | None = None, limit:
     subtables = _kern_subtables(font)
     pair_subs = [s for s, is_class in subtables if not is_class]
     kerner = Kerner(font)
+    from .kern_groups import membership
+
+    lm, rm = membership(font)
     pairs: list[dict[str, Any]] = []
     total = 0
     for g in font.glyphs():
@@ -237,6 +240,8 @@ def font_kerning(session: Session, fontId: str, glyph: str | None = None, limit:
                         # A pair an earlier subtable also covers never reaches the shaper.
                         "active": kerner.value(g.glyphname, right) == value and kerner.source(g.glyphname, right) == sub,
                         "missing": other is None,
+                        # Both glyphs are in groups: this pair is an exception to the group kerning.
+                        "exception": g.glyphname in lm and right in rm,
                     })
     classes = []
     for sub, is_class in subtables:
@@ -356,6 +361,7 @@ def font_preview(session: Session, fontId: str, text: str, kerning: bool = True)
         raise EngineError("preview text is limited to 5000 characters", "invalid_params")
     cmap = {g.unicode: g.glyphname for g in font.glyphs() if g.unicode >= 0}
     kerner = Kerner(font) if kerning else None
+    class_subs = {s for s, is_class in _kern_subtables(font) if is_class}
     notdef = ".notdef" if ".notdef" in font else None
     paths: dict[str, str] = {}
     lines = []
@@ -372,10 +378,12 @@ def font_preview(session: Session, fontId: str, text: str, kerning: bool = True)
                 continue
             g = font[shown]
             kern = kerner.value(prev, shown) if (kerner and prev) else 0
+            source = kerner.source(prev, shown) if (kerner and prev and kern) else None
             x += kern
             spacing = _spacing(g)
             glyphs.append({
                 "name": shown, "unicode": cp, "x": x, "width": spacing["width"], "kern": kern, "missing": missing,
+                "kernSource": None if source is None else ("group" if source in class_subs else "pair"),
                 "leftSideBearing": spacing["leftSideBearing"], "rightSideBearing": spacing["rightSideBearing"],
             })
             if shown not in paths:

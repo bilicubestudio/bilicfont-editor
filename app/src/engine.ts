@@ -86,6 +86,31 @@ export interface KernPair {
   active: boolean;
   /** The right glyph no longer exists. */
   missing: boolean;
+  /** Both glyphs are in groups: the pair is an exception to the group kerning. */
+  exception?: boolean;
+  /** A row for kerning between groups ("@T" "@O"), not a glyph pair. */
+  group?: boolean;
+}
+
+export interface KernGroup {
+  name: string;
+  glyphs: string[];
+}
+
+export interface KernGroups {
+  subtable: string | null;
+  left: KernGroup[];
+  right: KernGroup[];
+  pairs: { left: string; right: string; value: number }[];
+  otherClassSubtables: number;
+}
+
+export interface GroupSuggestion {
+  name: string;
+  glyphs: string[];
+  /** The existing group these glyphs would join, or null for a new group. */
+  joins: string | null;
+  reason: string;
 }
 
 export interface KerningList {
@@ -168,6 +193,8 @@ export interface PreviewGlyph {
   x: number;
   width: number;
   kern: number;
+  /** Where the kerning comes from: a glyph pair, the groups, or nothing. */
+  kernSource?: "pair" | "group" | null;
   missing: boolean;
   leftSideBearing?: number | null;
   rightSideBearing?: number | null;
@@ -481,6 +508,15 @@ export const engine = {
   setSidebearings: (fontId: string, name: string, side: { left?: number; right?: number }) =>
     call<Spacing>("glyph.setSidebearings", { fontId, name, ...side }),
   kerning: (fontId: string, glyph?: string) => call<KerningList>("font.kerning", { fontId, glyph }),
+  kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),
+  setKernGroups: (fontId: string, side: "left" | "right", groups: string[][]) =>
+    call<KernGroups & { history: History }>("kerning.setGroups", { fontId, side, groups: groups.map((glyphs) => ({ glyphs })) }),
+  setGroupPair: (fontId: string, left: string, right: string, value: number) =>
+    call<KernGroups & { history: History }>("kerning.setGroupPair", { fontId, left, right, value }),
+  setKernAt: (fontId: string, left: string, right: string, value: number, exception = false) =>
+    call<{ target: "group" | "pair"; value: number; history: History }>("kerning.setAt", { fontId, left, right, value, exception }),
+  suggestGroups: (fontId: string, side: "left" | "right") =>
+    call<{ side: string; groups: GroupSuggestion[] }>("kerning.suggestGroups", { fontId, side }),
   removeKerning: (fontId: string, pairs: { left: string; right: string; subtable?: string }[]) =>
     call<{ removed: number; history: History }>("kerning.remove", { fontId, pairs }),
   setKerning: (fontId: string, left: string, right: string, value: number) =>

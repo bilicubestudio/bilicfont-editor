@@ -208,3 +208,9 @@ Type text to space it. Under each glyph, the first row is its left sidebearing (
 ### Kerning panel
 
 The **Kerning** panel (next to Font and Metrics in the dock) lists every kerning pair of the font with its value. Filter by glyph name or character: one word matches either side (`A`, `acute`), two words match left then right (`T o`). Sort by left, right or value; **±100+** keeps only large pairs. Change a value in the table, select pairs (Ctrl+click for several) and press Delete to remove them; both are one undo step. Double-click a pair to show it in the Metrics view between control glyphs (`HHAVHH`, `HHTonn`). A struck-through pair is covered by an earlier pair in the font, so its value never applies (M14 ✅).
+
+#### Kerning groups
+
+The panel's **Groups** tab keeps left and right groups: a left group is for glyphs on the left of a pair (they share a right edge, like `n h m`), a right group for glyphs on the right (they share a left edge). A group is named after its first glyph (`@O`). Type the glyph names of a group, make one from the glyphs selected in the grid, or press **Suggest**: the app proposes groups of glyphs whose edge has the same shape, and puts accented glyphs with their base letter; tick the ones you want and **Apply**. Groups are stored as a FontForge kerning class, so they are saved in the `.sfd`, exported as class kerning, and read by FontForge.
+
+Kerning between groups shows in the pair list in bold (`@H @O`). The add row under the list takes a glyph or a `@group` on either side; a glyph with a group adds a pair for every glyph of the group. A glyph pair between two grouped glyphs is an **exception** (marked *exc*) and wins over the group value. In the Metrics view a kerning edit changes the group kerning when both glyphs are in groups (group values show in italics); tick **Exception** to write a glyph pair instead (M14 ✅).

@@ -14,6 +14,7 @@ from . import svg_commands as _svg_commands  # noqa: F401,E402
 from . import component_commands as _component_commands  # noqa: F401,E402
 from . import glyph_manage_commands as _glyph_manage_commands  # noqa: F401,E402
 from . import spacing_commands as _spacing_commands  # noqa: F401,E402
+from . import kern_groups as _kern_groups  # noqa: F401,E402
 from . import quality_commands as _quality_commands  # noqa: F401,E402
 from . import designkit_commands as _designkit_commands  # noqa: F401,E402
 from . import mcp_commands as _mcp_commands  # noqa: F401,E402
