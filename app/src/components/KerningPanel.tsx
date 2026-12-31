@@ -105,7 +105,7 @@ export function KerningPanel({ doc }: { doc: OpenDoc }) {
               key={k}
               role="row"
               aria-selected={picked.has(k)}
-              className={`kern-row${picked.has(k) ? " picked" : ""}${p.active && !p.missing ? "" : " inactive"}`}
+              className={`kern-item${picked.has(k) ? " picked" : ""}${p.active && !p.missing ? "" : " inactive"}`}
               onClick={(e) => pick(p, e)}
               onDoubleClick={() => show(p)}
               title={state || "Double-click to see the pair in the Metrics view"}

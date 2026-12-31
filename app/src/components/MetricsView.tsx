@@ -4,6 +4,7 @@ import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import TextLine from "./TextLine";
 import { useMetricsText } from "../metricsText";
+import { KERN_WIDTH, packSlots, SIDE_MIN } from "../metricsLayout";
 
 const STRINGS = ["HOHOH nonon", "HAHVHAVAH", "nnannbnncnn", "/H/O/H/O", "Typography Kerning", "AVAWATAYLTLY"];
 
@@ -43,6 +44,15 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
   const k = preview ? size / preview.unitsPerEm : 0;
   const glyphs = line?.glyphs ?? [];
   const sel = selected != null ? glyphs[selected] : null;
+  // Fields sit under their glyph (or gap) but are pushed apart when glyphs are narrow or tightly kerned.
+  const sideW = glyphs.map((g) => Math.max(g.width * k, SIDE_MIN));
+  const named = glyphs.map((_g, i) => i).filter((i) => glyphs[i].name);
+  const sideLeft: number[] = [];
+  packSlots(named.map((i) => ({ center: (glyphs[i].x + glyphs[i].width / 2) * k, width: sideW[i] }))).forEach((l, j) => (sideLeft[named[j]] = l));
+  const kerned = glyphs.map((_g, i) => i).filter((i) => i > 0 && glyphs[i].name && glyphs[i - 1]?.name);
+  const kernLeft: number[] = [];
+  packSlots(kerned.map((i) => ({ center: glyphs[i].x * k, width: KERN_WIDTH }))).forEach((l, j) => (kernLeft[kerned[j]] = l));
+  const fieldsEnd = Math.max(0, ...named.map((i) => sideLeft[i] + sideW[i]), ...kerned.map((i) => kernLeft[i] + KERN_WIDTH));
 
   const onGlyph = (i: number, open: boolean) => {
     const name = glyphs[i]?.name;
@@ -69,14 +79,14 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
       </div>
       <div className="metrics-stage">
         {preview && line ? (
-          <div className="metrics-line" style={{ width: Math.max(line.width * k, 200) }}>
+          <div className="metrics-line" style={{ width: Math.max(line.width * k, fieldsEnd, 200) }}>
             <TextLine preview={preview} line={0} size={size} selected={selected} onGlyph={onGlyph} boxes />
-            <div className="metrics-fields kern-row">
+            <div className="metrics-fields kern-fields">
               {glyphs.map((g, i) => {
                 const prev = glyphs[i - 1];
                 if (i === 0 || !g.name || !prev?.name) return null;
                 return (
-                  <div key={i} className={`metric-field kern${g.kern ? " set" : ""}`} style={{ left: g.x * k }}>
+                  <div key={i} className={`metric-field kern${g.kern ? " set" : ""}`} style={{ left: kernLeft[i], width: KERN_WIDTH }}>
                     <NumberField value={g.kern} onCommit={(v) => setKern(prev.name!, g.name!, v)} title={`Kerning ${prev.name} ${g.name}`} />
                   </div>
                 );
@@ -85,7 +95,7 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
             <div className="metrics-fields side-row">
               {glyphs.map((g, i) =>
                 g.name ? (
-                  <div key={i} className="metric-glyph" style={{ left: g.x * k, width: g.width * k }}>
+                  <div key={i} className="metric-glyph" style={{ left: sideLeft[i], width: sideW[i] }}>
                     <NumberField
                       value={g.leftSideBearing ?? null}
                       disabled={g.leftSideBearing == null}
@@ -105,7 +115,7 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
             <div className="metrics-fields name-row">
               {glyphs.map((g, i) =>
                 g.name ? (
-                  <div key={i} className={`metric-name${selected === i ? " selected" : ""}`} style={{ left: g.x * k, width: g.width * k }}>
+                  <div key={i} className={`metric-name${selected === i ? " selected" : ""}`} style={{ left: sideLeft[i], width: sideW[i] }}>
                     {g.missing ? "missing" : g.name}
                   </div>
                 ) : null,
