@@ -18,6 +18,7 @@ import { revisionKey, useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import PreviewStrip from "./PreviewStrip";
 import { stepGlyph } from "../glyphOps";
+import { useContextMenu } from "../contextMenu";
 import { DockPortals } from "../dock/DockPortals";
 import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
@@ -1324,8 +1325,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     return () => useEditorBus.setState({ handler: null, tool: null, canPathfind: false, hasContours: false, status: null });
   }, []);
   useEffect(() => {
-    useEditorBus.setState({ tool, canPathfind, hasContours: contours.length > 0 });
-  }, [tool, canPathfind, contours.length]);
+    useEditorBus.setState({ tool, canPathfind, hasContours: contours.length > 0, selectedPoints: sel.size });
+  }, [tool, canPathfind, contours.length, sel.size]);
 
   // The status bar shows the tool, the pointer, the selection and the zoom.
   const toolDef = TOOLS.find((t) => t.id === tool);
@@ -1724,6 +1725,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             if (drag) onMouseUp(e);
           }}
           onDoubleClick={onDoubleClick}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            if (!drag) useContextMenu.getState().show(e.clientX, e.clientY, "canvas");
+          }}
           onKeyDown={onKeyDown}
           onKeyUp={onKeyUp}
           onBlur={() => {

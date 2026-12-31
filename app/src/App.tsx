@@ -23,6 +23,7 @@ import AiPanel from "./components/AiPanel";
 import { useAgent } from "./agentStore";
 import UpdateDialog from "./components/UpdateDialog";
 import MenuBar from "./components/MenuBar";
+import ContextMenu from "./components/ContextMenu";
 import { startUpdateChecks, useUpdater } from "./updater";
 import { useEditorBus } from "./editorBus";
 import { label } from "./editor/keymap";
@@ -548,6 +549,7 @@ export default function App() {
   return (
     <div className="app">
       <MenuBar />
+      <ContextMenu />
       <Toolbar />
       <EngineBanner />
       <Tabs />

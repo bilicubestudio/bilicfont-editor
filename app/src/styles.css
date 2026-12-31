@@ -837,6 +837,9 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .menubar-sub { top: -5px; left: 100%; border-radius: 3px; }
 .menubar-dropdown button.open { background: var(--hover); }
 .menubar-arrow { font-size: 14px; line-height: 1; }
+/* The right-click menu on the canvas and the glyph grid: a menu bar menu at the pointer. */
+.context-menu { position: fixed; top: 0; left: 0; z-index: 60; border-radius: 3px; }
+.menubar-sub.to-left { left: auto; right: 100%; }
 .comp-list { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; }
 .comp-list button { width: 100%; text-align: left; border-color: transparent; background: none; padding: 2px 4px; }
 .comp-list button.on { background: var(--select-bg, rgba(40, 110, 230, 0.12)); }

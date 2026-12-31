@@ -14,12 +14,12 @@ import {
   setMarkColor, stepGlyph,
 } from "../glyphOps";
 
-type Item =
+export type Item =
   | { label: string; shortcut?: string; run: () => unknown; disabled?: boolean; checked?: boolean }
   | { label: string; sub: Item[]; disabled?: boolean }
   | "sep";
 /** A top-level menu; `later` marks one whose features aren't built yet: listed, greyed out, not openable. */
-type Menu = { title: string; items: Item[]; later?: string };
+export type Menu = { title: string; items: Item[]; later?: string };
 
 /** An item for a feature not built yet: listed so the menu shows what's coming, but greyed out. */
 const later = (label: string): Item => ({ label, run: () => {}, disabled: true });
@@ -38,7 +38,7 @@ const opName = (op: string) => PATH_MENU_OPS.find((o) => o.op === op)!.name;
 // The menus follow FontForge's layout, the font editor most type designers know: File, Edit, Point (points of the
 // open glyph), Element (outlines and font-wide info), Hints, Glyph (FontForge's Encoding: the glyph set), View,
 // Metrics, CID, MM, Window, Help. Menus whose features aren't built yet are listed but greyed out.
-function useMenus(): Menu[] {
+export function useMenus(): Menu[] {
   const ready = useApp((s) => s.engineStatus === "ready");
   const activeId = useApp((s) => s.activeId);
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));

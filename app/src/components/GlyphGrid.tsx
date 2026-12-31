@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { GlyphCell, GlyphGrid as Grid } from "../engine";
 import { addBasicLatin } from "../actions";
 import { clickSelect, dragSelect, NO_SELECTION, type GridSelection } from "../gridSelection";
+import { useContextMenu } from "../contextMenu";
 import { useApp } from "../store";
 import { copyGlyphsToClipboard, pasteIntoGlyphs } from "../glyphOps";
 
@@ -25,9 +26,10 @@ interface CellProps {
   onPress: (name: string, e: React.PointerEvent) => void;
   onEnter: (name: string) => void;
   onOpen: (name: string) => void;
+  onMenu: (name: string, e: React.MouseEvent) => void;
 }
 
-const Cell = memo(function Cell({ cell, grid, selected, primary, onPress, onEnter, onOpen }: CellProps) {
+const Cell = memo(function Cell({ cell, grid, selected, primary, onPress, onEnter, onOpen, onMenu }: CellProps) {
   // Square viewBox one em tall, centred on the advance width, y flipped (font units are y-up).
   const em = grid.ascent + grid.descent;
   const x0 = cell.width / 2 - em / 2;
@@ -39,6 +41,7 @@ const Cell = memo(function Cell({ cell, grid, selected, primary, onPress, onEnte
       onPointerDown={(e) => e.button === 0 && onPress(cell.name, e)}
       onPointerEnter={() => onEnter(cell.name)}
       onDoubleClick={() => onOpen(cell.name)}
+      onContextMenu={(e) => onMenu(cell.name, e)}
       onKeyDown={(e) => e.key === "Enter" && onOpen(cell.name)}
       aria-pressed={selected}
       title={`${cell.name} ${codepoint(cell.unicode)}, width ${cell.width}`}
@@ -111,6 +114,16 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
       const d = drag.current;
       if (!d) return;
       live.current.setGridSelection(dragSelect(live.current.order, d.before, d.start, name, d.ctrl));
+    },
+    [],
+  );
+  // Right-click: a glyph outside the selection becomes the selection, as in a file manager; then the glyph menu opens.
+  const onMenu = useMemo(
+    () => (name: string, e: React.MouseEvent) => {
+      e.preventDefault();
+      const before = current();
+      if (!before.selection.includes(name)) live.current.setGridSelection(clickSelect(live.current.order, before, name, { shift: false, ctrl: false }));
+      useContextMenu.getState().show(e.clientX, e.clientY, "grid");
     },
     [],
   );
@@ -195,6 +208,7 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
               onPress={onPress}
               onEnter={onEnter}
               onOpen={onOpen}
+              onMenu={onMenu}
             />
           ))}
         </div>

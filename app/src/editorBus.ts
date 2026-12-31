@@ -45,6 +45,8 @@ interface EditorBus {
   tool: ToolId | null;
   canPathfind: boolean;
   hasContours: boolean;
+  /** How many points are selected in the open glyph (the canvas context menu follows it). */
+  selectedPoints: number;
   status: EditorStatus | null;
   /** Snap dragged points to guides, metrics and other points; kept across glyphs and sessions. */
   snap: boolean;
@@ -84,6 +86,7 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   tool: null,
   canPathfind: false,
   hasContours: false,
+  selectedPoints: 0,
   status: null,
   snap: localStorage.getItem(SNAP_KEY) !== "off",
   tunni: localStorage.getItem(TUNNI_KEY) === "on",
