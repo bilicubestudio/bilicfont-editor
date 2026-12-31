@@ -1,4 +1,4 @@
-import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner } from "lucide-react";
+import { ChevronLeft, ChevronsLeft, ChevronsRight, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { fills, isPlain, isStroked, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
@@ -111,6 +111,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     });
   const [strokePreview, setStrokePreview] = useState<Contour[]>([]);
   const [handlesShown, setHandlesShown] = useState(() => localStorage.getItem("bilic.handles") !== "hidden");
+  // The tool rail in one column or two, for screens where one column runs off the bottom. Remembered between sessions.
+  const [railTwo, setRailTwo] = useState(() => localStorage.getItem("bilic.railColumns") === "2");
+  const toggleRail = () =>
+    setRailTwo((two) => {
+      localStorage.setItem("bilic.railColumns", two ? "1" : "2");
+      return !two;
+    });
   const showHandles = (on: boolean) => {
     setHandlesShown(on);
     localStorage.setItem("bilic.handles", on ? "shown" : "hidden");
@@ -1691,8 +1698,19 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         <button onClick={fit} title={`Fit glyph (${label("view.fit")})`}>Fit</button>
         <button onClick={() => zoomBy(1.25)} title={`Zoom in (${label("view.zoomIn")})`} aria-label="Zoom in">+</button>
       </div>
-      <div className="editor-body">
+      <div className={railTwo ? "editor-body rail-two" : "editor-body"}>
       <nav className="tool-rail" role="radiogroup" aria-label="Tools" aria-orientation="vertical">
+        <button
+          className="rail-toggle"
+          onClick={() => {
+            toggleRail();
+            canvasRef.current?.focus();
+          }}
+          title={railTwo ? "Show the tools in one column" : "Show the tools in two columns"}
+          aria-label={railTwo ? "Tools in one column" : "Tools in two columns"}
+        >
+          {railTwo ? <ChevronsLeft size={14} strokeWidth={1.5} aria-hidden="true" /> : <ChevronsRight size={14} strokeWidth={1.5} aria-hidden="true" />}
+        </button>
         {TOOLS.map((t, i) => (
           <Fragment key={t.id}>
             {i > 0 && TOOLS[i - 1].group !== t.group ? <span className="rail-sep" aria-hidden="true" /> : null}

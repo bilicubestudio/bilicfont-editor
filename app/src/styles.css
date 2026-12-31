@@ -751,6 +751,15 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .tool-rail button:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
 .tool-rail svg { stroke: currentColor; fill: none; }
 .rail-sep { width: 20px; height: 1px; background: var(--rule); margin: 4px 0; flex-shrink: 0; }
+.tool-rail .rail-toggle { height: 18px; color: var(--muted, #888); flex-shrink: 0; }
+.tool-rail .rail-toggle:hover { color: var(--ink); }
+/* Two columns: each group of tools fills its rows left to right; the separators and the toggle span both columns. */
+.editor-body.rail-two { grid-template-columns: 70px minmax(0, 1fr); }
+.rail-two .tool-rail {
+  display: grid; grid-template-columns: 30px 30px; justify-content: center; align-content: start; gap: 2px;
+}
+.rail-two .tool-rail .rail-toggle, .rail-two .rail-sep { grid-column: 1 / -1; justify-self: center; }
+.rail-two .tool-rail .rail-toggle { width: 62px; }
 
 /* Menu bar, above the toolbar */
 .menubar {
