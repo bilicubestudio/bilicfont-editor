@@ -140,15 +140,15 @@ function PairList({ doc, list, groups }: { doc: OpenDoc; list: KerningList | nul
           <option value="value">By value</option>
         </select>
       </div>
-      <div className="kern-bar">
-        <label className="bar-check" title={`Only pairs of ${LARGE} units or more, either way`}>
-          <input type="checkbox" checked={large} onChange={(e) => setLarge(e.target.checked)} /> Only ±{LARGE}+
-        </label>
-        <span className="count">{list ? (shown.length === all.length ? `${total} ${total === 1 ? "pair" : "pairs"}` : `${shown.length} of ${total}`) : "…"}</span>
-        <button className="icon" disabled={!pickedPairs.length} onClick={() => remove(pickedPairs)} title="Remove the selected pairs (Del)" aria-label="Remove selected pairs">
-          <Trash2 aria-hidden="true" />
-        </button>
-      </div>
+      <div className="kern-list">
+        <div className="kern-head">
+          <span aria-hidden="true">Left</span>
+          <span aria-hidden="true">Right</span>
+          <span aria-hidden="true">Value</span>
+          <button className="icon" disabled={!pickedPairs.length} onClick={() => remove(pickedPairs)} title="Remove the selected pairs (Del)" aria-label="Remove selected pairs">
+            <Trash2 aria-hidden="true" />
+          </button>
+        </div>
       <div
         className="kern-table"
         role="grid"
@@ -213,6 +213,13 @@ function PairList({ doc, list, groups }: { doc: OpenDoc; list: KerningList | nul
           <Plus aria-hidden="true" />
         </button>
       </form>
+        <div className="kern-foot">
+          <label className="bar-check" title={`Only pairs of ${LARGE} units or more, either way`}>
+            <input type="checkbox" checked={large} onChange={(e) => setLarge(e.target.checked)} /> Only ±{LARGE}+
+          </label>
+          <span className="count">{list ? (shown.length === all.length ? `${total} ${total === 1 ? "pair" : "pairs"}` : `${shown.length} of ${total}`) : "…"}</span>
+        </div>
+      </div>
       {list?.truncated ? <div className="dock-hint">Showing the first {list.pairs.length} glyph pairs.</div> : null}
       {groups?.otherClassSubtables ? (
         <div className="dock-hint">
@@ -302,7 +309,7 @@ function GroupEditor({ doc, groups }: { doc: OpenDoc; groups: KernGroups | null 
         ))}
         {!current.length ? <div className="kern-empty">No {side} groups yet. Select glyphs in the grid and make a group, or let the app suggest some.</div> : null}
       </div>
-      <div className="kern-bar">
+      <div className="panel-actions">
         <button disabled={!selection.some((n) => !grouped.has(n))} onClick={fromSelection} title="Make a group of the glyphs selected in the grid">
           <Plus aria-hidden="true" /> From selection
         </button>
@@ -330,7 +337,7 @@ function GroupEditor({ doc, groups }: { doc: OpenDoc; groups: KernGroups | null 
                   <span className="kern-suggest-glyphs">{s.glyphs.join(" ")}</span>
                 </label>
               ))}
-              <div className="kern-bar">
+              <div className="panel-actions">
                 <button className="default" disabled={!chosen.size} onClick={apply}>
                   Apply {chosen.size}
                 </button>
@@ -420,12 +427,22 @@ function KernSuggestions({ doc, groups }: { doc: OpenDoc; groups: KernGroups | n
           <option value={0.8}>Normal</option>
           <option value={1}>Strong</option>
         </select>
+      </div>
+      <div className="panel-actions">
         <button disabled={!scopes.size} onClick={suggest} title="Measure the gap between outlines and suggest kerning. Nothing changes until you apply">
-          <Sparkles aria-hidden="true" /> Suggest
+          <Sparkles aria-hidden="true" /> Suggest kerning
         </button>
       </div>
       {found ? (
         <>
+          <div className="kern-list">
+          <div className="kern-head suggest" aria-hidden="true">
+            <span />
+            <span>Left</span>
+            <span>Right</span>
+            <span>Now</span>
+            <span>New</span>
+          </div>
           <div className="kern-table" role="grid" aria-label="Suggested kerning">
             {found.map((p, i) => (
               <div
@@ -446,11 +463,14 @@ function KernSuggestions({ doc, groups }: { doc: OpenDoc; groups: KernGroups | n
             ))}
             {!found.length ? <div className="kern-empty">No kerning to suggest for these pairs.</div> : null}
           </div>
+          </div>
           <div className="kern-bar">
             <span className="count">{total > found.length ? `${found.length} of ${total}` : `${found.length} ${found.length === 1 ? "pair" : "pairs"}`}</span>
             <button onClick={() => setFound((f) => f?.map((p) => ({ ...p, pick: !f.every((q) => q.pick) })) ?? null)} disabled={!found.length}>
               {found.length && found.every((p) => p.pick) ? "None" : "All"}
             </button>
+          </div>
+          <div className="panel-actions">
             <button className="default" disabled={!picked.length} onClick={apply}>
               Apply {picked.length}
             </button>
