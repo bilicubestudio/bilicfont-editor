@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronsLeft, ChevronsRight, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner } from "lucide-react";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { fills, isPlain, isStroked, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
 import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
@@ -28,6 +28,7 @@ import type { PathOp } from "../engine";
 import { useEditorBus, type EditorCommand } from "../editorBus";
 
 import { TOOLS } from "./glyphEditor/tools";
+import { ToolRail } from "./glyphEditor/ToolRail";
 import TransformDialog from "./glyphEditor/TransformDialog";
 import { numericLabel, type NumericOp } from "../editor/numericTransform";
 import { BRUSH_SIZES, ERASER_SIZES, HIT, NO_PEN, REDUCE_SIZES, RULER, guideDistance, hitCanvas, stepSize, type Drag, type Pt, type Tool, type View } from "./glyphEditor/shared";
@@ -1699,37 +1700,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         <button onClick={() => zoomBy(1.25)} title={`Zoom in (${label("view.zoomIn")})`} aria-label="Zoom in">+</button>
       </div>
       <div className={railTwo ? "editor-body rail-two" : "editor-body"}>
-      <nav className="tool-rail" role="radiogroup" aria-label="Tools" aria-orientation="vertical">
-        <button
-          className="rail-toggle"
-          onClick={() => {
-            toggleRail();
-            canvasRef.current?.focus();
-          }}
-          title={railTwo ? "Show the tools in one column" : "Show the tools in two columns"}
-          aria-label={railTwo ? "Tools in one column" : "Tools in two columns"}
-        >
-          {railTwo ? <ChevronsLeft size={14} strokeWidth={1.5} aria-hidden="true" /> : <ChevronsRight size={14} strokeWidth={1.5} aria-hidden="true" />}
-        </button>
-        {TOOLS.map((t, i) => (
-          <Fragment key={t.id}>
-            {i > 0 && TOOLS[i - 1].group !== t.group ? <span className="rail-sep" aria-hidden="true" /> : null}
-            <button
-              role="radio"
-              aria-checked={tool === t.id}
-              aria-label={`${t.name} (${label(`tool.${t.id}`)})`}
-              className={tool === t.id ? "on" : ""}
-              onClick={() => {
-                chooseTool(t.id);
-                canvasRef.current?.focus();
-              }}
-              title={`${t.name} (${label(`tool.${t.id}`)}): ${t.hint}`}
-            >
-              <t.Icon size={18} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-          </Fragment>
-        ))}
-      </nav>
+      <ToolRail tool={tool} chooseTool={chooseTool} done={() => canvasRef.current?.focus()} two={railTwo} toggleTwo={toggleRail} />
       <div className="editor-canvas" ref={wrapRef}>
         <canvas
           ref={canvasRef}

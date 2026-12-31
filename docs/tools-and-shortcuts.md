@@ -10,6 +10,12 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 
 ## Tools
 
+The tool rail left of the canvas shows the tools in one column or two (the toggle at its top; the choice is kept).
+In one column every tool has its own button. In two columns related tools share a slot: Pen with Add, Delete and
+Anchor Point; Pencil with Smooth and Point Reduce; Rectangle with Ellipse; Eraser with Scissors and Knife; Rotate with
+Reflect. A slot shows the last tool used from it and has a small mark in its corner; press and hold it, right-click it
+or press the right arrow key for a flyout with all of them and their keys. A tool's key also brings it up in its slot.
+
 | Tool | Key | Behavior | Milestone |
 |---|---|---|---|
 | Selection | `V` | Click a contour (its outline or its inside) to select the whole contour, with the counters inside it (an O moves whole; click a counter's outline to take just the counter); Shift adds or removes; drag to move; Alt+drag duplicates; a marquee selects every contour it touches. | M8 ✅ |

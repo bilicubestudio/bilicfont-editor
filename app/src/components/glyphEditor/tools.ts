@@ -38,6 +38,28 @@ export const TOOLS: { id: Tool; group: string; name: string; hint: string; Icon:
   { id: "zoom", group: "view", name: "Zoom", hint: "click to zoom in, Alt+click to zoom out", Icon: ZoomIn },
 ];
 
+/**
+ * How the rail groups the tools: each slot is one button showing the last tool used from it, the others in a flyout.
+ * `group` puts a separator between kinds of slots. Every tool in TOOLS is in exactly one slot.
+ */
+export const TOOL_SLOTS: { id: string; group: string; tools: Tool[] }[] = [
+  { id: "selection", group: "select", tools: ["selection"] },
+  { id: "direct", group: "select", tools: ["direct"] },
+  { id: "pen", group: "draw", tools: ["pen", "addAnchor", "deleteAnchor", "anchorPoint"] },
+  { id: "pencil", group: "draw", tools: ["pencil", "smooth", "pointReduce"] },
+  { id: "brush", group: "draw", tools: ["brush"] },
+  { id: "width", group: "draw", tools: ["width"] },
+  { id: "shape", group: "shape", tools: ["rectangle", "ellipse"] },
+  { id: "shapeBuilder", group: "shape", tools: ["shapeBuilder"] },
+  { id: "cut", group: "cut", tools: ["eraser", "scissors", "knife"] },
+  { id: "rotate", group: "transform", tools: ["rotate", "reflect"] },
+  { id: "scale", group: "transform", tools: ["scale"] },
+  { id: "freeTransform", group: "transform", tools: ["freeTransform"] },
+  { id: "measure", group: "view", tools: ["measure"] },
+  { id: "hand", group: "view", tools: ["hand"] },
+  { id: "zoom", group: "view", tools: ["zoom"] },
+];
+
 export const PATHFINDER_ICONS: Partial<Record<PathOp, LucideIcon>> = {
   unite: SquaresUnite,
   minusFront: SquaresSubtract,
