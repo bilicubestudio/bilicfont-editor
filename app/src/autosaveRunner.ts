@@ -62,13 +62,17 @@ export async function settleRecovery(recover: string[], discard: string[]) {
   const dir = await recoveryFolder();
   useAutosave.getState().setOffered([]);
   const { run, addDoc } = useApp.getState();
+  // A copy goes only once its font is open again: one that fails to open stays, offered again next time.
+  const opened: string[] = [];
   for (const key of recover) {
-    await run("Recovering", async () => {
+    const ok = await run("Recovering", async () => {
       const summary = await engine.recoveryOpen(dir, key);
       await addDoc(summary);
+      return true;
     });
+    if (ok) opened.push(key);
   }
-  for (const key of [...recover, ...discard]) await engine.recoveryDiscard(dir, key).catch(() => {});
+  for (const key of [...opened, ...discard]) await engine.recoveryDiscard(dir, key).catch(() => {});
   // The recovered fonts get fresh copies straight away, in case the app goes down again.
   if (recover.length) await autosaveNow();
 }
