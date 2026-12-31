@@ -418,7 +418,7 @@ function Welcome() {
               <FolderOpen aria-hidden="true" />
               <span>
                 <b>Open font…</b>
-                <small>.sfd, .otf, .ttf, .woff, .woff2, .ufo, or a .designspace family</small>
+                <small>A .bfp project, .sfd, .otf, .ttf, .woff, .woff2, .ufo, or a .designspace family</small>
               </span>
               <kbd>Ctrl+O</kbd>
             </button>

@@ -35,8 +35,9 @@ class OpenFont:
     id: str
     font: Any  # fontforge.font
     source_path: str | None  # file it was opened from
-    save_path: str | None  # .sfd it is saved to (None until saved once)
+    save_path: str | None  # .sfd or .bfp it is saved to (None until saved once)
     dirty: bool = False
+    project: dict[str, Any] = field(default_factory=dict)  # a .bfp project's own settings, kept across saves
     undo_stack: list[HistoryEntry] = field(default_factory=list)
     redo_stack: list[HistoryEntry] = field(default_factory=list)
 

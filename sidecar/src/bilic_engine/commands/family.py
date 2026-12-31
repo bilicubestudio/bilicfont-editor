@@ -173,7 +173,7 @@ def write_designspace(session: Session, fam: Family, path: str) -> None:
     sources = ET.SubElement(root, "sources")
     for m in fam.masters:
         mpath = (session.fonts[m.font_id].save_path if m.font_id in session.fonts else None) or m.path
-        if not mpath:
+        if not mpath or not mpath.lower().endswith(".sfd"):
             raise EngineError(f"save master {m.name} as .sfd first", "needs_path", {"master": m.name})
         src = ET.SubElement(sources, "source", filename=os.path.relpath(mpath, base).replace(os.sep, "/"),
                             name=f"{fam.family_name} {m.name}", familyname=fam.family_name, stylename=m.name)
@@ -373,7 +373,8 @@ def family_save(session: Session, familyId: str, path: str | None = None) -> dic
     if not target.lower().endswith(".designspace"):
         raise EngineError("a family is saved as .designspace", "invalid_params")
     for m, entry in master_entries(session, fam):
-        if not entry.save_path:
+        # A .designspace lists each master's .sfd; a master kept as a .bfp project would not be read back.
+        if not entry.save_path or not entry.save_path.lower().endswith(".sfd"):
             raise EngineError(f"save master {m.name} as .sfd first", "needs_path", {"master": m.name, "fontId": m.font_id})
     for _m, entry in master_entries(session, fam):
         if entry.dirty:

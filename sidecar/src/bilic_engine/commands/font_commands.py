@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import os
+import shutil
 from typing import Any
 
-from .. import __version__
+from .. import __version__, bfp
 from ..model import font_to_dict, glyph_summary, is_skeleton
 from ..nesting import ring_inside
 from .registry import REGISTRY, EngineError, Param, command
@@ -78,14 +79,25 @@ def font_new(session: Session, familyName: str | None = None, unitsPerEm: int | 
     return _summary(entry)
 
 
-@command("font.open", "Open a font file (.sfd, .otf, .ttf, .woff, .woff2, .ufo, ...)", path=Param(str, True, "absolute path"))
+@command("font.open", "Open a font file (.bfp, .sfd, .otf, .ttf, .woff, .woff2, .ufo, ...)", path=Param(str, True, "absolute path"))
 def font_open(session: Session, path: str) -> dict[str, Any]:
     if not os.path.exists(path):
         raise EngineError(f"file not found: {path}", "not_found", {"path": path})
+    project: dict[str, Any] = {}
+    unpacked = None
     try:
-        font = session.fontforge.open(path)
+        if bfp.is_bfp(path):
+            sfd, project, unpacked = bfp.read(path)
+            font = session.fontforge.open(sfd)
+        else:
+            font = session.fontforge.open(path)
+    except bfp.BfpError as exc:
+        raise EngineError(str(exc), exc.code, {"path": path}) from exc
     except OSError as exc:
         raise EngineError(f"could not open {path}: {exc}", "open_failed", {"path": path}) from exc
+    finally:
+        if unpacked:
+            shutil.rmtree(unpacked, ignore_errors=True)  # FontForge has read the whole .sfd by now
     # FontForge hands back the font it already has for a file that is loaded (opened or saved there);
     # a second entry would share it, and closing one would close both.
     for existing in session.fonts.values():
@@ -97,8 +109,9 @@ def font_open(session: Session, path: str) -> dict[str, Any]:
         if any(p and os.path.normcase(os.path.abspath(p)) == same for p in (existing.save_path, existing.source_path)):
             session.close_font(font)  # the newest font: closed the safe way
             return {**_summary(existing), "alreadyOpen": True}
-    save_path = path if path.lower().endswith(".sfd") else None
+    save_path = path if path.lower().endswith((".sfd", ".bfp")) else None
     entry = session.add_font(font, path, save_path)
+    entry.project = project
     session.emit("font.opened", fontId=entry.id)
     return _summary(entry)
 
@@ -161,18 +174,21 @@ def font_glyphs(session: Session, fontId: str, outlines: bool = True, names: lis
 
 
 @command(
-    "font.save", "Save the font as FontForge source (.sfd). Without path, saves to the current .sfd",
-    fontId=Param(str), path=Param(str, False, "absolute .sfd path"),
+    "font.save", "Save the font as a BilicFont project (.bfp) or FontForge source (.sfd). Without path, saves to its current file",
+    fontId=Param(str), path=Param(str, False, "absolute .bfp or .sfd path"),
 )
 def font_save(session: Session, fontId: str, path: str | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
     target = path or entry.save_path
     if not target:
-        raise EngineError("this font has no .sfd file yet; pass a path", "needs_path")
-    if not target.lower().endswith(".sfd"):
-        raise EngineError("font.save writes .sfd files; use font.export for .otf/.ttf/.woff2/.ufo", "invalid_params")
+        raise EngineError("this font has no project or .sfd file yet; pass a path", "needs_path")
+    if not target.lower().endswith((".sfd", ".bfp")):
+        raise EngineError("font.save writes .bfp and .sfd files; use font.export for .otf/.ttf/.woff2/.ufo", "invalid_params")
     try:
-        entry.font.save(target)
+        if bfp.is_bfp(target):
+            bfp.write(entry.font, target, entry.project, __version__)
+        else:
+            entry.font.save(target)
     except OSError as exc:
         raise EngineError(f"could not save {target}: {exc}", "save_failed", {"path": target}) from exc
     entry.save_path = target

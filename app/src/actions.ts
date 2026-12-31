@@ -7,9 +7,11 @@ import { dropCopy } from "./autosaveRunner";
 import { engine } from "./engine";
 import { useApp } from "./store";
 import { useRecent } from "./recentFonts";
+import { savedAs, saveKind } from "./saveTarget";
 
 const FONT_FILTERS = [
-  { name: "Fonts", extensions: ["sfd", "otf", "ttf", "woff", "woff2", "ufo", "pfa", "pfb", "designspace"] },
+  { name: "Fonts", extensions: ["bfp", "sfd", "otf", "ttf", "woff", "woff2", "ufo", "pfa", "pfb", "designspace"] },
+  { name: "BilicFont projects", extensions: ["bfp"] },
   { name: "Families of masters", extensions: ["designspace"] },
   { name: "All files", extensions: ["*"] },
 ];
@@ -82,12 +84,17 @@ export async function openStartupFiles() {
 export async function saveFontAs() {
   const doc = active();
   if (!doc) return;
+  const kind = saveKind(doc.summary.savePath);
+  const filters = [
+    { name: "BilicFont project", extensions: ["bfp"] },
+    { name: "FontForge source", extensions: ["sfd"] },
+  ];
   const path = await save({
-    defaultPath: `${baseName(doc)}.sfd`,
-    filters: [{ name: "FontForge source", extensions: ["sfd"] }],
+    defaultPath: `${baseName(doc)}.${kind}`,
+    filters: kind === "sfd" ? [filters[1], filters[0]] : filters,
   });
   if (!path) return;
-  const target = path.toLowerCase().endsWith(".sfd") ? path : `${path}.sfd`;
+  const target = savedAs(path, kind);
   const { run, refreshDoc } = useApp.getState();
   await run("Saving", async () => {
     await engine.save(doc.summary.id, target);

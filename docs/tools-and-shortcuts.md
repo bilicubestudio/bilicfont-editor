@@ -91,6 +91,10 @@ Each glyph you open gets a tab above the editor; the tabs stay when you go back 
 
 <<<<<<< Updated upstream
 =======
+## Project files (.bfp)
+
+**File > Save as** offers a **BilicFont project** (.bfp) first: one file holding the whole font as FontForge source plus the project's own settings, easy to share or back up. A font already kept as .sfd is offered .sfd first, and either can be picked. Open reads .bfp along with every other format; Save and autosave write back to the file the font came from. A .bfp made by an unrelated program is refused, as is one from a newer version of the app. Masters of a family stay .sfd files, since the .designspace lists them.
+
 ## Start page and recent fonts
 
 With no font open the window shows the start page: **New font** (Ctrl+N), **Open font…** (Ctrl+O), and **Recent**, the last eight fonts opened, saved with Save as, or opened as a .designspace family. Click one to open it; the × at the end of its row only takes it off the list. **File > Open recent** lists the same fonts.
