@@ -746,7 +746,8 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
   position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 0;
   font-size: 11px; color: var(--muted); white-space: nowrap; cursor: inherit;
 }
-.dock-float .dock-tab:hover:not(:disabled), .dock .dock-tab:hover:not(:disabled) { color: var(--ink); background: none; }
+/* Hover brightens a closed tab only; the open tab keeps its look. */
+.dock-float .dock-tab:hover:not(:disabled):not(.on), .dock .dock-tab:hover:not(:disabled):not(.on) { color: var(--ink); background: none; }
 .dock-float .dock-tab.on, .dock .dock-tab.on { color: var(--ink); font-weight: 600; background: var(--bar); }
 .dock-tab.drop-tab::before, .drop-tab-end { content: ""; position: absolute; left: 0; top: 3px; bottom: 3px; width: 2px; background: var(--select); }
 .drop-tab-end { position: relative; left: auto; top: auto; bottom: auto; align-self: stretch; margin: 3px 0; }
