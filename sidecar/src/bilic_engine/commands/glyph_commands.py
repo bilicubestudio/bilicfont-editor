@@ -22,6 +22,7 @@ from ..model import (
     decomposed_contours,
     glyph_to_dict,
 )
+from ..glyphnames import glyph_name
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -1162,7 +1163,7 @@ def guides_set(session: Session, fontId: str, name: str, scope: str, guides: lis
 )
 def font_add_glyphs(session: Session, fontId: str, unicodes: list) -> dict[str, Any]:
     entry = session.get(fontId)
-    font, ff = entry.font, session.fontforge
+    font = entry.font
     if not all(isinstance(u, int) and not isinstance(u, bool) and 0 <= u <= 0x10FFFF for u in unicodes):
         raise EngineError("unicodes must be integers between 0 and 0x10FFFF", "invalid_params")
     if len(unicodes) > 20000:
@@ -1172,7 +1173,7 @@ def font_add_glyphs(session: Session, fontId: str, unicodes: list) -> dict[str, 
     for u in dict.fromkeys(unicodes):
         if u in existing:
             continue
-        name = ff.nameFromUnicode(u)
+        name = glyph_name(u)  # our own table: FontForge's naming reads its last-opened font
         if name in font:
             continue
         # Combining marks (Mn) take no advance: they sit on the letter before them.

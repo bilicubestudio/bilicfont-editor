@@ -110,6 +110,19 @@ class Session:
             raise EngineError(f"glyph '{name}' not found", "unknown_glyph", {"glyph": name})
         return font[name]
 
+    def close_font(self, font) -> None:
+        """Close a FontForge font safely.
+
+        FontForge remembers the font opened last, and some of its calls read it (naming, for one). Closing that font
+        leaves the pointer on freed memory and the engine crashes later, at random. So a fresh guard font is opened
+        after every close: it is always newer than any closed font, and the guard it replaces is closed as an older
+        font, which is safe."""
+        font.close()
+        old = getattr(self, "_guard", None)
+        self._guard = self.fontforge.font()
+        if old is not None:
+            old.close()
+
     def close_all(self) -> None:
         closed: list[Any] = []
         for entry in list(self.fonts.values()):

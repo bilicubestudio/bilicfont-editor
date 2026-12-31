@@ -271,7 +271,7 @@ def font_close(session: Session, fontId: str, force: bool = False) -> dict[str, 
     entry = session.get(fontId)
     if entry.dirty and not force:
         raise EngineError("font has unsaved changes", "unsaved_changes", {"fontId": fontId})
-    entry.font.close()
+    session.close_font(entry.font)
     del session.fonts[fontId]
     session.emit("font.closed", fontId=fontId)
     return {"fontId": fontId, "closed": True}
