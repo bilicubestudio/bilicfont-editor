@@ -891,6 +891,34 @@ def _stroke_args(cap: str | None, join: str | None) -> tuple[str, str]:
     return cap, join
 
 
+STROKE_NIBS = {"round", "flat", "oval"}
+
+
+def _apply_stroke(out, width: float, cap: str, join: str, nib: str | None, angle: float | None,
+                  ratio: float | None) -> None:
+    """Stroke a FontForge layer in place. nib: round (a circle of `width`), flat (a broad pen: `width` wide and
+    `ratio` x width thick, held at `angle` degrees) or oval (an ellipse of the same size)."""
+    nib = nib or "round"
+    if nib not in STROKE_NIBS:
+        raise EngineError(f"nib must be one of {sorted(STROKE_NIBS)}", "invalid_params")
+    cap, extend = _ff_cap(cap)
+    if nib == "round":
+        out.stroke("circular", width, cap, join, extendcap=extend)
+        return
+    r = 0.15 if ratio is None else float(ratio)
+    if not 0 < r <= 1:
+        raise EngineError("ratio must be greater than 0 and at most 1", "invalid_params")
+    thick = max(1.0, width * r)
+    a = math.radians(angle or 0.0)
+    out.stroke("calligraphic" if nib == "flat" else "elliptical", width, thick, a, cap, join, extendcap=extend)
+
+
+def _ff_cap(cap: str) -> tuple[str, float]:
+    """FontForge's cap name and cap extension: it takes "square" but draws it flush, like butt; a square cap is a
+    butt cap carried on by half the pen."""
+    return ("butt", 0.5) if cap == "square" else (cap, 0.0)
+
+
 def _clean_outline(out, quadratic: bool) -> list:
     out.removeOverlap()  # before correctDirection, which would flip a shape lying inside a ring's hole
     out.simplify(0.5, ("mergelines", "smoothcurves"))
@@ -943,17 +971,22 @@ def glyph_offset(session: Session, fontId: str, name: str, distance: float, join
 
 @command(
     "glyph.outlineStroke",
-    "Outline stroke: turn contours into filled outlines of the given width, as if drawn with a round pen along "
-    "them. Open paths become a band with caps; a closed contour becomes a ring. cap: round (default), butt or "
-    "square; join: round (default), miter or bevel. contours: indices, default all. One undo step; the results "
-    "replace the contours at the end of the list (resultContours)",
+    "Outline stroke: turn contours into filled outlines of the given width, as if drawn with a pen along them. "
+    "Open paths become a band with caps; a closed contour becomes a ring. cap: round (default), butt or square; "
+    "join: round (default), miter or bevel. nib: round (default), flat (a broad calligraphy pen, thick and thin "
+    "strokes) or oval; for flat and oval, angle (degrees, default 0) and ratio (pen thickness / width, default "
+    "0.15). contours: indices, default all. One undo step; the results replace the contours at the end of the "
+    "list (resultContours)",
     mutates=True,
     fontId=Param(str), name=Param(str), width=Param(float, True, "stroke width, font units"),
     cap=Param(str, False, "round, butt or square"), join=Param(str, False, "round, miter or bevel"),
+    nib=Param(str, False, "round, flat or oval"), angle=Param(float, False, "pen angle in degrees, flat and oval"),
+    ratio=Param(float, False, "pen thickness / width, flat and oval"),
     contours=Param(list, False, "contour indices, default all"), layer=Param(str, False, "default Fore"),
 )
 def glyph_outline_stroke(session: Session, fontId: str, name: str, width: float, cap: str | None = None,
-                         join: str | None = None, contours: list | None = None,
+                         join: str | None = None, nib: str | None = None, angle: float | None = None,
+                         ratio: float | None = None, contours: list | None = None,
                          layer: str | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
     layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
@@ -967,8 +1000,34 @@ def glyph_outline_stroke(session: Session, fontId: str, name: str, width: float,
     if not picked:
         raise EngineError("no contours to stroke", "invalid_params")
     out = contours_to_layer(ff, [current[i] for i in picked], False)
-    out.stroke("circular", width, cap, join)
+    _apply_stroke(out, width, cap, join, nib, angle, ratio)
     return _replace_contours(session, entry, name, layer, current, picked, _clean_outline(out, quadratic), "Outline stroke")
+
+
+@command(
+    "stroke.outline",
+    "Preview of Outline stroke without changing any glyph: the filled outlines of the given contours stroked with "
+    "width, cap, join and nib as in glyph.outlineStroke. Returns {contours}",
+    contours=Param(list, True, "contours ({closed, points}) to stroke"), width=Param(float, True, "font units"),
+    cap=Param(str, False, "round, butt or square"), join=Param(str, False, "round, miter or bevel"),
+    nib=Param(str, False, "round, flat or oval"), angle=Param(float, False, "pen angle in degrees"),
+    ratio=Param(float, False, "pen thickness / width"), quadratic=Param(bool, False, "TrueType curves"),
+)
+def stroke_outline(session: Session, contours: list, width: float, cap: str | None = None, join: str | None = None,
+                   nib: str | None = None, angle: float | None = None, ratio: float | None = None,
+                   quadratic: bool = False) -> dict[str, Any]:
+    cap, join = _stroke_args(cap, join)
+    if not width > 0:
+        raise EngineError("width must be greater than 0", "invalid_params")
+    picked = [c for c in contours if isinstance(c, dict) and len(c.get("points", [])) > 1]
+    if not picked:
+        return {"contours": []}
+    try:
+        out = contours_to_layer(session.fontforge, picked, False)
+    except OutlineError as err:
+        raise EngineError(f"contours: {err}", "invalid_params") from err
+    _apply_stroke(out, width, cap, join, nib, angle, ratio)
+    return {"contours": _clean_outline(out, quadratic)}
 
 
 @command(
@@ -1000,7 +1059,8 @@ def glyph_brush(session: Session, fontId: str, name: str, stroke: dict, width: f
         raise EngineError(f"stroke: {err}", "invalid_params") from err
     if len(centre.get("points", [])) < 2:
         raise EngineError("stroke needs at least two points", "invalid_params")
-    painted.stroke("circular", width, cap, "round")
+    ffcap, extend = _ff_cap(cap)
+    painted.stroke("circular", width, ffcap, "round", extendcap=extend)
     painted.removeOverlap()
     current = [contour_to_dict(c) for c in glyph.layers[layer]]
     touched: list[int] = []

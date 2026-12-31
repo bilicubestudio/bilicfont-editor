@@ -134,3 +134,12 @@ With anchor points selected, the editor bar shows **Convert** (corner, smooth) a
 - **Anchors**: remove the selected anchor points (the shape is kept as far as possible), cut the path at the selected anchor points (each becomes two end points), or connect two selected end points (Ctrl+J).
 - **Corner widget**: with Direct Selection, each selected corner point shows a small circle inside the corner. Drag it into the corner to round all selected corners; the radius shows by the pointer.
 - **Corners**: type a radius in font units and press Enter (or click Round) to round the selected corner points to that radius.
+
+## Stroke on open paths
+
+While the glyph has open paths, or the Pen or Pencil is active, the editor bar shows **Stroke**:
+
+- **Width**, **Cap** (butt, round, square) and **Join** (miter, round, bevel).
+- **Nib**: Round, Flat (a broad calligraphy pen: thick and thin strokes) or Oval. Flat and Oval add **Angle** (degrees) and **Thickness %** (the thin stroke as a share of the width).
+- **Preview** shows the stroke on every open path while you draw and edit it; the path stays editable.
+- **Expand** turns the stroke into outlines: the selected open paths, or all of them when none is selected.

@@ -54,6 +54,8 @@ export interface DrawState {
   tunniOn: boolean;
   /** Off: handles are neither drawn nor picked (Handles in the editor bar). */
   handlesShown: boolean;
+  /** The stroke on open paths, as outlines, drawn under them. */
+  strokePreview: Contour[];
   combOn: boolean;
   combScale: number;
   refPoint: Pt | null;
@@ -167,6 +169,19 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       ctx.lineWidth = 1;
     }
   });
+
+  // The stroke the editor bar sets, on open paths: a lighter fill, so the path itself still reads as the thing edited.
+  if (s.strokePreview.length) {
+    ctx.beginPath();
+    s.strokePreview.forEach((ct) => traceContour(ctx, ct, tx));
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = c.fill;
+    ctx.fill("nonzero");
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = c.muted;
+    ctx.lineWidth = 0.75;
+    ctx.stroke();
+  }
 
   // The outline: only closed contours are filled, so an open path shows as a line and is not mistaken for a shape.
   ctx.beginPath();

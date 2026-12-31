@@ -386,8 +386,14 @@ export const engine = {
     call<GlyphData & { changed: boolean; resultContours: number[] }>("shapes.build", { fontId, name, contours, merge, remove, layer }),
   offset: (fontId: string, name: string, distance: number, join: StrokeJoin, contours?: number[], layer?: string) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.offset", { fontId, name, distance, join, contours, layer }),
-  outlineStroke: (fontId: string, name: string, width: number, join: StrokeJoin, contours?: number[], layer?: string) =>
-    call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.outlineStroke", { fontId, name, width, join, contours, layer }),
+  outlineStroke: (
+    fontId: string, name: string, width: number, join: StrokeJoin, contours?: number[], layer?: string,
+    pen?: { cap?: string; nib?: string; angle?: number; ratio?: number },
+  ) =>
+    call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.outlineStroke", { fontId, name, width, join, contours, layer, ...pen }),
+  /** The outline a stroke would give, without changing the glyph (the live stroke preview). */
+  strokeOutline: (contours: Contour[], width: number, pen: { cap: string; join: string; nib: string; angle: number; ratio: number }, quadratic = false) =>
+    call<{ contours: Contour[] }>("stroke.outline", { contours, width, ...pen, quadratic }),
   setBackground: (fontId: string, name: string, background: GlyphBackground | null) =>
     call<GlyphData>("glyph.setBackground", { fontId, name, background }),
   readImage: (path: string) => call<{ dataUrl: string; name: string }>("image.read", { path }),

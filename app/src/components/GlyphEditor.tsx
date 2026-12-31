@@ -1,6 +1,7 @@
 import { CircleMinus, EyeOff, Link, Scissors, Spline } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
+import { loadStroke, openPaths, saveStroke, type StrokeStyle } from "../editor/stroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { inkTraps, roundCorners, roundCornersToRadius } from "../editor/corners";
@@ -88,6 +89,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [offsetJoin, setOffsetJoin] = useState<StrokeJoin>("round");
   const [cornerSize, setCornerSize] = useState(20);
   const [cornerRadius, setCornerRadius] = useState(20);
+  const [strokeStyle, setStrokeStyleState] = useState<StrokeStyle>(loadStroke);
+  const setStrokeStyle = (patch: Partial<StrokeStyle>) =>
+    setStrokeStyleState((s) => {
+      const next = { ...s, ...patch };
+      saveStroke(next);
+      return next;
+    });
+  const [strokePreview, setStrokePreview] = useState<Contour[]>([]);
   const [handlesShown, setHandlesShown] = useState(() => localStorage.getItem("bilic.handles") !== "hidden");
   const showHandles = (on: boolean) => {
     setHandlesShown(on);
@@ -624,7 +633,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, combOn, combScale, refPoint, guides, regionAt, regionsAlong
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, strokePreview, combOn, combScale, refPoint, guides, regionAt, regionsAlong
     });
   });
 
@@ -641,6 +650,49 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setHistory(fontId, g.history);
         setPen(NO_PEN);
         setSel(target ? contourKeys(g.contours, g.resultContours) : new Set());
+      } catch (err) {
+        useApp.setState({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  };
+
+  // The live stroke on open paths: asked of the engine a moment after the paths or the pen stop changing.
+  const openIdx = useMemo(() => openPaths(contours), [contours]);
+  const strokeAsk = useRef(0);
+  useEffect(() => {
+    const ask = ++strokeAsk.current;
+    if (!strokeStyle.preview || !openIdx.length) {
+      setStrokePreview([]);
+      return;
+    }
+    const open = openIdx.map((i) => contours[i]);
+    const { width, cap, join, nib, angle, ratio } = strokeStyle;
+    const t = window.setTimeout(() => {
+      engine
+        .strokeOutline(open, width, { cap, join, nib, angle, ratio })
+        .then((r) => ask === strokeAsk.current && setStrokePreview(r.contours))
+        .catch(() => ask === strokeAsk.current && setStrokePreview([]));
+    }, 90);
+    return () => window.clearTimeout(t);
+  }, [contours, openIdx, strokeStyle]);
+
+  /** Expand: the stroke becomes outlines, on the selected open paths or, with none selected, on all of them. */
+  const expandStroke = () => {
+    const picked = pickedContours.filter((i) => openIdx.includes(i));
+    const target = picked.length ? picked : openIdx;
+    if (!target.length) {
+      useApp.setState({ error: "Expand works on open paths: draw one with the Pen or Pencil." });
+      return;
+    }
+    const { width, join, cap, nib, angle, ratio } = strokeStyle;
+    commitChain.current = commitChain.current.then(async () => {
+      try {
+        const g = await engine.outlineStroke(fontId, glyphName, width, join, target, layer, { cap, nib, angle, ratio });
+        setData(g);
+        setContours(g.contours);
+        setHistory(fontId, g.history);
+        setPen(NO_PEN);
+        setSel(new Set());
       } catch (err) {
         useApp.setState({ error: err instanceof Error ? err.message : String(err) });
       }
@@ -1315,6 +1367,73 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               title="Corner radius in font units: type a value and press Enter to round the selected corners"
             />
             <button onClick={() => runCornerRadius(cornerRadius)} title={`Round the selected corners to radius ${cornerRadius}`}>Round</button>
+          </span>
+        ) : null}
+        {openIdx.length || tool === "pen" || tool === "pencil" ? (
+          <span
+            className="bar-group"
+            role="group"
+            aria-label="Stroke on open paths"
+            onMouseDown={(e) => {
+              const el = e.target as HTMLElement;
+              if (!el.closest("input, select")) e.preventDefault();
+            }}
+          >
+            <span className="sep" />
+            <span className="bar-label">Stroke</span>
+            <NumberField
+              label="Width"
+              value={strokeStyle.width}
+              onCommit={(v) => setStrokeStyle({ width: Math.max(1, Math.min(2000, Math.round(v))) })}
+              title="Stroke width in font units (for a flat or oval nib, its long side)"
+            />
+            <label className="bar-field" title="Pen shape: round, flat (a broad calligraphy pen: thick and thin strokes) or oval">
+              Nib
+              <select value={strokeStyle.nib} onChange={(e) => setStrokeStyle({ nib: e.target.value as StrokeStyle["nib"] })}>
+                <option value="round">Round</option>
+                <option value="flat">Flat</option>
+                <option value="oval">Oval</option>
+              </select>
+            </label>
+            {strokeStyle.nib !== "round" ? (
+              <>
+                <NumberField
+                  label="Angle"
+                  value={strokeStyle.angle}
+                  onCommit={(v) => setStrokeStyle({ angle: Math.round(((v % 180) + 180) % 180) })}
+                  title="Pen angle in degrees: where the thin strokes fall"
+                />
+                <NumberField
+                  label="Thickness %"
+                  value={Math.round(strokeStyle.ratio * 100)}
+                  onCommit={(v) => setStrokeStyle({ ratio: Math.max(1, Math.min(100, Math.round(v))) / 100 })}
+                  title="Pen thickness as a percentage of its width: the thin strokes"
+                />
+              </>
+            ) : null}
+            <label className="bar-field" title="Ends of open paths">
+              Cap
+              <select value={strokeStyle.cap} onChange={(e) => setStrokeStyle({ cap: e.target.value as StrokeStyle["cap"] })}>
+                <option value="butt">Butt</option>
+                <option value="round">Round</option>
+                <option value="square">Square</option>
+              </select>
+            </label>
+            <label className="bar-field" title="Corners along the path">
+              Join
+              <select value={strokeStyle.join} onChange={(e) => setStrokeStyle({ join: e.target.value as StrokeStyle["join"] })}>
+                <option value="miter">Miter</option>
+                <option value="round">Round</option>
+                <option value="bevel">Bevel</option>
+              </select>
+            </label>
+            <label className="bar-field bar-check" title="Show the stroke on open paths while you draw">
+              <input type="checkbox" checked={strokeStyle.preview} onChange={(e) => setStrokeStyle({ preview: e.target.checked })} />
+              Preview
+            </label>
+            <button onClick={expandStroke} disabled={!openIdx.length} title="Turn the stroke into outlines: the selected open paths, or all of them">
+              Expand
+            </button>
           </span>
         ) : null}
         {tool === "pointReduce" ? (
