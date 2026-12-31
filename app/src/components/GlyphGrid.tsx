@@ -99,6 +99,13 @@ interface Props {
   onOpen: (name: string) => void;
 }
 
+/** What a click may land on without dropping the grid selection: the cells and anything that can be used. */
+const KEEPS_SELECTION = [
+  ".glyph-cell", "button", "input", "select", "textarea", "label", "a", "summary", "option",
+  "[role=tab]", "[role=menu]", "[role=menuitem]", "[role=menubar]", "[role=radio]", "[role=checkbox]", "[role=option]", "[role=slider]", "[role=button]", "[role=dialog]", "[role=alertdialog]", "[role=listbox]", "[role=combobox]", "[role=textbox]", "[role=switch]", "[role=spinbutton]", "[role=separator]",
+  "[contenteditable]", "dialog", ".starter-sets",
+].join(", ");
+
 export default function GlyphGrid({ grid, onOpen }: Props) {
   const [query, setQuery] = useState("");
   const [size, setSize] = useState(88);
@@ -189,6 +196,19 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
     };
+  }, []);
+
+  // A plain click on any empty spot of the window, not only around the cells, drops the selection, as in a file
+  // manager. Controls keep it, since many act on the selected glyphs (panels, menus, dialogs, the search field).
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target;
+      if (!(t instanceof Element) || t.closest(KEEPS_SELECTION)) return;
+      if (useApp.getState().selection.length) useApp.getState().setGridSelection(NO_SELECTION);
+    };
+    window.addEventListener("pointerdown", down);
+    return () => window.removeEventListener("pointerdown", down);
   }, []);
 
   if (!grid) return <div className="grid-empty">Loading glyphs…</div>;

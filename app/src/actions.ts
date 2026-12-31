@@ -1,5 +1,6 @@
 // File-level actions shared by the toolbar, keyboard shortcuts and menus.
 
+import { selectionAfterAdding } from "./gridSelection";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { useFamily } from "./family";
 import { dropCopy } from "./autosaveRunner";
@@ -165,7 +166,8 @@ export async function stepHistory(forward: boolean) {
 }
 
 /**
- * Add empty glyphs for code points the font lacks (existing ones are skipped) and select the new ones in the grid.
+ * Add empty glyphs for code points the font lacks (existing ones are skipped) and select the new ones in the grid
+ * (none when the font had no glyphs before).
  * Returns the names added.
  */
 export async function addGlyphs(unicodes: number[]): Promise<string[]> {
@@ -176,7 +178,8 @@ export async function addGlyphs(unicodes: number[]): Promise<string[]> {
   if (!res) return [];
   setHistory(doc.summary.id, res.history);
   const names = res.added;
-  if (names.length) setGridSelection({ selection: names, primary: names[0], anchor: names[0] });
+  const picked = selectionAfterAdding(doc.grid?.glyphs.length ?? 0, names);
+  if (picked) setGridSelection(picked);
   return names;
 }
 

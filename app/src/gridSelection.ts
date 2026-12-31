@@ -11,6 +11,16 @@ export interface GridSelection {
 
 export const NO_SELECTION: GridSelection = { selection: [], primary: null, anchor: null };
 
+/**
+ * The selection after glyphs were added: the new ones, so they are easy to find among the old.
+ * In a font that had no glyphs every cell is new, and picking them all would only paint the whole grid blue: nothing then.
+ */
+export function selectionAfterAdding(hadGlyphs: number, added: string[]): GridSelection | null {
+  if (!added.length) return null;
+  if (!hadGlyphs) return NO_SELECTION;
+  return { selection: added, primary: added[0], anchor: added[0] };
+}
+
 /** Names from a to b (either order) as they appear in the grid. */
 export function range(order: string[], a: string, b: string): string[] {
   const i = order.indexOf(a);
