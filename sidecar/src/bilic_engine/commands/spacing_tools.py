@@ -190,8 +190,9 @@ def spacing_from_controls(session: Session, fontId: str, glyphs: list | None = N
     font = entry.font
     vals = control_values(font)
     for case, v in (values or {}).items():
-        if case in CONTROLS and isinstance(v, dict):
-            vals.setdefault(case, {}).update({k: float(x) for k, x in v.items() if k in ("straight", "round") and x is not None})
+        given = {k: float(x) for k, x in v.items() if k in ("straight", "round") and x is not None} if isinstance(v, dict) else {}
+        if case in CONTROLS and given:
+            vals.setdefault(case, {}).update(given)
     if not vals:
         raise EngineError("draw H and O (or n and o) first: their sidebearings are the values to space from", "no_controls")
     names = _targets(entry, glyphs)

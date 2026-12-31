@@ -155,8 +155,8 @@ export default function SpacingDialog() {
             </p>
             <div className="spacing-values">
               <span />
-              <span>Straight</span>
-              <span>Round</span>
+              <span>Straight (H, n)</span>
+              <span>Round (O, o)</span>
               <span>Capitals</span>
               {num("upper", "straight", "H")}
               {num("upper", "round", "O")}
