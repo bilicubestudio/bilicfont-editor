@@ -89,6 +89,15 @@ Right-click the canvas or a glyph in the grid for a menu of what applies there. 
 
 Each glyph you open gets a tab above the editor; the tabs stay when you go back to the font window (Esc or the back arrow), so you can jump between glyphs. A new tab opens right of the active one. Ctrl+W, the × on a tab or a middle click closes it, and the next tab opens; with no tab left you are back in the font window. `[` and `]` show the glyph before or after in the active tab instead of opening more tabs. In the font window with no glyph open, Ctrl+W closes the font.
 
+<<<<<<< Updated upstream
+=======
+## Start page and recent fonts
+
+With no font open the window shows the start page: **New font** (Ctrl+N), **Open font…** (Ctrl+O), and **Recent**, the last eight fonts opened, saved with Save as, or opened as a .designspace family. Click one to open it; the × at the end of its row only takes it off the list. **File > Open recent** lists the same fonts.
+
+In the glyph grid, a plain click on any empty spot of the window, away from the glyph cells and the controls, clears the selection. Glyphs added to a font that had none are not selected; added to a font with glyphs, the new ones are.
+
+>>>>>>> Stashed changes
 ## Text preview under the glyph editor
 
 The strip under the canvas shows a line of text in the font as you edit; click a glyph in it to edit that glyph, and the arrow folds it away. Drag its top edge to make it taller or shorter: the text grows with it, and it stops before it covers the editor bar, always leaving the canvas 160 px. Double-click the edge for the default height. The height is remembered.

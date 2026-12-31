@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useDock } from "../dock/dockStore";
 import { BUILTIN_WORKSPACES, PANEL_TITLES, type PanelId } from "../dock/layout";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addGlyphs, closeFont, updateMetrics, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
+import { addGlyphs, closeFont, updateMetrics, exportFont, newFont, openFont, openFontAt, saveFont, saveFontAs, stepHistory } from "../actions";
+import { useRecent } from "../recentFonts";
 import { useApp, type FontView } from "../store";
 import { useUpdater } from "../updater";
 import { label, type ActionId } from "../editor/keymap";
@@ -48,6 +49,7 @@ export function useMenus(): Menu[] {
   const activeId = useApp((s) => s.activeId);
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));
   const aiPanel = useApp((s) => s.aiPanel);
+  const recent = useRecent((s) => s.fonts);
   const editorOpen = useEditorBus((s) => s.handler !== null);
   const snap = useEditorBus((s) => s.snap);
   const dockHidden = useDock((s) => s.hidden);
@@ -95,7 +97,15 @@ export function useMenus(): Menu[] {
       items: [
         { label: "New font", shortcut: "Ctrl+N", run: newFont, disabled: !ready },
         { label: "Open…", shortcut: "Ctrl+O", run: openFont, disabled: !ready },
-        { label: "Open recent", sub: [], disabled: true },
+        {
+          label: "Open recent",
+          disabled: !recent.length,
+          sub: [
+            ...recent.map((f): Item => ({ label: f.name, run: () => openFontAt(f.path), disabled: !ready })),
+            "sep",
+            { label: "Clear list", run: () => useRecent.getState().clear() },
+          ],
+        },
         "sep",
         ...(doc?.editing
           ? [{ label: `Close ${doc.editing}`, shortcut: "Ctrl+W", run: () => useApp.getState().closeGlyph() }]

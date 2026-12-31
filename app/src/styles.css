@@ -173,6 +173,48 @@ input {
 .workspace { position: relative; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; background: var(--canvas); }
 .workspace.empty { grid-template-columns: 1fr; }
 
+/* Start page: what to do next and the fonts used lately, in the app's own plain chrome (no hero, no cards).
+   Larger type than the dense editor chrome: it is read, not worked in, and sits alone on a wide window. */
+.welcome { overflow: auto; background: var(--canvas); font-size: 14px; }
+.welcome-inner { max-width: 1040px; margin: 0 auto; padding: max(48px, 9vh) 48px 48px; }
+.welcome-head { display: flex; align-items: center; gap: 18px; margin-bottom: 48px; }
+.welcome-mark { width: 60px; height: 60px; flex-shrink: 0; }
+.welcome-head h1 { font-size: 26px; font-weight: 600; margin: 0; }
+.welcome-head p { margin: 4px 0 0; color: var(--faint); font-size: 13px; }
+.welcome-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 64px; }
+@media (max-width: 860px) { .welcome-columns { grid-template-columns: minmax(0, 1fr); gap: 36px; } }
+.welcome h2 {
+  display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 10px; padding-bottom: 8px;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--rule);
+}
+.welcome h2 .link { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
+.welcome kbd { font-family: inherit; font-size: 12px; line-height: 1; color: var(--muted); padding: 4px 7px; border: 1px solid var(--rule); border-radius: 3px; background: var(--bar); white-space: nowrap; }
+.welcome-action {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 16px; width: 100%;
+  padding: 14px 14px; margin: 0 0 4px; text-align: left; font-size: inherit; border: 1px solid transparent; border-radius: 4px; background: none;
+}
+.welcome-action:hover:not(:disabled) { background: var(--cell-hover); border-color: var(--rule); }
+.welcome-action svg { width: 26px; height: 26px; color: var(--muted); stroke-width: 1.4; }
+.welcome-action b, .welcome-recent b { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+.welcome-action small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.welcome-recent small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.welcome-recent { list-style: none; margin: 0; padding: 0; }
+.welcome-recent li { display: flex; align-items: center; border-bottom: 1px solid var(--hair); }
+.welcome-recent-open {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center;
+  padding: 11px 8px; text-align: left; font-size: inherit; border: 0; border-radius: 0; background: none;
+}
+.welcome-recent-open b { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.welcome-recent-open small { grid-column: 1; }
+.welcome-recent-open time { grid-column: 2; grid-row: 1 / span 2; color: var(--faint); font-size: 12px; white-space: nowrap; }
+.welcome-recent li:hover { background: var(--cell-hover); }
+.welcome-recent-forget { width: 30px; height: 30px; padding: 0; border: 0; background: none; color: var(--faint); font-size: 16px; visibility: hidden; }
+.welcome-recent li:hover .welcome-recent-forget, .welcome-recent-forget:focus-visible { visibility: visible; }
+.welcome-recent-forget:hover { color: var(--ink); background: var(--hover); }
+.welcome-none { margin: 12px 8px; color: var(--faint); }
+.welcome-keys { display: flex; flex-wrap: wrap; gap: 10px 32px; margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--hair); color: var(--muted); font-size: 13px; }
+.welcome-keys kbd { margin-right: 8px; }
+
 /* Empty state: a quiet panel inside the font window, not a landing page */
 .empty-window { padding: 48px 56px; background: var(--canvas); }
 .empty-panel { max-width: 420px; }
