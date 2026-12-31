@@ -164,6 +164,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const gridStep = useEditorBus((s) => s.gridStep);
   const tunniOn = useEditorBus((s) => s.tunni);
   const combOn = useEditorBus((s) => s.comb);
+  const preview = useEditorBus((s) => s.preview);
   const [combScale, setCombScale] = useState(() => Number(localStorage.getItem("bilic.combScale")) || 1);
   const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
   const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
@@ -556,6 +557,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.grid": return useEditorBus.getState().toggleGrid();
       case "view.tunni": return useEditorBus.getState().toggleTunni();
       case "view.comb": return useEditorBus.getState().toggleComb();
+      case "view.preview": return useEditorBus.getState().togglePreview();
       case "view.handles": return showHandles(!handlesShown);
       case "path.removeAnchors": {
         const next = removeAnchors(contours, sel);
@@ -636,7 +638,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, refPoint, guides, regionAt, regionsAlong
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, preview, refPoint, guides, regionAt, regionsAlong
     });
   });
 

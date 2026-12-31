@@ -36,6 +36,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Outline stroke | Path menu, side panel | Turn paths into filled outlines Distance wide: an open path becomes a band with round ends, a closed one a ring. | M10 ✅ |
 | Tunni lines | View menu | On every curve segment, a dashed line joins the two handle tips; drag its small square grip with a selection tool to lengthen or shorten both handles together, at equal tension. | M11 ✅ |
 | Curvature comb | View menu | Teeth drawn outward from every curve, as long as its curvature, with their tips joined; a jump in the comb shows a seam that Harmonize can smooth. Comb (top bar) sets the height. | M11 ✅ |
+| Glyph preview | `` ` `` (View menu) | The glyph drawn solid, as it sets in text: no points, handles, boxes or other editing marks, metric lines faint. Press again to go back. Ctrl+Y stays redo. | M13 ✅ |
 | Balance handles | Path menu | Give both handles of each curve segment touched by the selection the same tension (how far each reaches toward the point where the handle lines meet). | M11 ✅ |
 | Harmonize | Path menu | Slide each selected smooth point along its handles until the curvature is the same on both sides, for a seamless join. The handles stay where they are. | M11 ✅ |
 | Round corners | Side panel, Corners | Round the selected corner points: the corner is cut Size font units along each side and replaced by an arc tangent to both, at any angle; a curved side is split. Smooth points stay. | M11 ✅ |

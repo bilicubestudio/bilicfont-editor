@@ -60,6 +60,9 @@ interface EditorBus {
   /** Show the curvature comb on every curve. */
   comb: boolean;
   toggleComb: () => void;
+  /** Preview: the glyph drawn solid as in text, without points, handles or other editing marks. Not kept. */
+  preview: boolean;
+  togglePreview: () => void;
 }
 
 const SNAP_KEY = "bilic.snap";
@@ -89,6 +92,8 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
     localStorage.setItem(GRID_STEP_KEY, String(gridStep));
     set({ gridStep });
   },
+  preview: false,
+  togglePreview: () => set({ preview: !get().preview }),
   toggleComb: () => {
     const comb = !get().comb;
     localStorage.setItem(COMB_KEY, comb ? "on" : "off");

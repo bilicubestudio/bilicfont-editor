@@ -71,6 +71,8 @@ export interface DrawState {
   strokeWidth: number;
   combOn: boolean;
   combScale: number;
+  /** Preview: the glyph solid in ink, metrics faint, no points, handles or other editing marks. */
+  preview: boolean;
   refPoint: Pt | null;
   guides: Record<GuideScope, Guide[]>;
   regionAt: (sx: number, sy: number) => number | null;
@@ -101,6 +103,36 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
 
   ctx.fillStyle = c.canvas;
   ctx.fillRect(0, 0, size.w, size.h);
+
+  // Preview: faint metrics and advance width, and the glyph filled solid as it sets in text.
+  if (s.preview) {
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = c.hair;
+    ctx.beginPath();
+    for (const v of [ascent, capHeight, xHeight, 0, -descent]) {
+      if (v == null) continue;
+      const y = Math.round(Y(v)) + 0.5;
+      ctx.moveTo(0, y);
+      ctx.lineTo(size.w, y);
+    }
+    for (const x of [0, width]) {
+      const sx = Math.round(X(x)) + 0.5;
+      ctx.moveTo(sx, Y(ascent + unitsPerEm * 0.1));
+      ctx.lineTo(sx, Y(-descent - unitsPerEm * 0.1));
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    (data?.componentParts ?? []).forEach((part) => part.forEach((ct) => traceContour(ctx, ct, tx)));
+    s.strokePreview.forEach((ct) => traceContour(ctx, ct, tx));
+    contours.forEach((ct) => ct.closed && traceContour(ctx, ct, tx));
+    ctx.fillStyle = c.ink;
+    ctx.fill("nonzero");
+    drawRulers();
+    return;
+  }
+
   if (bg && bgImg && bgImg.height) {
     ctx.globalAlpha = bg.opacity;
     ctx.drawImage(bgImg, X(bg.x), Y(bg.y + bg.height), (bgImg.width / bgImg.height) * bg.height * scale, bg.height * scale);
@@ -678,8 +710,10 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.setLineDash([]);
   }
 
+  drawRulers();
+
   // Rulers along the top and left, in font units.
-  {
+  function drawRulers() {
     const step = RULER_STEPS.find((s) => s * scale >= 60) ?? RULER_STEPS[RULER_STEPS.length - 1];
     const minor = step / 5;
     ctx.fillStyle = c.chrome;
