@@ -1,3 +1,4 @@
+import { CircleMinus, EyeOff, Link, Scissors, Spline } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
@@ -17,7 +18,7 @@ import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
-import { clone, contourKeys, convertPoints, deleteSelection, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { clone, contourKeys, convertPoints, cutAtAnchors, removeAnchors, deleteSelection, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp } from "../engine";
@@ -87,6 +88,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [offsetJoin, setOffsetJoin] = useState<StrokeJoin>("round");
   const [cornerSize, setCornerSize] = useState(20);
   const [cornerRadius, setCornerRadius] = useState(20);
+  const [handlesShown, setHandlesShown] = useState(() => localStorage.getItem("bilic.handles") !== "hidden");
+  const showHandles = (on: boolean) => {
+    setHandlesShown(on);
+    localStorage.setItem("bilic.handles", on ? "shown" : "hidden");
+    // Hidden handles can't stay selected: they could be moved without being seen.
+    if (!on) setSel((s) => new Set([...s].filter((k) => { const [ci, pi] = parseKey(k); const p = contours[ci]?.points[pi]; return !p || isOn(p); })));
+  };
   // Components and anchors: the selected one, and how far the one being dragged has moved so far.
   // Background image for tracing: its reference and placement are saved with the glyph; the image is read from its file.
   const bg = data?.background ?? null;
@@ -336,6 +344,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       contours.forEach((c, ci) =>
         c.points.forEach((p, pi) => {
           const d = Math.hypot(view.ox + p.x * view.scale - sx, view.oy - p.y * view.scale - sy);
+          if (!handlesShown && !isOn(p)) return;
           // Prefer on-curve points when a handle sits on top of its anchor.
           if (d < bestD || (d === bestD && isOn(p))) {
             bestD = d;
@@ -535,6 +544,25 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.grid": return useEditorBus.getState().toggleGrid();
       case "view.tunni": return useEditorBus.getState().toggleTunni();
       case "view.comb": return useEditorBus.getState().toggleComb();
+      case "view.handles": return showHandles(!handlesShown);
+      case "path.removeAnchors": {
+        const next = removeAnchors(contours, sel);
+        if (next === contours) {
+          useApp.setState({ error: "Select anchor points to remove (Direct Selection, A)." });
+          return;
+        }
+        setSel(new Set());
+        return commit(next, "Remove anchor points");
+      }
+      case "path.cutAtAnchors": {
+        const r = cutAtAnchors(contours, sel);
+        if (!r) {
+          useApp.setState({ error: "Select anchor points to cut at. The end points of an open path are already ends." });
+          return;
+        }
+        setSel(new Set(r.ends));
+        return commit(r.contours, "Cut path");
+      }
       case "path.toCorner":
       case "path.toSmooth": {
         const to = action === "path.toCorner" ? "corner" : "smooth";
@@ -596,7 +624,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, combOn, combScale, refPoint, guides, regionAt, regionsAlong
     });
   });
 
@@ -1151,7 +1179,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn, view, width, zoomAt
+    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);
@@ -1229,7 +1257,15 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           />
         ) : null}
         {selAnchors > 0 ? (
-          <span className="bar-group" role="group" aria-label="Convert selected anchor points">
+          <span
+            className="bar-group"
+            role="group"
+            aria-label="Selected anchor points"
+            // Buttons here don't take the keyboard focus, so tool shortcuts keep reaching the canvas.
+            onMouseDown={(e) => {
+              if (!(e.target as HTMLElement).closest("input")) e.preventDefault();
+            }}
+          >
             <span className="bar-label">Convert</span>
             <button className="icon" onClick={() => runAction("path.toCorner")} title="Convert selected anchor points to corner: pull their handles in" aria-label="Convert to corner">
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
@@ -1245,6 +1281,27 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                 <circle cx="13" cy="4" r="1" fill="currentColor" stroke="none" />
                 <rect x="6.5" y="2.5" width="3" height="3" fill="var(--bar)" />
               </svg>
+            </button>
+            <span className="sep" />
+            <span className="bar-label">Handles</span>
+            <span className="segmented bar-toggle" role="group" aria-label="Handles">
+              <button className={handlesShown ? "icon on" : "icon"} aria-pressed={handlesShown} onClick={() => showHandles(true)} title="Show handles">
+                <Spline aria-hidden="true" />
+              </button>
+              <button className={handlesShown ? "icon" : "icon on"} aria-pressed={!handlesShown} onClick={() => showHandles(false)} title="Hide handles: points only, so anchors are easier to pick and move">
+                <EyeOff aria-hidden="true" />
+              </button>
+            </span>
+            <span className="sep" />
+            <span className="bar-label">Anchors</span>
+            <button className="icon" onClick={() => runAction("path.removeAnchors")} title="Remove selected anchor points, keeping the shape" aria-label="Remove selected anchor points">
+              <CircleMinus aria-hidden="true" />
+            </button>
+            <button className="icon" onClick={() => runAction("path.cutAtAnchors")} title="Cut path at selected anchor points" aria-label="Cut path at selected anchor points">
+              <Scissors aria-hidden="true" />
+            </button>
+            <button className="icon" onClick={() => runAction("path.join")} title="Connect the two selected end points (Ctrl+J)" aria-label="Connect selected end points">
+              <Link aria-hidden="true" />
             </button>
             <span className="sep" />
             <NumberField

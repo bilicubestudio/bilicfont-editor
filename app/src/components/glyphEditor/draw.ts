@@ -52,6 +52,8 @@ export interface DrawState {
   /** Alt was held when the Shape Builder drag started. */
   builderRemove: boolean;
   tunniOn: boolean;
+  /** Off: handles are neither drawn nor picked (Handles in the editor bar). */
+  handlesShown: boolean;
   combOn: boolean;
   combScale: number;
   refPoint: Pt | null;
@@ -262,7 +264,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   }
 
   // Tunni lines: handle tip to handle tip, dashed, with a grip at the middle; faint lines to the Tunni point.
-  if (tunniOn && (tool === "selection" || tool === "direct")) {
+  if (tunniOn && s.handlesShown && (tool === "selection" || tool === "direct")) {
     ctx.lineWidth = 1;
     contours.forEach((ct) => {
       for (const s of cubicSegments(ct)) {
@@ -296,7 +298,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   ctx.lineWidth = 1;
   contours.forEach((ct, ci) => {
     ct.points.forEach((p, pi) => {
-      if (isOn(p)) return;
+      if (isOn(p) || !s.handlesShown) return;
       const n = ct.points.length;
       for (const d of [-1, 1]) {
         const j = ct.closed ? (pi + d + n) % n : pi + d;
@@ -311,6 +313,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       }
     });
     ct.points.forEach((p, pi) => {
+      if (!isOn(p) && !s.handlesShown) return;
       const selected = sel.has(key(ci, pi));
       const x = X(p.x);
       const y = Y(p.y);

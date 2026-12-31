@@ -805,6 +805,68 @@ export function pullHandles(contours: Contour[], ci: number, pi: number, hx: num
 }
 
 /** Join: close an open contour whose two end points are selected, or connect the ends of two open contours. */
+/** Remove the selected anchor points, keeping the outline's shape as near as the remaining segments allow. */
+export function removeAnchors(contours: Contour[], sel: Set<PointKey>): Contour[] {
+  // By position, not index: each removal renumbers the points after it.
+  const targets = [...sel]
+    .map(parseKey)
+    .filter(([ci, pi]) => contours[ci]?.points[pi] && isOn(contours[ci].points[pi]))
+    .map(([ci, pi]) => ({ ci, x: contours[ci].points[pi].x, y: contours[ci].points[pi].y }))
+    .sort((a, b) => b.ci - a.ci);
+  let cur = contours;
+  for (const t of targets) {
+    const c = cur[t.ci];
+    const pi = c ? c.points.findIndex((p) => isOn(p) && p.x === t.x && p.y === t.y) : -1;
+    if (pi >= 0) cur = removeAnchorKeepShape(cur, t.ci, pi);
+  }
+  return cur;
+}
+
+/**
+ * Cut contours at the selected anchor points: a closed contour opens there (one cut) or falls into pieces, an
+ * open one splits in two at an inner point. Each cut point becomes two end points in the same place. Returns
+ * the new outline and the keys of those end points, or null when no selected point can be cut.
+ */
+export function cutAtAnchors(contours: Contour[], sel: Set<PointKey>): { contours: Contour[]; ends: PointKey[] } | null {
+  const byContour = new Map<number, Set<number>>();
+  for (const k of sel) {
+    const [ci, pi] = parseKey(k);
+    const c = contours[ci];
+    const p = c?.points[pi];
+    if (!p || !isOn(p) || (!c.closed && (pi === 0 || pi === c.points.length - 1))) continue;
+    if (!byContour.has(ci)) byContour.set(ci, new Set());
+    byContour.get(ci)!.add(pi);
+  }
+  if (!byContour.size) return null;
+  const out: Contour[] = [];
+  const ends: PointKey[] = [];
+  const end = (p: OutlinePoint, first: boolean): OutlinePoint => ({ x: p.x, y: p.y, type: first ? "move" : p.type, smooth: false });
+  const segType = (handles: OutlinePoint[]): OutlinePoint["type"] => (handles.length === 2 ? "curve" : handles.length === 1 ? "qcurve" : "line");
+  contours.forEach((c, ci) => {
+    const cuts = byContour.get(ci);
+    if (!cuts) return void out.push(c);
+    const nodes = toNodes(c);
+    const n = nodes.length;
+    const at = nodes.map((nd, k) => (cuts.has(nd.index) ? k : -1)).filter((k) => k >= 0);
+    // Walk the nodes from each cut to the next; a closed contour wraps back round to its first cut.
+    const stops = c.closed ? [...at, at[0] + n] : [0, ...at, n - 1];
+    for (let s = 0; s + 1 < stops.length; s++) {
+      const [from, to] = [stops[s], stops[s + 1]];
+      const points: OutlinePoint[] = [end(nodes[from % n].on, true)];
+      for (let k = from + 1; k <= to; k++) {
+        const nd = nodes[k % n];
+        points.push(...nd.handles.map((h) => ({ x: h.x, y: h.y })));
+        points.push(k === to ? { ...end(nd.on, false), type: segType(nd.handles) } : { ...nd.on, type: segType(nd.handles) });
+      }
+      const ci2 = out.length;
+      if (cuts.has(nodes[from % n].index)) ends.push(key(ci2, 0));
+      if (cuts.has(nodes[to % n].index)) ends.push(key(ci2, points.length - 1));
+      out.push({ closed: false, points });
+    }
+  });
+  return { contours: out, ends };
+}
+
 export function joinEnds(contours: Contour[], sel: Set<PointKey>): Contour[] | null {
   const ends = [...sel].map(parseKey).filter(([ci, pi]) => {
     const c = contours[ci];

@@ -168,6 +168,8 @@ function useMenus(): Menu[] {
         { label: "Harmonize", shortcut: label("path.harmonize"), run: act("path.harmonize"), disabled: !hasContours },
         { label: "Convert to corner", shortcut: label("path.toCorner"), run: act("path.toCorner"), disabled: !hasContours },
         { label: "Convert to smooth", shortcut: label("path.toSmooth"), run: act("path.toSmooth"), disabled: !hasContours },
+        { label: "Remove selected anchors", shortcut: label("path.removeAnchors"), run: act("path.removeAnchors"), disabled: !hasContours },
+        { label: "Cut path at selected anchors", shortcut: label("path.cutAtAnchors"), run: act("path.cutAtAnchors"), disabled: !hasContours },
         { label: "Offset path", run: () => sendEditorCommand({ kind: "offset" }), disabled: !hasContours },
         { label: "Outline stroke", run: () => sendEditorCommand({ kind: "outlineStroke" }), disabled: !hasContours },
         "sep",

@@ -130,5 +130,7 @@ With anchor points selected, the editor bar shows **Convert** (corner, smooth) a
 
 - **Convert to corner** pulls the handles into the point; a segment left without handles becomes straight.
 - **Convert to smooth** gives the point handles in line with its neighbours (also in the Path menu).
+- **Handles**: show or hide handles (and Tunni lines), so points are easier to pick and move. Hidden handles can't be picked either.
+- **Anchors**: remove the selected anchor points (the shape is kept as far as possible), cut the path at the selected anchor points (each becomes two end points), or connect two selected end points (Ctrl+J).
 - **Corner widget**: with Direct Selection, each selected corner point shows a small circle inside the corner. Drag it into the corner to round all selected corners; the radius shows by the pointer.
 - **Corners**: type a radius in font units and press Enter (or click Round) to round the selected corner points to that radius.
