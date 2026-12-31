@@ -1,7 +1,9 @@
 """Engine commands as Claude tools, per role.
 
 The agent works on one font, so `fontId` is left out of every schema and filled in when the tool
-runs: the model cannot touch other open fonts. Tools run through Session.call with the "ai" origin,
+runs: the model cannot touch other open fonts. Family commands (M15) reach the other masters of that
+font's family and no other family: `familyId` must be its family, and master font ids must be its masters.
+Saving, opening and exporting files stay with the user (and MCP clients), as for single fonts. Tools run through Session.call with the "ai" origin,
 which tags their events so the editor updates live and the user can undo each step.
 """
 
@@ -18,12 +20,12 @@ MAX_RESULT_TEXT = 60_000
 
 READ = [
     "font.info", "glyph.get", "designkit.get", "designkit.parts", "qa.report", "qa.measureGlyph",
-    "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.list", "family.checkCompatibility", "family.preview", "font.validate",
+    "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate",
 ]
 DESIGN = READ + [
     "designkit.start", "designkit.setSpec", "designkit.setRecipe", "designkit.removeRecipe",
     "designkit.definePart", "designkit.build", "glyph.setOutline", "glyph.setWidth",
-    "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyph.knife", "glyph.erase", "glyph.brush", "shapes.regions", "shapes.build", "glyph.offset", "glyph.outlineStroke", "glyph.setComponents", "glyph.addComponent", "glyph.decompose", "glyph.setAnchors", "glyph.buildComposites", "glyph.setBackground", "guides.set", "svg.toContours", "font.addGlyphs", "glyph.create", "glyph.rename", "glyph.setUnicode", "glyph.duplicate", "glyph.delete", "glyph.setColor", "glyph.pasteOutline", "kerning.set", "kerning.remove", "kerning.setGroups", "kerning.setGroupPair", "kerning.setAt", "metrics.setKey", "metrics.update", "spacing.center", "spacing.setWidth", "spacing.fromControls", "kerning.applySuggestions", "family.create", "family.addMaster", "family.linkMaster", "family.update", "family.removeMaster", "family.fixCompatibility", "family.copyGlyph",
+    "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyph.knife", "glyph.erase", "glyph.brush", "shapes.regions", "shapes.build", "glyph.offset", "glyph.outlineStroke", "glyph.setComponents", "glyph.addComponent", "glyph.decompose", "glyph.setAnchors", "glyph.buildComposites", "glyph.setBackground", "guides.set", "svg.toContours", "font.addGlyphs", "glyph.create", "glyph.rename", "glyph.setUnicode", "glyph.duplicate", "glyph.delete", "glyph.setColor", "glyph.pasteOutline", "kerning.set", "kerning.remove", "kerning.setGroups", "kerning.setGroupPair", "kerning.setAt", "metrics.setKey", "metrics.update", "spacing.center", "spacing.setWidth", "spacing.fromControls", "kerning.applySuggestions", "family.create", "family.addMaster", "family.update", "family.fixCompatibility", "family.copyGlyph",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 
@@ -80,11 +82,29 @@ def run_engine_tool(session: Session, font_id: str, command: str, args: dict[str
         if hidden or "fontId" in args:
             raise EngineError(f"unknown field(s) {sorted(hidden + (['fontId'] if 'fontId' in args else []))}",
                               "invalid_params")
+        _check_family_scope(session, font_id, args)
         params = {**args, "fontId": font_id} if "fontId" in cmd.params else dict(args)
         result = session.call(command, params, ORIGIN)
     except EngineError as exc:
         return [{"type": "text", "text": f"{exc.code}: {exc}"}], True, str(exc)
     return result_blocks(result), False, result
+
+
+def _check_family_scope(session: Session, font_id: str, args: dict[str, Any]) -> None:
+    """Family commands may only reach the family of the agent's own font and its masters."""
+    if "familyId" not in args and "fromFontId" not in args and "toFontIds" not in args:
+        return
+    from ..commands.family import family_of
+
+    fam = family_of(session, font_id)
+    if fam is None or args.get("familyId", fam.id) != fam.id:
+        raise EngineError("this font's family only: call family_ofFont for its id (or family_create to start one)",
+                          "invalid_params")
+    masters = {m.font_id for m in fam.masters if m.font_id}
+    ids = ([args["fromFontId"]] if "fromFontId" in args else []) + list(args.get("toFontIds") or [])
+    outside = [i for i in ids if i not in masters]
+    if outside:
+        raise EngineError(f"not a master of this font's family: {outside}", "invalid_params")
 
 
 def result_blocks(result: Any) -> list[dict[str, Any]]:

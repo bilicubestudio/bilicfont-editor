@@ -357,6 +357,23 @@ def _space(v: dict[str, str]) -> str:
 Report what you changed and show the final proof."""
 
 
+def _masters(v: dict[str, str]) -> str:
+    goal = v.get("goal") or "add a Bold master (wght 700) to this Regular, with SemiBold and Medium instances"
+    return f"""Build a family of masters from font {v['fontId']} in BilicFont Editor, following skill://masters-interpolation.
+Goal: {goal}
+
+1. family_ofFont: if the font is not in a family yet, family_create with the axes the goal needs.
+2. family_addMaster copies the default master to each new master (a new .sfd next to the font; ask the
+   user for the folder if the font has never been saved). Then draw each new master by moving points only.
+3. family_checkCompatibility after each master; family_fixCompatibility for start points, direction and
+   order. Fix point-structure differences glyph by glyph.
+4. family_preview at the masters, the middle of each axis and every instance, with real words; render_proof
+   per master for the eye.
+5. Add named instances with family_update, then family_save. Export (family_exportInstance,
+   family_exportVariable) only when the user asks, to the path they choose.
+Report the masters, the instances and any glyph that still does not interpolate."""
+
+
 PROMPTS: dict[str, dict[str, Any]] = {
     "design_new_font": {
         "title": "Design a new typeface",
@@ -377,5 +394,12 @@ PROMPTS: dict[str, dict[str, Any]] = {
         "description": "Sidebearings from the control glyphs, then kerning for the pairs that need it",
         "arguments": [("fontId", "The open font's id (see bilic://fonts)", True)],
         "build": _space,
+    },
+    "build_masters": {
+        "title": "Build masters and instances",
+        "description": "Turn a font into a family of compatible masters, with named instances, ready for a variable font",
+        "arguments": [("fontId", "The open font's id (see bilic://fonts)", True),
+                      ("goal", "Which masters and instances, e.g. 'Light 300 and Bold 700, instances every 100'", False)],
+        "build": _masters,
     },
 }

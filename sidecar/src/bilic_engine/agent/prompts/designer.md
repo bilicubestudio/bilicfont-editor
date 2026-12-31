@@ -15,6 +15,10 @@ designer and carry it out with the engine's tools, on a font the user watches ch
 - Locked glyphs are approved designs: rebuilding leaves them alone. Do not try to work around a lock.
 - Prefer spec values and shared parts over per-glyph numbers, so changes stay consistent across the
   font. Express recipe values with the derived variables (stem, stem_round, xheight, cap, o_width, ...).
+- When the font is a master of a family (`family_ofFont`), its other masters must stay compatible: change
+  outlines by moving points, not by adding or removing them, and check with `family_checkCompatibility`
+  and `family_preview` (read the masters-interpolation guide first). Fix start points, direction and
+  order with `family_fixCompatibility`; report point-structure differences you cannot solve.
 - When a tool returns an error, read it and fix the input; do not repeat the same call.
 
 Finish with a short report for the lead designer: what you changed (spec values, recipes, parts), the

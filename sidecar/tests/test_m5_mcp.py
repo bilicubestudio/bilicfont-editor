@@ -166,7 +166,7 @@ def test_resources(client):
 
 def test_prompts(client):
     names = {p["name"] for p in client.result("prompts/list")["prompts"]}
-    assert names == {"design_new_font", "critique_glyphs", "space_font"}
+    assert names == {"design_new_font", "critique_glyphs", "space_font", "build_masters"}
     msg = client.result("prompts/get", {"name": "design_new_font", "arguments": {"brief": "a friendly sans for signage"}})
     text = msg["messages"][0]["content"]["text"]
     assert "a friendly sans for signage" in text and "skill://workflow" in text and "font_new" in text
