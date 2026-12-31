@@ -49,12 +49,13 @@ def test_merge_the_overlap_with_one_square_and_delete(session, font):
     assert (100, 100, 300, 300) in shapes  # the other square, now an L shape
     assert len(g["contours"]) == 2
     l_shape = g["contours"][shapes.index((100, 100, 300, 300))]
-    assert len(l_shape["points"]) == 6
+    assert len(l_shape["points"]) == 6, l_shape["points"]
     assert g["history"]["undoLabel"] == "Shape Builder in A"
 
     call(session, "font.undo", fontId=font)
     g = call(session, "shapes.build", fontId=font, name="A", remove=[mid])
-    assert len(g["contours"]) == 2 and all(len(c["points"]) == 6 for c in g["contours"])
+    pts = [[(p["x"], p["y"]) for p in c["points"]] for c in g["contours"]]
+    assert len(pts) == 2 and all(len(c) == 6 for c in pts), pts
 
 
 def test_counters_stay_with_their_shape(session, font):
@@ -82,3 +83,20 @@ def test_shapes_that_only_touch_stay_apart_and_can_be_joined(session, font):
     assert sorted(box(r["contours"]) for r in regions) == [(0, 0, 200, 200), (100, 100, 300, 300)]
     g = call(session, "shapes.build", fontId=font, name="A", merge=[0, 1])
     assert len(g["contours"]) == 1 and box(g["contours"]) == (0, 0, 300, 300)
+
+
+def test_leftover_points_on_straight_edges_are_dropped():
+    from bilic_engine.commands.glyph_commands import _drop_redundant
+
+    def contour(*xy):
+        return {"closed": True, "points": [{"x": x, "y": y, "type": "line"} for x, y in xy]}
+
+    # An L with a repeated corner and a point in the middle of an edge, as FontForge on Linux can leave them.
+    c = contour((0, 0), (0, 100), (0, 200), (100, 200), (100, 100), (100, 100), (200, 100), (200, 0))
+    assert [(p["x"], p["y"]) for p in _drop_redundant(c)["points"]] == [(0, 0), (0, 200), (100, 200), (100, 100), (200, 100), (200, 0)]
+    # A point between two curves, and corners that turn, stay.
+    curve = {"closed": True, "points": [{"x": 0, "y": 0, "type": "curve"}, {"x": 0, "y": 50}, {"x": 50, "y": 100},
+                                        {"x": 100, "y": 100, "type": "curve"}, {"x": 100, "y": 0, "type": "line"}]}
+    assert _drop_redundant(curve) is curve
+    square = contour((0, 0), (0, 10), (10, 10), (10, 0))
+    assert _drop_redundant(square) is square

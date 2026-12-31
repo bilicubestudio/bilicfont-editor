@@ -903,7 +903,34 @@ def _builder_finish(out, quadratic: bool) -> list:
     out.simplify(0.5, ("mergelines",))
     if quadratic:
         out.is_quadratic = True
-    return [c for c in _finish(out) if _solid(c)]
+    return [c for c in (_drop_redundant(c) for c in _finish(out)) if _solid(c)]
+
+
+def _drop_redundant(c: dict) -> dict:
+    """Drop points a boolean operation can leave behind on straight edges: a corner that repeats its neighbour, or
+    one that sits on the straight line between its neighbours. FontForge's builds differ in what they leave (Linux
+    keeps some that Windows merges), so this keeps the result the same everywhere. Curves are left alone."""
+    pts = list(c["points"])
+    if not c.get("closed"):
+        return c
+    changed = True
+    while changed and len(pts) > 3:
+        changed = False
+        for i, p in enumerate(pts):
+            prev, nxt = pts[i - 1], pts[(i + 1) % len(pts)]
+            # Only a line point between a straight segment in and a straight segment out.
+            if p.get("type") != "line" or "type" not in prev or nxt.get("type") != "line":
+                continue
+            ax, ay, bx, by = nxt["x"] - prev["x"], nxt["y"] - prev["y"], p["x"] - prev["x"], p["y"] - prev["y"]
+            same = (p["x"], p["y"]) == (prev["x"], prev["y"])
+            between = ax * by - ay * bx == 0 and 0 <= ax * bx + ay * by <= ax * ax + ay * ay
+            if same or between:
+                if same and prev.get("type") != "line":
+                    continue  # keep the curve's end; the repeated corner goes when it is the line point
+                del pts[i]
+                changed = True
+                break
+    return {**c, "points": pts} if len(pts) != len(c["points"]) else c
 
 
 def _solid(c: dict) -> bool:
