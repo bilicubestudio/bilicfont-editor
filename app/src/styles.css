@@ -407,6 +407,14 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .dialog .bar-check { display: flex; margin-bottom: 6px; }
 .dialog-warning { color: var(--unsaved); }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
+/* Rotate, Reflect and Scale by numbers. */
+.numeric-dialog { width: 280px; }
+.numeric-field { grid-template-columns: 90px 1fr; align-items: center; }
+.numeric-input { display: flex; align-items: center; gap: 6px; }
+.numeric-input input { width: 90px; }
+.numeric-axis { border: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; }
+.numeric-axis legend { color: var(--muted); padding: 0; margin-bottom: 4px; }
+.numeric-axis > label { display: flex; align-items: center; gap: 6px; }
 .dialog-buttons button { border-color: var(--rule); background: var(--canvas); padding: 4px 14px; }
 .dialog-buttons button.default { border-color: var(--select); }
 

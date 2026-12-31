@@ -58,6 +58,8 @@ export interface MouseContext {
   setShift: Set<{ dx: number; dy: number } | null>;
   setSnapLine: Set<{ x: number | null; y: number | null } | null>;
   setRefPoint: Set<Pt | null>;
+  /** Opens the dialog for exact Rotate, Reflect or Scale values around `origin`. */
+  setNumeric: Set<{ op: "rotate" | "reflect" | "scale"; origin: Pt } | null>;
   setSelComp: Set<number | null>;
   setSelAnchor: Set<number | null>;
   // Helpers and actions
@@ -88,7 +90,7 @@ export interface MouseContext {
 
 export function createMouseHandlers(ctx: MouseContext) {
   const {
-    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
+    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
   } = ctx;
 
   // The reference point snaps to the selection box's corners, edge middles and centre, and to the outline's anchors.
@@ -282,9 +284,16 @@ const onMouseDown = (e: React.MouseEvent) => {
         return;
       }
     } else {
+      // Alt+click puts the reference point there and opens the dialog for exact values.
+      if (e.altKey) {
+        const origin = refSnap(f);
+        setRefPoint(origin);
+        setNumeric({ op: tool === "rotate" ? "rotate" : tool === "reflect" ? "reflect" : "scale", origin });
+        return;
+      }
       // The marker drags to a new place; a click elsewhere (no drag) puts it there, a drag transforms around it.
       const o = refPoint ?? boxCenter(selBox);
-      if (e.altKey || Math.hypot(o.x - f.x, o.y - f.y) * view.scale <= HIT + 2) {
+      if (Math.hypot(o.x - f.x, o.y - f.y) * view.scale <= HIT + 2) {
         setRefPoint(refSnap(f));
         setDrag({ kind: "refPoint" });
         return;

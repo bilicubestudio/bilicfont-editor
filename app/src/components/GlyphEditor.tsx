@@ -21,13 +21,15 @@ import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
-import { clone, contourKeys, convertPoints, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { clone, contourKeys, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp } from "../engine";
 import { useEditorBus, type EditorCommand } from "../editorBus";
 
 import { TOOLS } from "./glyphEditor/tools";
+import TransformDialog from "./glyphEditor/TransformDialog";
+import { numericLabel, type NumericOp } from "../editor/numericTransform";
 import { BRUSH_SIZES, ERASER_SIZES, HIT, NO_PEN, REDUCE_SIZES, RULER, guideDistance, hitCanvas, stepSize, type Drag, type Pt, type Tool, type View } from "./glyphEditor/shared";
 
 /** Whether a stroke (font units) passes within `reach` of the bounds of an open contour. */
@@ -465,6 +467,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [refPoint, setRefPoint] = useState<Pt | null>(null);
   const [hover, setHover] = useState<{ sx: number; sy: number } | null>(null); // screen pointer, for the Free Transform cursor
   useEffect(() => setRefPoint(null), [sel]);
+  // The dialog Alt+click opens with Rotate, Reflect or Scale: exact values around the reference point.
+  const [numeric, setNumeric] = useState<{ op: NumericOp; origin: Pt } | null>(null);
 
   const transformFor = (d: Extract<Drag, { kind: "transform" }>, f: Pt, e: React.MouseEvent): Transform | null => {
     switch (d.op) {
@@ -1137,6 +1141,22 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     return next;
   };
 
+  // Rotate, Reflect or Scale by the dialog's numbers; Copy transforms copies of the picked contours.
+  const applyNumeric = (m: [number, number, number, number], copy: boolean) => {
+    if (!numeric) return;
+    const { op, origin } = numeric;
+    if (!copy) return commit(transformSelection(contours, sel, m, origin.x, origin.y), numericLabel(op, false));
+    const d = duplicateContours(contours, selectedContours(sel));
+    const keys = contourKeys(d.contours, d.copies);
+    setSel(keys);
+    commit(transformSelection(d.contours, keys, m, origin.x, origin.y), numericLabel(op, true));
+  };
+  // Copy needs the selection to be whole contours, so the copies are whole shapes.
+  const wholeContours = () => {
+    const picked = selectedContours(sel);
+    return picked.size > 0 && [...picked].every((ci) => contours[ci] && contours[ci].points.every((_, pi) => sel.has(key(ci, pi))));
+  };
+
   // -- Transform panel: exact numbers for the selection -------------------------------
   const transformBy = (m: [number, number, number, number], ox: number, oy: number, label: string) =>
     commit(transformSelection(contours, sel, m, ox, oy), label);
@@ -1291,7 +1311,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
+    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);
@@ -1313,6 +1333,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   return (
     <section className="editor">
+      {numeric ? (
+        <TransformDialog op={numeric.op} origin={numeric.origin} canCopy={wholeContours()} onApply={applyNumeric} onClose={() => setNumeric(null)} />
+      ) : null}
       <div className="editor-bar">
         <button className="back" onClick={closeGlyph} title="Back to the font overview (Esc)">All glyphs</button>
         <span className="glyph-title">{glyphName}</span>
