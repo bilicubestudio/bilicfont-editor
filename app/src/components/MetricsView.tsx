@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { engine, type Preview } from "../engine";
+import { engine, type MetricsKeys, type Preview } from "../engine";
 import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
+import { updateMetrics } from "../actions";
 import TextLine from "./TextLine";
 import { BUILTIN_STRINGS, useMetricsText } from "../metricsText";
 import { arrowChange, cursorStops, stepCursor, visibleLabels, type MetricsCursor } from "../metricsLayout";
@@ -62,6 +63,28 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
     }, 120);
     return () => { live = false; clearTimeout(t); };
   }, [fontId, text, doc.summary, doc.changes]);
+
+  const [keys, setKeys] = useState<MetricsKeys | null>(null);
+  useEffect(() => {
+    let live = true;
+    engine.metricsKeys(fontId).then((k) => live && setKeys(k)).catch(() => live && setKeys(null));
+    return () => { live = false; };
+  }, [fontId, doc.changes]);
+  const keyOf = (name: string, side: "left" | "right") => keys?.keys[name]?.[side] ?? null;
+  const staleOf = (name: string, side: "left" | "right") => keys?.stale.find((s) => s.glyph === name && s.side === side) ?? null;
+  // A side field takes a number or a key (=n, =|o, =H+10); a number on a keyed side drops the key first.
+  const commitSide = async (name: string, side: "left" | "right", text: string) => {
+    const t = text.trim();
+    if (t.startsWith("=")) {
+      const r = await run("Metrics key", () => engine.setMetricsKey(fontId, name, side, t));
+      if (r) setHistory(fontId, r.history);
+      return;
+    }
+    const v = Number(t);
+    if (!t || Number.isNaN(v)) return;
+    if (keyOf(name, side)) await run("Metrics key", () => engine.setMetricsKey(fontId, name, side, ""));
+    await setSide(name, side, v);
+  };
 
   const refreshHistory = () => engine.history(fontId).then((h) => setHistory(fontId, h));
   const setSide = (name: string, side: "left" | "right", value: number) =>
@@ -233,6 +256,11 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
         <label className="bar-check" title="On: kerning edits write a glyph pair (an exception) even when both glyphs are in groups. Off: they change the group kerning">
           <input type="checkbox" checked={exceptions} onChange={(e) => setExceptions(e.target.checked)} /> Exception
         </label>
+        {keys?.stale.length ? (
+          <button onClick={() => updateMetrics()} title={`${keys.stale.length} sidebearing${keys.stale.length > 1 ? "s" : ""} no longer match their metrics keys (or an accented glyph's base). Apply the keys`}>
+            Update metrics ({keys.stale.length})
+          </button>
+        ) : null}
         {sel?.name ? <span className="count">{sel.name}, width {sel.width}</span> : null}
         <label className="size-control" title="Size">
           <span aria-hidden="true">A</span>
@@ -299,24 +327,26 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
                   if (selected === i && !drag) {
                     return (
                       <div key={i} className={`metric-edit side ${side}`} style={{ left: x }}>
-                        <NumberField
+                        <SideField
                           value={value ?? null}
-                          disabled={value == null}
-                          onCommit={(v) => setSide(g.name!, side, v)}
-                          title={`${side === "left" ? "Left" : "Right"} sidebearing of ${g.name}`}
+                          keyText={keyOf(g.name!, side)}
+                          onCommit={(text) => commitSide(g.name!, side, text)}
+                          title={`${side === "left" ? "Left" : "Right"} sidebearing of ${g.name}: a number, or a key such as =n, =|o (the other side of o) or =H+10`}
                         />
                       </div>
                     );
                   }
                   const dragging = drag?.what === side && drag.index === i;
                   const shown = (side === "left" ? leftShown : rightShown)[j] || dragging;
+                  const key = keyOf(g.name!, side);
+                  const stale = staleOf(g.name!, side);
                   return value != null && shown ? (
                     <span
                       key={i}
-                      className={`metric-num ${side}${dragging ? " live" : ""}`}
+                      className={`metric-num ${side}${dragging ? " live" : ""}${key ? " keyed" : ""}${stale ? " stale" : ""}`}
                       style={{ left: x }}
                       onClick={() => onGlyph(i, false)}
-                      title={`${side === "left" ? "Left" : "Right"} sidebearing of ${g.name}: ${value}`}
+                      title={`${side === "left" ? "Left" : "Right"} sidebearing of ${g.name}: ${value}${key ? `, key ${key}` : ""}${stale ? ` (the key asks for ${stale.expected}: Update metrics)` : ""}`}
                     >
                       {value}
                     </span>
@@ -345,5 +375,32 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
         glyph's edge or a gap to change it. Double-click a glyph to draw it.
       </div>
     </section>
+  );
+}
+
+/** A sidebearing field that shows the side's key when it has one, and commits the typed text on Enter or blur. */
+function SideField({ value, keyText, onCommit, title }: { value: number | null; keyText: string | null; onCommit: (text: string) => void; title: string }) {
+  const shown = keyText ?? (value == null ? "" : String(value));
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  return (
+    <input
+      className={`num${keyText ? " keyed" : ""}`}
+      value={text}
+      title={title}
+      aria-label={title}
+      disabled={value == null}
+      onChange={(e) => setText(e.target.value)}
+      onFocus={(e) => e.target.select()}
+      onBlur={() => (text.trim() && text.trim() !== shown ? onCommit(text) : setText(shown))}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") {
+          setText(shown);
+          (e.target as HTMLInputElement).blur();
+        }
+        e.stopPropagation();
+      }}
+    />
   );
 }

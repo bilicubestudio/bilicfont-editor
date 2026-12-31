@@ -162,5 +162,14 @@ export async function addGlyphs(unicodes: number[]): Promise<string[]> {
   return names;
 }
 
+/** Apply metrics keys (all glyphs, or these and the glyphs that follow them). */
+export async function updateMetrics(glyphs?: string[]): Promise<void> {
+  const doc = active();
+  if (!doc) return;
+  const { run, setHistory } = useApp.getState();
+  const res = await run("Updating metrics", () => engine.updateMetrics(doc.summary.id, glyphs));
+  if (res) setHistory(doc.summary.id, res.history);
+}
+
 /** Basic Latin (U+0020 to U+007E): the usual first glyph set for a new font. */
 export const addBasicLatin = () => addGlyphs(Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i));

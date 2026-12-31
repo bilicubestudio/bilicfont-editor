@@ -105,6 +105,14 @@ export interface KernGroups {
   otherClassSubtables: number;
 }
 
+export interface MetricsKeys {
+  /** glyph → its keys, such as { left: "=n", right: "=|o" }. */
+  keys: Record<string, { left?: string; right?: string }>;
+  /** Sides that no longer match their key; side "width" is an accented glyph whose width differs from its base. */
+  stale: { glyph: string; side: "left" | "right" | "width"; current: number; expected: number; base?: string }[];
+  broken: { glyph: string; side: string; key: string; error: string }[];
+}
+
 export interface GroupSuggestion {
   name: string;
   glyphs: string[];
@@ -508,6 +516,11 @@ export const engine = {
   setSidebearings: (fontId: string, name: string, side: { left?: number; right?: number }) =>
     call<Spacing>("glyph.setSidebearings", { fontId, name, ...side }),
   kerning: (fontId: string, glyph?: string) => call<KerningList>("font.kerning", { fontId, glyph }),
+  metricsKeys: (fontId: string) => call<MetricsKeys>("metrics.keys", { fontId }),
+  setMetricsKey: (fontId: string, glyph: string, side: "left" | "right", key: string) =>
+    call<MetricsKeys & { history: History }>("metrics.setKey", { fontId, glyph, side, key }),
+  updateMetrics: (fontId: string, glyphs?: string[]) =>
+    call<MetricsKeys & { changed: string[]; history: History }>("metrics.update", { fontId, glyphs }),
   kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),
   setKernGroups: (fontId: string, side: "left" | "right", groups: string[][]) =>
     call<KernGroups & { history: History }>("kerning.setGroups", { fontId, side, groups: groups.map((glyphs) => ({ glyphs })) }),

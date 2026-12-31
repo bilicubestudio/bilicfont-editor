@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useDock } from "../dock/dockStore";
 import { BUILTIN_WORKSPACES, PANEL_TITLES, type PanelId } from "../dock/layout";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addGlyphs, closeFont, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
+import { addGlyphs, closeFont, updateMetrics, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
 import { useApp, type FontView } from "../store";
 import { useUpdater } from "../updater";
 import { label, type ActionId } from "../editor/keymap";
@@ -302,6 +302,7 @@ export function useMenus(): Menu[] {
         { label: "Metrics & kerning", run: () => useApp.getState().setView("metrics"), disabled: !hasDoc },
         { label: "Width & sidebearings…", run: panel("metrics"), disabled: !hasDoc },
         "sep",
+        { label: "Update metrics", run: () => updateMetrics(), disabled: !hasDoc },
         later("Center in width"),
         later("Auto width…"),
         later("Kern by classes…"),

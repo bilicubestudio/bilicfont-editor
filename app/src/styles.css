@@ -1018,3 +1018,7 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .kern-suggest-row { display: grid; grid-template-columns: auto 52px 1fr; align-items: center; gap: 4px; }
 .kern-suggest-glyphs { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .metric-gap.group { font-style: italic; }
+/* Metrics keys (M14.4): a keyed sidebearing is underlined, one that no longer matches its key is orange. */
+.metric-num.keyed { text-decoration: underline dotted; text-underline-offset: 2px; }
+.metric-num.stale { color: #c26a00; font-weight: 600; }
+.metric-edit input.num.keyed { font-style: italic; }
