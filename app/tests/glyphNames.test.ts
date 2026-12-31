@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatUnicode, nameProblem, parseUnicode } from "../src/glyphNames.ts";
+import { formatUnicode, nameProblem, parseUnicode, sampleText } from "../src/glyphNames.ts";
 
 test("parseUnicode reads hex in its usual spellings, or the character itself", () => {
   assert.equal(parseUnicode("0041"), 0x41);
@@ -30,4 +30,12 @@ test("nameProblem explains bad or taken names", () => {
   assert.match(nameProblem("a b", taken)!, /letters, digits/);
   assert.match(nameProblem("x".repeat(64), taken)!, /63/);
   assert.match(nameProblem("A", taken)!, /already/);
+});
+
+test("sampleText shows letters as they are and combining marks on a dotted circle", () => {
+  assert.equal(sampleText(0x41), "A");
+  assert.equal(sampleText(0xb4), "\u00B4"); // spacing acute
+  assert.equal(sampleText(0x301), "\u25CC\u0301"); // combining acute
+  assert.equal(sampleText(0x20), null);
+  assert.equal(sampleText(null), null);
 });

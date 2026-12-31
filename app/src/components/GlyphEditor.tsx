@@ -1,4 +1,5 @@
 import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner, Type } from "lucide-react";
+import { sampleText } from "../glyphNames";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { fills, isPlain, isStroked, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
@@ -202,12 +203,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const tunniOn = useEditorBus((s) => s.tunni);
   const combOn = useEditorBus((s) => s.comb);
   const sampleOn = useEditorBus((s) => s.sample);
-  const sampleChar = useMemo(() => {
-    const u = doc.grid?.glyphs.find((g) => g.name === glyphName)?.unicode;
-    if (u == null) return null;
-    const ch = String.fromCodePoint(u);
-    return /\p{L}|\p{N}|\p{P}|\p{S}/u.test(ch) ? ch : null;
-  }, [doc.grid, glyphName]);
+  const sampleChar = useMemo(() => sampleText(doc.grid?.glyphs.find((g) => g.name === glyphName)?.unicode), [doc.grid, glyphName]);
   const preview = useEditorBus((s) => s.preview);
   const boundingBox = useEditorBus((s) => s.boundingBox);
   const strokeMode = useEditorBus((s) => s.strokeMode);

@@ -30,3 +30,13 @@ export function parseUnicode(text: string): number | null | undefined {
 
 export const formatUnicode = (u: number | null | undefined) =>
   u == null ? "" : u.toString(16).toUpperCase().padStart(4, "0");
+
+/** The text that stands for a glyph's character in the grid and behind the editor outline, or null when it has
+ * none worth showing: a combining mark sits on a dotted circle, the way Unicode charts show it; spaces and
+ * control characters show nothing. */
+export function sampleText(unicode: number | null | undefined): string | null {
+  if (unicode == null) return null;
+  const ch = String.fromCodePoint(unicode);
+  if (/\p{M}/u.test(ch)) return `\u25CC${ch}`;
+  return /\p{L}|\p{N}|\p{P}|\p{S}/u.test(ch) ? ch : null;
+}
