@@ -4,7 +4,10 @@
 import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { label } from "../../editor/keymap";
+import { PREVIEW_DELAY_MS, PREVIEW_GRACE_MS, type Rect } from "../../editor/toolPreview";
+import { useEditorBus } from "../../editorBus";
 import type { Tool } from "./shared";
+import { ToolPreview } from "./ToolPreview";
 import { TOOL_SLOTS, TOOLS } from "./tools";
 
 const HOLD_MS = 350;
@@ -41,6 +44,64 @@ export function ToolRail(props: {
   const [open, setOpen] = useState<{ slot: string; x: number; y: number } | null>(null);
   const hold = useRef<number | null>(null);
   const flyout = useRef<HTMLDivElement>(null);
+  const previews = useEditorBus((s) => s.toolPreviews);
+  const [preview, setPreview] = useState<{ tool: Tool; anchor: Rect } | null>(null);
+  const previewTimer = useRef<number | null>(null);
+  /** When the last card closed, so the next tool's card can open at once while the pointer runs down the rail. */
+  const previewClosed = useRef(0);
+  /** Set by a press on a tool: no card until the pointer leaves it. */
+  const previewPressed = useRef(false);
+
+  const cancelPreview = () => {
+    if (previewTimer.current !== null) window.clearTimeout(previewTimer.current);
+    previewTimer.current = null;
+  };
+  const hidePreview = () => {
+    cancelPreview();
+    setPreview((p) => {
+      if (p) previewClosed.current = performance.now();
+      return null;
+    });
+  };
+  /** The card for `id` after the hover delay, beside `el`; for a flyout row, beside the whole flyout. */
+  const previewOn = (id: Tool, el: HTMLElement, beside?: HTMLElement | null) => {
+    cancelPreview();
+    if (!previews || previewPressed.current) return;
+    const r = el.getBoundingClientRect();
+    const b = beside?.getBoundingClientRect();
+    const anchor = { left: b?.left ?? r.left, right: b?.right ?? r.right, top: r.top, bottom: r.bottom };
+    const soon = preview !== null || performance.now() - previewClosed.current < PREVIEW_GRACE_MS;
+    previewTimer.current = window.setTimeout(() => {
+      previewTimer.current = null;
+      setPreview({ tool: id, anchor });
+    }, soon ? 0 : PREVIEW_DELAY_MS);
+  };
+  const previewOff = () => {
+    previewPressed.current = false;
+    hidePreview();
+  };
+  const previewPress = () => {
+    previewPressed.current = true;
+    hidePreview();
+  };
+
+  useEffect(() => cancelPreview, []);
+  useEffect(() => {
+    if (!previews) hidePreview();
+  }, [previews]);
+  // The card goes when the canvas is scrolled or zoomed, a key is pressed or the window loses focus.
+  useEffect(() => {
+    if (!preview) return;
+    const off = () => hidePreview();
+    window.addEventListener("wheel", off, true);
+    window.addEventListener("keydown", off, true);
+    window.addEventListener("blur", off);
+    return () => {
+      window.removeEventListener("wheel", off, true);
+      window.removeEventListener("keydown", off, true);
+      window.removeEventListener("blur", off);
+    };
+  }, [preview]);
 
   // A tool picked any way (its key, a menu) becomes the one its slot shows.
   useEffect(() => {
@@ -75,6 +136,7 @@ export function ToolRail(props: {
   useEffect(() => setOpen(null), [two]);
 
   const openAt = (slot: string, el: HTMLElement) => {
+    hidePreview();
     const r = el.getBoundingClientRect();
     setOpen({ slot, x: r.right + 2, y: r.top });
   };
@@ -121,8 +183,14 @@ export function ToolRail(props: {
               aria-expanded={more ? open?.slot === s.id : undefined}
               aria-label={`${t.name}${keyOf(id) ? ` (${keyOf(id)})` : ""}${more ? ", hold for related tools" : ""}`}
               className={[on ? "on" : "", more ? "more" : "", open?.slot === s.id ? "open" : ""].join(" ").trim()}
-              title={more ? `${titleOf(id)}\nHold or right-click for: ${s.tools.map((x) => def(x).name).join(", ")}` : titleOf(id)}
+              // The preview card says it better than a tooltip, so the tooltip is only there with the cards off.
+              title={previews ? undefined : more ? `${titleOf(id)}\nHold or right-click for: ${s.tools.map((x) => def(x).name).join(", ")}` : titleOf(id)}
+              aria-describedby={preview?.tool === id ? "tool-preview" : undefined}
+              onPointerEnter={(e) => {
+                if (e.pointerType !== "touch" && e.buttons === 0 && !open) previewOn(id, e.currentTarget);
+              }}
               onPointerDown={(e) => {
+                previewPress();
                 if (e.button !== 0 || !more) return;
                 const el = e.currentTarget;
                 stopHold();
@@ -131,7 +199,10 @@ export function ToolRail(props: {
                   openAt(s.id, el);
                 }, HOLD_MS);
               }}
-              onPointerLeave={stopHold}
+              onPointerLeave={() => {
+                stopHold();
+                previewOff();
+              }}
               onClick={() => {
                 // A hold that opened the flyout is not also a click.
                 if (open?.slot === s.id) return;
@@ -167,7 +238,13 @@ export function ToolRail(props: {
                 role="menuitemradio"
                 aria-checked={tool === id}
                 className={tool === id ? "on" : ""}
-                title={t.hint}
+                title={previews ? undefined : t.hint}
+                aria-describedby={preview?.tool === id ? "tool-preview" : undefined}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== "touch" && e.buttons === 0) previewOn(id, e.currentTarget, flyout.current);
+                }}
+                onPointerLeave={previewOff}
+                onPointerDown={previewPress}
                 // Releasing over an entry after holding the slot picks it, as a click does.
                 onPointerUp={() => pick(id)}
                 onClick={() => pick(id)}
@@ -192,6 +269,7 @@ export function ToolRail(props: {
           })}
         </div>
       ) : null}
+      {preview ? <ToolPreview tool={preview.tool} anchor={preview.anchor} /> : null}
     </>
   );
 }

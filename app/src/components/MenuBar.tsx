@@ -75,6 +75,8 @@ export function useMenus(): Menu[] {
   useEffect(() => {
     if (activeId && !cid) useCidInfo.getState().load(activeId);
   }, [activeId, cid]);
+  const toolPreviews = useEditorBus((s) => s.toolPreviews);
+  const toggleToolPreviews = useEditorBus((s) => s.toggleToolPreviews);
   const sample = useEditorBus((s) => s.sample);
   const colorOn = useColorView((s) => s.on);
   const colorPalette = useColorView((s) => s.palette);
@@ -320,6 +322,8 @@ export function useMenus(): Menu[] {
             { label: "Sample letter", shortcut: label("view.sample"), run: toggleSample, checked: sample },
             { label: "Bounding box", shortcut: label("view.boundingBox"), run: toggleBoundingBox, checked: boundingBox },
             { label: "Glyph preview", shortcut: label("view.preview"), run: toggleGlyphPreview, checked: glyphPreview, disabled: !editorOpen },
+            "sep",
+            { label: "Tool previews", run: toggleToolPreviews, checked: toolPreviews },
           ],
         },
         {
