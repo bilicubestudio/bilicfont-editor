@@ -166,6 +166,8 @@ function useMenus(): Menu[] {
         { label: "Join", shortcut: label("path.join"), run: act("path.join"), disabled: !hasContours },
         { label: "Balance handles", shortcut: label("path.balance"), run: act("path.balance"), disabled: !hasContours },
         { label: "Harmonize", shortcut: label("path.harmonize"), run: act("path.harmonize"), disabled: !hasContours },
+        { label: "Convert to corner", shortcut: label("path.toCorner"), run: act("path.toCorner"), disabled: !hasContours },
+        { label: "Convert to smooth", shortcut: label("path.toSmooth"), run: act("path.toSmooth"), disabled: !hasContours },
         { label: "Offset path", run: () => sendEditorCommand({ kind: "offset" }), disabled: !hasContours },
         { label: "Outline stroke", run: () => sendEditorCommand({ kind: "outlineStroke" }), disabled: !hasContours },
         "sep",

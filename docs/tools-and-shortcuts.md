@@ -123,3 +123,11 @@ Panels sit in a dock on the right edge of the workspace, beside the canvas rathe
 - The layout is remembered between sessions. Selecting a component or anchor on the canvas brings its tab forward.
 
 The status bar at the bottom shows, while a glyph is open: the tool and what it does, the pointer position in font units, what is selected (points with the size of their bounds, or the component or anchor), the zoom, and Snap and Grid switches (a filled dot means on; clicking them leaves the keyboard shortcuts working). Outside the editor it shows the engine state and versions only.
+
+## Converting and rounding points
+
+With anchor points selected, the editor bar shows **Convert** (corner, smooth) and **Corners**:
+
+- **Convert to corner** pulls the handles into the point; a segment left without handles becomes straight.
+- **Convert to smooth** gives the point handles in line with its neighbours (also in the Path menu).
+- **Corners**: type a radius in font units and press Enter (or click Round) to round the selected corner points to that radius.

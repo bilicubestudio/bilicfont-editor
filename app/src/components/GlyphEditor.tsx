@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
-import { inkTraps, roundCorners } from "../editor/corners";
+import { inkTraps, roundCorners, roundCornersToRadius } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { inkMask, traceMask } from "../editor/trace";
@@ -17,7 +17,7 @@ import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
-import { clone, contourKeys, deleteSelection, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { clone, contourKeys, convertPoints, deleteSelection, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp } from "../engine";
@@ -86,6 +86,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [offsetDistance, setOffsetDistance] = useState(10);
   const [offsetJoin, setOffsetJoin] = useState<StrokeJoin>("round");
   const [cornerSize, setCornerSize] = useState(20);
+  const [cornerRadius, setCornerRadius] = useState(20);
   // Components and anchors: the selected one, and how far the one being dragged has moved so far.
   // Background image for tracing: its reference and placement are saved with the glyph; the image is read from its file.
   const bg = data?.background ?? null;
@@ -427,6 +428,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const selBox: Box | null = sel.size ? selectionBounds(contours, sel) : null;
   const alignCount = sel.size ? alignObjectCount(contours, sel) : 0;
   // The one selected point, for the Point section of the panel.
+  const selAnchors = [...sel].filter((k) => {
+    const [ci, pi] = parseKey(k);
+    const p = contours[ci]?.points[pi];
+    return !!p && isOn(p);
+  }).length;
   const onePoint = (() => {
     if (sel.size !== 1) return null;
     const [ci, pi] = parseKey([...sel][0]);
@@ -529,6 +535,23 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.grid": return useEditorBus.getState().toggleGrid();
       case "view.tunni": return useEditorBus.getState().toggleTunni();
       case "view.comb": return useEditorBus.getState().toggleComb();
+      case "path.toCorner":
+      case "path.toSmooth": {
+        const to = action === "path.toCorner" ? "corner" : "smooth";
+        const next = convertPoints(contours, sel, to);
+        if (next === contours) {
+          useApp.setState({ error: "Select anchor points to convert (Direct Selection, A)." });
+          return;
+        }
+        // Handles were added or removed, so indices moved: select the same anchors (they stay put) again.
+        const was = new Set([...sel].flatMap((k) => {
+          const [ci, pi] = parseKey(k);
+          const p = contours[ci]?.points[pi];
+          return p && isOn(p) ? [`${ci}:${p.x},${p.y}`] : [];
+        }));
+        setSel(new Set(next.flatMap((c, ci) => c.points.flatMap((p, pi) => (isOn(p) && was.has(`${ci}:${p.x},${p.y}`) ? [key(ci, pi)] : [])))));
+        return commit(next, to === "corner" ? "Convert to corner" : "Convert to smooth");
+      }
       case "path.balance":
       case "path.harmonize": {
         if (!sel.size) {
@@ -746,6 +769,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     }
     setSel(new Set());
     commit(r.contours, trap ? "Ink trap" : "Round corners");
+  };
+
+  /** The Corners field in the editor bar: round the selected corners to a radius in font units. */
+  const runCornerRadius = (radius: number) => {
+    const r = roundCornersToRadius(contours, sel, radius);
+    if (!r.changed) {
+      useApp.setState({ error: "Select corner points to round. Smooth points are left as they are." });
+      return;
+    }
+    setSel(new Set());
+    commit(r.contours, `Round corners ${radius}`);
   };
 
   // -- Clipboard: SVG both ways, so shapes travel between glyphs and to and from vector apps ----
@@ -1193,6 +1227,38 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             onCommit={(v) => setPencilSmooth(Math.max(0.5, Math.min(30, v)))}
             title="How far, in screen pixels, the curves may stray from your stroke: higher gives fewer points"
           />
+        ) : null}
+        {selAnchors > 0 ? (
+          <span className="bar-group" role="group" aria-label="Convert selected anchor points">
+            <span className="bar-label">Convert</span>
+            <button className="icon" onClick={() => runAction("path.toCorner")} title="Convert selected anchor points to corner: pull their handles in" aria-label="Convert to corner">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
+                <path d="M2 13 8 4l6 9" />
+                <rect x="6.5" y="2.5" width="3" height="3" fill="var(--bar)" />
+              </svg>
+            </button>
+            <button className="icon" onClick={() => runAction("path.toSmooth")} title="Convert selected anchor points to smooth: aligned handles" aria-label="Convert to smooth">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round">
+                <path d="M2 13C3 6 5 4 8 4s5 2 6 9" />
+                <path d="M3 4h10" strokeWidth="0.9" />
+                <circle cx="3" cy="4" r="1" fill="currentColor" stroke="none" />
+                <circle cx="13" cy="4" r="1" fill="currentColor" stroke="none" />
+                <rect x="6.5" y="2.5" width="3" height="3" fill="var(--bar)" />
+              </svg>
+            </button>
+            <span className="sep" />
+            <NumberField
+              label="Corners"
+              value={cornerRadius}
+              onCommit={(v) => {
+                const r = Math.max(1, Math.min(1000, Math.round(v)));
+                setCornerRadius(r);
+                runCornerRadius(r);
+              }}
+              title="Corner radius in font units: type a value and press Enter to round the selected corners"
+            />
+            <button onClick={() => runCornerRadius(cornerRadius)} title={`Round the selected corners to radius ${cornerRadius}`}>Round</button>
+          </span>
         ) : null}
         {tool === "pointReduce" ? (
           <NumberField

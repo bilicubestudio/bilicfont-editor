@@ -174,3 +174,51 @@ export function roundCorners(contours: Contour[], sel: Set<PointKey>, size: numb
 export function inkTraps(contours: Contour[], sel: Set<PointKey>, size: number, depth: number) {
   return apply(contours, sel, { kind: "inkTrap", size, depth });
 }
+
+/**
+ * Round the selected corner points to a radius, as the Corners field of vector apps does: each corner gets the
+ * distance along its sides that an arc of that radius needs at its angle (r / tan(angle / 2)), so sharp and
+ * blunt corners get the same roundness. Smooth points are left as they are.
+ */
+export function roundCornersToRadius(contours: Contour[], sel: Set<PointKey>, radius: number) {
+  // One corner at a time, last index first, so the indices still to do stay valid as points are added.
+  const keys = [...sel]
+    .map((k) => parseKey(k))
+    .filter(([ci, pi]) => contours[ci]?.points[pi] && isOn(contours[ci].points[pi]))
+    .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  let cur = contours;
+  let changed = 0;
+  for (const [ci, pi] of keys) {
+    const size = sideFor(cur[ci], pi, radius);
+    if (size == null) continue;
+    const r = roundCorners(cur, new Set([`${ci}:${pi}` as PointKey]), size);
+    if (r.changed) {
+      cur = r.contours;
+      changed += r.changed;
+    }
+  }
+  return { contours: cur, changed };
+}
+
+/** Distance along each side that a `radius` arc needs at this corner, or null where there is no corner. */
+function sideFor(c: Contour, pi: number, radius: number): number | null {
+  const n = c.points.length;
+  const p = c.points[pi];
+  const near = (step: 1 | -1): OutlinePoint | null => {
+    for (let s = 1; s < n; s++) {
+      const j = pi + step * s;
+      if (!c.closed && (j < 0 || j >= n)) return null;
+      const q = c.points[((j % n) + n) % n];
+      if (q.x !== p.x || q.y !== p.y) return q;
+    }
+    return null;
+  };
+  const a = near(-1);
+  const b = near(1);
+  if (!a || !b) return null;
+  const ux = a.x - p.x, uy = a.y - p.y, vx = b.x - p.x, vy = b.y - p.y;
+  const cos = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy));
+  const angle = Math.acos(Math.max(-1, Math.min(1, cos)));
+  if (angle < 0.01 || angle > Math.PI - 0.01) return null;
+  return radius / Math.tan(angle / 2);
+}

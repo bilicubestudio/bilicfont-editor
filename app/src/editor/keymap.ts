@@ -41,7 +41,9 @@ export type ActionId =
   | "edit.paste"
   | "path.join"
   | "path.balance"
-  | "path.harmonize";
+  | "path.harmonize"
+  | "path.toCorner"
+  | "path.toSmooth";
 
 /** A key combination such as "v", "Shift+c" or "Ctrl+=". Ctrl also matches Cmd on macOS. */
 export type Combo = string;
@@ -84,6 +86,8 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "path.join": ["Ctrl+j"],
   "path.balance": [],
   "path.harmonize": [],
+  "path.toCorner": [],
+  "path.toSmooth": [],
 };
 
 const STORAGE_KEY = "bilic.keymap";

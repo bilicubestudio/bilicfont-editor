@@ -131,6 +131,100 @@ export function makeCorner(contours: Contour[], ci: number, pi: number): Contour
   return next;
 }
 
+/**
+ * Convert the selected on-curve points. "corner" pulls their handles into the point, so it is sharp; a segment
+ * left with no handle out of either end becomes a straight line. "smooth" gives each point handles in line with
+ * the chord between its neighbours, a third of the way to each (an existing handle keeps its length); straight
+ * segments next to it become curves. Quadratic contours are left alone.
+ */
+export function convertPoints(contours: Contour[], sel: Set<PointKey>, to: "corner" | "smooth"): Contour[] {
+  const picked = new Map<number, Set<number>>();
+  for (const k of sel) {
+    const [ci, pi] = parseKey(k);
+    const p = contours[ci]?.points[pi];
+    if (!p || !isOn(p)) continue;
+    if (!picked.has(ci)) picked.set(ci, new Set());
+    picked.get(ci)!.add(pi);
+  }
+  if (!picked.size) return contours;
+  const next = contours.slice();
+  const same = (a: Pt, b: Pt) => a.x === b.x && a.y === b.y;
+  for (const [ci, indices] of picked) {
+    const c = contours[ci];
+    if (c.points.some((p) => p.type === "qcurve")) continue;
+    const nodes = toNodes(c);
+    const n = nodes.length;
+    const hasIn = (k: number) => c.closed || k > 0;
+    const hasOut = (k: number) => c.closed || k < n - 1;
+    const touched = new Set<number>(); // segments (by end node) next to a converted point
+    nodes.forEach((nd, k) => {
+      if (!indices.has(nd.index)) return;
+      const on = nd.on;
+      const prevK = (k - 1 + n) % n;
+      const nextK = (k + 1) % n;
+      if (hasIn(k)) touched.add(k);
+      if (hasOut(k)) touched.add(nextK);
+      if (to === "corner") {
+        if (hasIn(k) && nd.handles.length === 2) nd.handles[1] = { x: on.x, y: on.y };
+        if (hasOut(k) && nodes[nextK].handles.length === 2) nodes[nextK].handles[0] = { x: on.x, y: on.y };
+        on.smooth = false;
+        return;
+      }
+      const prev = hasIn(k) ? nodes[prevK].on : null;
+      const after = hasOut(k) ? nodes[nextK].on : null;
+      const dir = prev && after ? unitDir(prev, after) : after ? unitDir(on, after) : prev ? unitDir(prev, on) : null;
+      if (!dir) return;
+      if (prev) {
+        const span = Math.hypot(on.x - prev.x, on.y - prev.y) / 3;
+        if (nd.handles.length === 2) {
+          const len = Math.hypot(nd.handles[1].x - on.x, nd.handles[1].y - on.y) || span;
+          nd.handles[1] = { x: round(on.x - dir.x * len), y: round(on.y - dir.y * len) };
+        } else {
+          nd.handles = [lerpRound(prev, on, 1 / 3), { x: round(on.x - dir.x * span), y: round(on.y - dir.y * span) }];
+          on.type = "curve";
+        }
+      }
+      if (after) {
+        const span = Math.hypot(after.x - on.x, after.y - on.y) / 3;
+        const nx = nodes[nextK];
+        if (nx.handles.length === 2) {
+          const len = Math.hypot(nx.handles[0].x - on.x, nx.handles[0].y - on.y) || span;
+          nx.handles[0] = { x: round(on.x + dir.x * len), y: round(on.y + dir.y * len) };
+        } else {
+          nx.handles = [{ x: round(on.x + dir.x * span), y: round(on.y + dir.y * span) }, lerpRound(after, on, 1 / 3)];
+          nx.on.type = "curve";
+        }
+      }
+      on.smooth = true;
+    });
+    if (to === "corner") {
+      for (const k of touched) {
+        const nd = nodes[k];
+        const from = nodes[(k - 1 + n) % n].on;
+        // Handles pulled in, or lying on the chord (as Smooth made them on a straight segment): a straight line.
+        if (nd.handles.length === 2 && nd.handles.every((h) => same(h, from) || same(h, nd.on) || offChord(h, from, nd.on) <= 1)) {
+          nd.handles = [];
+          nd.on.type = "line";
+        }
+      }
+    }
+    next[ci] = fromNodes(c.closed, nodes);
+  }
+  return next;
+}
+
+/** How far h is from the segment a-b, in font units. */
+function offChord(h: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (!len2) return Math.hypot(h.x - a.x, h.y - a.y);
+  const t = Math.max(0, Math.min(1, ((h.x - a.x) * dx + (h.y - a.y) * dy) / len2));
+  return Math.hypot(h.x - (a.x + t * dx), h.y - (a.y + t * dy));
+}
+
+const lerpRound = (a: Pt, b: Pt, t: number): Pt => ({ x: round(a.x + (b.x - a.x) * t), y: round(a.y + (b.y - a.y) * t) });
+
 /** Fix segment types after points were removed: cubic segments need 0 or 2 handles. */
 export function normalize(c: Contour): Contour | null {
   const quadratic = c.points.some((p) => p.type === "qcurve");
