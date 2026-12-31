@@ -176,6 +176,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   useEffect(() => {
     if (selAnchor !== null) useDock.getState().reveal("anchors");
   }, [selAnchor]);
+  // Shortcuts work as soon as the editor opens or shows another glyph: the canvas takes the keyboard, unless the
+  // user is typing in a field or a dialog is open.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const active = document.activeElement as HTMLElement | null;
+      const typing = active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+      if (typing || document.querySelector("dialog[open], [role=dialog]")) return;
+      canvasRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [fontId, glyphName]);
   const [shift, setShift] = useState<{ dx: number; dy: number } | null>(null);
   const [newComponent, setNewComponent] = useState("");
   const [newAnchor, setNewAnchor] = useState({ name: "top", type: "base" });

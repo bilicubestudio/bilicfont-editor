@@ -928,7 +928,12 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .dock-head.drop-join { box-shadow: inset 0 0 0 1px var(--select); }
 .dock-fold { display: inline-flex; align-items: center; padding: 0 2px 0 4px; color: var(--muted); }
 .dock-float .dock-fold:hover:not(:disabled), .dock .dock-fold:hover:not(:disabled) { color: var(--ink); background: none; }
-.dock-tabs { flex: 1; display: flex; flex-wrap: wrap; align-items: stretch; min-width: 0; }
+.dock-tabs { flex: 1; display: flex; flex-wrap: nowrap; align-items: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.dock-tabs::-webkit-scrollbar { display: none; }
+.dock-tabs.fade-right { mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
+.dock-tabs.fade-left { mask-image: linear-gradient(to left, #000 calc(100% - 16px), transparent); }
+.dock-tabs.fade-both { mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
+.dock-tab { flex: none; }
 .dock-tab {
   position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 0;
   font-size: 11px; color: var(--muted); white-space: nowrap; cursor: inherit;
@@ -1036,20 +1041,38 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .kern-was { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .font-issues .issue-action { margin-left: 8px; }
 
-/* Masters panel (M15) */
-.masters h4 { margin: 6px 0 0; font-size: 11px; font-weight: 600; color: var(--text-2, #555); }
-.masters-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+/* Masters panel (M15): sections with a rule between them; every row on the same columns
+   (name, one number per axis, an action word, an icon) so fields line up from row to row. */
+.masters { --axes: 1; --num-col: 46px; --act-col: 34px; --icon-col: 22px; }
+.masters-title { margin-bottom: 2px; }
+.masters-title strong { font-size: 12px; }
+.masters-section { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--hair); }
+.masters-section .dock-sub { margin-bottom: 0; }
+.masters-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; }
 .axis-range { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; }
-.axis-range:has(.axis-name) { grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); }
+.masters .axis-range { grid-template-columns: minmax(0, 1fr) repeat(3, var(--num-col)); }
 .axis-range .axis-name { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.master-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.master-row .master-name { flex: 1 1 70px; min-width: 60px; }
-.master-row .num { width: 52px; }
+.axis-labels span, .master-labels span { font-size: 10px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.axis-labels span, .master-labels span:not(:first-child) { text-align: center; }
+.master-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--axes), var(--num-col)) var(--act-col) var(--icon-col); gap: 4px; align-items: center; }
+.master-row .master-name { min-width: 0; width: 100%; }
+.master-row .num, .axis-range .num { width: 100%; min-width: 0; }
+.master-row > .link, .master-state { justify-self: center; font-size: 11px; }
+.master-state { color: var(--faint); }
 .master-row.current .master-name { background: var(--hover, rgba(0,0,0,0.04)); }
-.masters button.icon { padding: 0; width: 22px; height: 22px; justify-content: center; flex: none; }
-.masters button.icon svg { width: 14px; height: 14px; }
-.masters button.icon:disabled { opacity: 0.35; }
 .master-row.default .master-name { font-weight: 600; }
+.master-new .master-name { border-style: dashed; }
+.master-new .master-name::placeholder { color: var(--faint); }
+.master-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.master-link select { min-width: 0; }
+.masters .panel-action { margin-top: 2px; }
+/* Icon buttons in every panel: one size, one icon size. */
+.dock-body button.icon, .dock-float button.icon { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 22px; height: 22px; flex: none; }
+.dock-body button.icon svg, .dock-float button.icon svg { width: 14px; height: 14px; }
+.dock-body button.icon:disabled, .dock-float button.icon:disabled { opacity: 0.35; }
+/* A panel's own actions (Offset path, Place image, ...): bordered buttons side by side, like Add. */
+.panel-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.panel-actions button { flex: 1 1 auto; border-color: var(--rule); background: var(--bar); padding: 4px 9px; white-space: nowrap; }
 /* A glyph that does not interpolate between the masters: a small orange corner. */
 .glyph-cell.incompatible { position: relative; }
 .glyph-cell.incompatible::after { content: ""; position: absolute; top: 0; right: 0; border: 5px solid transparent; border-top-color: #c26a00; border-right-color: #c26a00; pointer-events: none; }
@@ -1062,4 +1085,4 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 
 
 /* Long file names and glyph lists in the Masters panel wrap instead of widening it. */
-.masters .dock-hint { overflow-wrap: anywhere; }
+.masters .dock-hint, .compat-list { overflow-wrap: anywhere; }

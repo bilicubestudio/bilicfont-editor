@@ -145,6 +145,28 @@ function GroupHead(props: {
   const target = drag?.moved && drag.target && !("float" in drag.target) ? drag.target : null;
   const joining = target && "join" in target && group.panels.includes(target.join);
   const Chevron = group.folded ? ChevronRight : ChevronDown;
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState("");
+  const edges = useCallback(() => {
+    // Which ends of the tab row have tabs scrolled out of sight: those ends fade out.
+    const el = tabsRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setFade(left && right ? " fade-both" : left ? " fade-left" : right ? " fade-right" : "");
+  }, []);
+  useEffect(() => {
+    // Tabs stay on one row; a narrow dock scrolls them, and the open tab is brought into view.
+    tabsRef.current?.querySelector<HTMLElement>(".dock-tab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    edges();
+  }, [group.active, group.panels.length, edges]);
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(edges);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [edges]);
   return (
     <header
       className={`dock-head${joining ? " drop-join" : ""}`}
@@ -159,7 +181,16 @@ function GroupHead(props: {
           <Chevron size={14} strokeWidth={1.75} aria-hidden="true" />
         </button>
       ) : null}
-      <div className="dock-tabs" role="tablist">
+      <div
+        className={`dock-tabs${fade}`}
+        role="tablist"
+        ref={tabsRef}
+        onScroll={edges}
+        onWheel={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+        }}
+      >
         {group.panels.map((id) => {
           const before = joining && target && "join" in target && target.before === id;
           return (

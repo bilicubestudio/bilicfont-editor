@@ -142,9 +142,9 @@ function PairList({ doc, list, groups }: { doc: OpenDoc; list: KerningList | nul
       </div>
       <div className="kern-bar">
         <label className="bar-check" title={`Only pairs of ${LARGE} units or more, either way`}>
-          <input type="checkbox" checked={large} onChange={(e) => setLarge(e.target.checked)} /> ±{LARGE}+
+          <input type="checkbox" checked={large} onChange={(e) => setLarge(e.target.checked)} /> Only ±{LARGE}+
         </label>
-        <span className="count">{list ? (shown.length === all.length ? `${total} pairs` : `${shown.length} of ${total}`) : "…"}</span>
+        <span className="count">{list ? (shown.length === all.length ? `${total} ${total === 1 ? "pair" : "pairs"}` : `${shown.length} of ${total}`) : "…"}</span>
         <button className="icon" disabled={!pickedPairs.length} onClick={() => remove(pickedPairs)} title="Remove the selected pairs (Del)" aria-label="Remove selected pairs">
           <Trash2 aria-hidden="true" />
         </button>
@@ -446,7 +446,7 @@ function KernSuggestions({ doc, groups }: { doc: OpenDoc; groups: KernGroups | n
             {!found.length ? <div className="kern-empty">No kerning to suggest for these pairs.</div> : null}
           </div>
           <div className="kern-bar">
-            <span className="count">{total > found.length ? `${found.length} of ${total}` : `${found.length} pairs`}</span>
+            <span className="count">{total > found.length ? `${found.length} of ${total}` : `${found.length} ${found.length === 1 ? "pair" : "pairs"}`}</span>
             <button onClick={() => setFound((f) => f?.map((p) => ({ ...p, pick: !f.every((q) => q.pick) })) ?? null)} disabled={!found.length}>
               {found.length && found.every((p) => p.pick) ? "None" : "All"}
             </button>

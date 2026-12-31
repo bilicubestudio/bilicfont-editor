@@ -78,7 +78,7 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
   const setActive = useApp((s) => s.setActive);
   const addDoc = useApp((s) => s.addDoc);
   const put = useFamily((s) => s.put);
-  const [newName, setNewName] = useState("Bold");
+  const [newName, setNewName] = useState("");
   const [newLoc, setNewLoc] = useState<Record<string, number>>(() => Object.fromEntries(fam.axes.map((a) => [a.name, a.maximum])));
   const [link, setLink] = useState("");
 
@@ -115,9 +115,11 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
   const linkable = Object.values(docs).filter((d) => !fam.masters.some((m) => m.fontId === d.summary.id));
   const unsaved = fam.masters.filter((m) => m.fontId && !m.path);
 
+  const cols = { "--axes": fam.axes.length } as React.CSSProperties;
+
   return (
-    <div className="dock-rows masters">
-      <div className="masters-head">
+    <div className="dock-rows masters" style={cols}>
+      <div className="masters-head masters-title">
         <strong>{fam.familyName}</strong>
         <button className="icon" onClick={saveFamily} title={fam.path ? `Save the family and its masters (${fam.path})` : "Save the family as a .designspace file, with its masters"} aria-label="Save family">
           <Save aria-hidden="true" />
@@ -125,91 +127,106 @@ function FamilyEditor({ doc, fam }: { doc: OpenDoc; fam: Family }) {
       </div>
       {unsaved.length ? <p className="dock-hint dialog-warning">Save {unsaved.map((m) => m.name).join(", ")} as .sfd before saving the family.</p> : null}
 
-      <h4>Axes</h4>
-      {fam.axes.map((a, i) => (
-        <div key={a.tag} className="axis-range" title={`${a.name} (${a.tag})`}>
-          <span className="axis-name">{a.name}</span>
-          <NumberField value={a.minimum} onCommit={(v) => setAxis(i, { minimum: v })} title={`${a.name} minimum`} />
-          <NumberField value={a.default} onCommit={(v) => setAxis(i, { default: v })} title={`${a.name} default`} />
-          <NumberField value={a.maximum} onCommit={(v) => setAxis(i, { maximum: v })} title={`${a.name} maximum`} />
+      <section className="masters-section">
+        <div className="masters-head">
+          <span className="dock-sub">Axes</span>
         </div>
-      ))}
+        <div className="axis-range axis-labels" aria-hidden="true">
+          <span />
+          <span>Min</span>
+          <span>Default</span>
+          <span>Max</span>
+        </div>
+        {fam.axes.map((a, i) => (
+          <div key={a.tag} className="axis-range" title={`${a.name} (${a.tag})`}>
+            <span className="axis-name">{a.name}</span>
+            <NumberField value={a.minimum} onCommit={(v) => setAxis(i, { minimum: v })} title={`${a.name} minimum`} />
+            <NumberField value={a.default} onCommit={(v) => setAxis(i, { default: v })} title={`${a.name} default`} />
+            <NumberField value={a.maximum} onCommit={(v) => setAxis(i, { maximum: v })} title={`${a.name} maximum`} />
+          </div>
+        ))}
+      </section>
 
-      <h4>Masters</h4>
-      {fam.masters.map((m) => (
-        <div key={m.fontId ?? m.name} className={`master-row${m.fontId === doc.summary.id ? " current" : ""}${m.isDefault ? " default" : ""}`}>
-          <input
-            className="master-name"
-            title={m.isDefault ? "Default master: at the default of every axis" : undefined}
-            defaultValue={m.name}
-            key={m.name}
-            aria-label={`Name of master ${m.name}`}
-            onBlur={(e) => m.fontId && e.target.value.trim() && e.target.value.trim() !== m.name && update({ masters: [{ fontId: m.fontId, name: e.target.value.trim() }] })}
-            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-          />
-          {fam.axes.map((a) => (
-            <NumberField
-              key={a.name}
-              value={m.location[a.name]}
-              disabled={!m.fontId}
-              onCommit={(v) => m.fontId && update({ masters: [{ fontId: m.fontId, location: { ...m.location, [a.name]: v } }] })}
-              title={`${a.name} of ${m.name}`}
+      <section className="masters-section">
+        <div className="masters-head">
+          <span className="dock-sub">Masters</span>
+        </div>
+        <ColumnLabels fam={fam} />
+        {fam.masters.map((m) => (
+          <div key={m.fontId ?? m.name} className={`master-row${m.fontId === doc.summary.id ? " current" : ""}${m.isDefault ? " default" : ""}`}>
+            <input
+              className="master-name"
+              title={m.isDefault ? "Default master: at the default of every axis" : undefined}
+              defaultValue={m.name}
+              key={m.name}
+              aria-label={`Name of master ${m.name}`}
+              onBlur={(e) => m.fontId && e.target.value.trim() && e.target.value.trim() !== m.name && update({ masters: [{ fontId: m.fontId, name: e.target.value.trim() }] })}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
             />
-          ))}
-          {m.fontId && docs[m.fontId] ? (
-            <button className="link" onClick={() => setActive(m.fontId!)} disabled={m.fontId === doc.summary.id} title={m.path ?? "Not saved yet"}>
-              {m.fontId === doc.summary.id ? "This" : "Show"}
+            {fam.axes.map((a) => (
+              <NumberField
+                key={a.name}
+                value={m.location[a.name]}
+                disabled={!m.fontId}
+                onCommit={(v) => m.fontId && update({ masters: [{ fontId: m.fontId, location: { ...m.location, [a.name]: v } }] })}
+                title={`${a.name} of ${m.name}`}
+              />
+            ))}
+            {!m.fontId || !docs[m.fontId] ? (
+              <span className="master-state" title={m.path ?? ""}>closed</span>
+            ) : m.fontId === doc.summary.id ? (
+              <span className="master-state" title="The font in front">shown</span>
+            ) : (
+              <button className="link" onClick={() => setActive(m.fontId!)} title={`Show ${m.name} (${m.path ?? "not saved yet"})`}>
+                Show
+              </button>
+            )}
+            <button
+              className="icon"
+              disabled={m.isDefault || !m.fontId}
+              onClick={() => run("Changing the family", () => engine.familyRemoveMaster(fam.id, m.fontId!)).then(() => useFamily.getState().refreshAll())}
+              title={m.isDefault ? "The default master stays" : `Take ${m.name} out of the family (the font stays open)`}
+              aria-label={`Remove master ${m.name}`}
+            >
+              <Trash2 aria-hidden="true" />
             </button>
-          ) : (
-            <span className="dock-hint" title={m.path ?? ""}>closed</span>
-          )}
-          <button
-            className="icon"
-            disabled={m.isDefault || !m.fontId}
-            onClick={() => run("Changing the family", () => engine.familyRemoveMaster(fam.id, m.fontId!)).then(() => useFamily.getState().refreshAll())}
-            title={m.isDefault ? "The default master stays" : `Take ${m.name} out of the family (the font stays open)`}
-            aria-label={`Remove master ${m.name}`}
-          >
-            <Trash2 aria-hidden="true" />
+          </div>
+        ))}
+        <div className="master-row master-new">
+          <input className="master-name" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Name of the new master" placeholder="New master" title="Name of a new master, such as Light or Bold" />
+          {fam.axes.map((a) => (
+            <NumberField key={a.name} value={newLoc[a.name] ?? a.maximum} onCommit={(v) => setNewLoc({ ...newLoc, [a.name]: v })} title={`${a.name} of the new master`} />
+          ))}
+          <span />
+          <button className="icon" onClick={addMaster} disabled={!newName.trim()} title="New master: copy the default master into a new .sfd at this location, to draw it heavier or lighter" aria-label="Add master">
+            <Plus aria-hidden="true" />
           </button>
         </div>
-      ))}
+        {linkable.length ? (
+          <div className="master-link">
+            <select value={link} onChange={(e) => setLink(e.target.value)} aria-label="Open font to add as a master">
+              <option value="">Add an open font…</option>
+              {linkable.map((d) => (
+                <option key={d.summary.id} value={d.summary.id}>
+                  {d.summary.fullName || d.summary.familyName}
+                </option>
+              ))}
+            </select>
+            <button
+              disabled={!link}
+              onClick={() => run("Changing the family", () => engine.familyLinkMaster(fam.id, link, newLoc)).then((f) => f && (put(f), setLink("")))}
+              title={`Add this open font as a master at ${fam.axes.map((a) => newLoc[a.name] ?? a.maximum).join(", ")} (the location in the new master row)`}
+            >
+              Add
+            </button>
+          </div>
+        ) : null}
+      </section>
 
-      <h4>New master</h4>
-      <div className="master-row">
-        <input className="master-name" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Name of the new master" placeholder="Bold" />
-        {fam.axes.map((a) => (
-          <NumberField key={a.name} value={newLoc[a.name] ?? a.maximum} onCommit={(v) => setNewLoc({ ...newLoc, [a.name]: v })} title={`${a.name} of the new master`} />
-        ))}
-        <button className="icon" onClick={addMaster} disabled={!newName.trim()} title="Copy the default master into a new .sfd at this location, to draw it heavier or lighter" aria-label="Add master">
-          <Plus aria-hidden="true" />
-        </button>
-      </div>
       <Instances fam={fam} update={update} />
       <VariableFont fam={fam} />
 
       <Compatibility fam={fam} />
-
-      {linkable.length ? (
-        <div className="master-row">
-          <select className="master-name" value={link} onChange={(e) => setLink(e.target.value)} aria-label="Open font to add as a master">
-            <option value="">Add an open font…</option>
-            {linkable.map((d) => (
-              <option key={d.summary.id} value={d.summary.id}>
-                {d.summary.fullName || d.summary.familyName}
-              </option>
-            ))}
-          </select>
-          <button
-            className="link"
-            disabled={!link}
-            onClick={() => run("Changing the family", () => engine.familyLinkMaster(fam.id, link, newLoc)).then((f) => f && (put(f), setLink("")))}
-            title="Add this open font as a master at the location above"
-          >
-            Add at {fam.axes.map((a) => newLoc[a.name] ?? a.maximum).join(", ")}
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -242,9 +259,9 @@ function Compatibility({ fam }: { fam: Family }) {
   const fixable = report?.masters.reduce((n, m) => n + m.fixable, 0) ?? 0;
   if (fam.masters.length < 2) return null;
   return (
-    <>
+    <section className="masters-section">
       <div className="masters-head">
-        <h4>Compatibility</h4>
+        <span className="dock-sub">Compatibility</span>
         <button className="link" onClick={check} title="Check that every glyph can be interpolated between the masters">
           {report ? "Check again" : "Check"}
         </button>
@@ -259,7 +276,7 @@ function Compatibility({ fam }: { fam: Family }) {
             {Object.keys(report.incompatible).length} glyphs do not match every master; they have an orange corner in the grid.
           </p>
           {fixable ? (
-            <button onClick={fix} title="Turn, reverse and reorder contours of the other masters to follow the default master; shapes do not change">
+            <button className="panel-action" onClick={fix} title="Turn, reverse and reorder contours of the other masters to follow the default master; shapes do not change">
               Fix start points, direction and order ({fixable})
             </button>
           ) : null}
@@ -288,7 +305,7 @@ function Compatibility({ fam }: { fam: Family }) {
         </>
       )}
       {report?.notOpen.length ? <p className="dock-hint">Not checked (closed): {report.notOpen.join(", ")}.</p> : null}
-    </>
+    </section>
   );
 }
 
@@ -314,26 +331,38 @@ export async function exportVariableFont(fam: Family) {
   useFamily.getState().setExported(fam.id, parts.join(" "));
 }
 
+/** Axis names over the number columns of the master and instance rows. */
+function ColumnLabels({ fam }: { fam: Family }) {
+  return (
+    <div className="master-row master-labels" aria-hidden="true">
+      <span>Name</span>
+      {fam.axes.map((a) => (
+        <span key={a.name} title={`${a.name} (${a.tag})`}>
+          {a.name}
+        </span>
+      ))}
+      <span />
+      <span />
+    </div>
+  );
+}
+
 /** One variable font from all the masters. */
 function VariableFont({ fam }: { fam: Family }) {
   const note = useFamily((s) => s.exported[fam.id]);
   if (fam.masters.length < 2) return null;
   const closed = fam.masters.filter((m) => !m.fontId).length;
   return (
-    <>
+    <section className="masters-section">
       <div className="masters-head">
-        <h4>Variable font</h4>
+        <span className="dock-sub">Variable font</span>
       </div>
-      <p className="dock-hint">
-        One font holding every style between the masters, with the masters and instances as named styles. TrueType outlines; .woff2 for the web.
-      </p>
-      <div className="master-row">
-        <button onClick={() => exportVariableFont(fam)} disabled={closed > 0} title={closed ? "Open every master first" : "Export the family as a variable font"}>
-          Export variable font…
-        </button>
-      </div>
+      <p className="dock-hint">One font with every style between the masters; masters and instances become its named styles.</p>
+      <button className="panel-action" onClick={() => exportVariableFont(fam)} disabled={closed > 0} title={closed ? "Open every master first" : "Export the family as a variable font: .ttf, or .woff2 for the web"}>
+        Export variable font…
+      </button>
       {note ? <p className="dock-hint">{note}</p> : null}
-    </>
+    </section>
   );
 }
 
@@ -378,14 +407,14 @@ function Instances({ fam, update }: { fam: Family; update: (changes: Parameters<
       );
   };
   return (
-    <>
+    <section className="masters-section">
       <div className="masters-head">
-        <h4>Instances</h4>
+        <span className="dock-sub">Instances</span>
         <button className="icon" onClick={addInstance} title="Add a named instance between the masters" aria-label="Add instance">
           <Plus aria-hidden="true" />
         </button>
       </div>
-      {fam.instances.length ? null : <p className="dock-hint">Named styles between the masters, such as Medium or SemiBold. Preview them in Preview; export each as a static font.</p>}
+      {fam.instances.length ? <ColumnLabels fam={fam} /> : <p className="dock-hint">Named styles between the masters, such as Medium or SemiBold. Preview them in Preview; export each as a static font.</p>}
       {fam.instances.map((inst, k) => (
         <div key={inst.name} className="master-row">
           <input
@@ -416,7 +445,7 @@ function Instances({ fam, update }: { fam: Family; update: (changes: Parameters<
         </div>
       ))}
       {note ? <p className="dock-hint">{note}</p> : null}
-    </>
+    </section>
   );
 }
 

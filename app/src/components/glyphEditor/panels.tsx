@@ -162,7 +162,7 @@ export function OffsetPanel(props: {
           ))}
         </div>
       </div>
-      <div className="path-menu">
+      <div className="panel-actions">
         <button onClick={() => runOffset(false)} title={picked ? "Selected shapes" : "All shapes of this layer"}>
           Offset path
         </button>
@@ -200,7 +200,7 @@ export function CornersPanel(props: {
           title="How far an ink trap cuts into the shape, in font units"
         />
       </div>
-      <div className="path-menu">
+      <div className="panel-actions">
         <button onClick={() => runCorners(false)} title="Round the selected corner points">
           Round corners
         </button>
@@ -362,7 +362,7 @@ export function BackgroundPanel(props: {
   const { bg, imageLoaded, setBg, trace, place } = props;
   if (!bg)
     return (
-      <div className="path-menu">
+      <div className="panel-actions">
         <button onClick={() => place()} title="Place a picture behind the glyph to draw over or trace. The font keeps a link to the file, not the image">
           Place image
         </button>
