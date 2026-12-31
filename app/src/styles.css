@@ -1022,6 +1022,9 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .dock-rows .field { margin-bottom: 4px; }
 .dock-rows .panel-action { margin-top: 6px; }
 
+/* The dock's left edge: drag to widen or narrow the panels, double-click for the default width. */
+.dock-resize { position: absolute; top: 0; bottom: 0; left: -4px; width: 7px; cursor: ew-resize; z-index: 3; }
+.dock-resize:hover, .dock-resize:active { background: linear-gradient(90deg, transparent 3px, var(--select) 3px, var(--select) 5px, transparent 5px); }
 .dock.icons { width: 36px; align-items: center; padding-top: 2px; }
 .dock-icon-group { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; }
 .dock-icon-group + .dock-icon-group { border-top: 1px solid var(--rule); }

@@ -173,6 +173,7 @@ Tools sit in a vertical sidebar left of the glyph canvas. The menu bar (File, Ed
 
 Panels sit in a dock on the right edge of the workspace, beside the canvas rather than over it. Panels are grouped as tabs (by default Transform | Align | Pathfinder, Path | Offset | Corners, Components | Anchors, Background, Glyph, Font | Metrics). Font, Metrics and Glyph are always there; the editing panels join while a glyph is open. A panel that has nothing to act on stays in place and says what to select. In the dock:
 
+- Drag the dock's left edge to make the panels wider or narrower (220 to 520 px); double-click the edge for the default width. The width is remembered, and a smaller window or the AI panel narrows a wide dock so the canvas keeps at least 360 px. In a narrow window the editor bar wraps onto more rows instead of pushing the canvas under the panels.
 - Click a tab to show that panel; the chevron folds the group; × closes the panel on show.
 - Drag a tab onto another group's tabs to join that group, or between groups to make it a group of its own; a blue line or outline shows where it will land.
 - Drag the empty part of a group's tab row to move the whole group up or down.

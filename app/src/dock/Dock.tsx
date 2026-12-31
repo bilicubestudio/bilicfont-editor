@@ -29,6 +29,7 @@ import { FontPanel, GlyphInfoPanel, MetricsPanel } from "../components/FontPanel
 import { KerningPanel } from "../components/KerningPanel";
 import { MastersPanel } from "../components/MastersPanel";
 import { ColorsPanel } from "../components/ColorsPanel";
+import { clampDockWidth, DOCK_WIDTH, useDockWidth } from "./dockWidth";
 import type { OpenDoc } from "../store";
 import { useDock } from "./dockStore";
 import { PANEL_TITLES, visibleFloats, visibleGroups, type DropTarget, type PanelId, type PlaceTarget, type ShownGroup } from "./layout";
@@ -321,6 +322,45 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
 
   // The flyout closes on Escape or a click outside the dock.
   const dockRef = useRef<HTMLElement>(null);
+  const width = useDockWidth((s) => s.width);
+  const setWidth = useDockWidth((s) => s.setWidth);
+  // The width the dock shares with the work area: the workspace without the AI panel.
+  const room = () => {
+    const ws = dockRef.current?.parentElement;
+    return ws ? ws.clientWidth - (ws.querySelector<HTMLElement>(".ai-panel")?.offsetWidth ?? 0) : window.innerWidth;
+  };
+  // A smaller window, or the AI panel opening, narrows a wide dock so the work area keeps its room.
+  useEffect(() => {
+    const fit = () => {
+      const w = useDockWidth.getState().width;
+      const c = clampDockWidth(w, room());
+      if (c !== w) setWidth(c);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const [x0, w0, space] = [e.clientX, width, room()];
+    let w = w0;
+    const move = (ev: PointerEvent) => {
+      w = clampDockWidth(w0 + (x0 - ev.clientX), space);
+      setWidth(w);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      setWidth(w, true);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  };
   useEffect(() => {
     if (!flyout) return;
     const onDown = (e: MouseEvent) => {
@@ -473,7 +513,17 @@ export default function Dock({ doc, selectedGlyph }: { doc: OpenDoc; selectedGly
   return (
     <>
     {floatLayer}
-    <aside className="dock" ref={dockRef} aria-label="Panels">
+    <aside className="dock" ref={dockRef} aria-label="Panels" style={{ width }}>
+      <div
+        className="dock-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Panel width"
+        aria-valuenow={width}
+        title="Drag to change the panels' width; double-click for the default"
+        onPointerDown={startResize}
+        onDoubleClick={() => setWidth(clampDockWidth(DOCK_WIDTH.initial, room()), true)}
+      />
       <div className="dock-top">
         <button className="dock-mode" onMouseDown={keepFocus} onClick={() => st.setIcons(true)} title="Collapse to icons" aria-label="Collapse panels to icons">
           <ChevronsRight size={16} strokeWidth={1.5} aria-hidden="true" />
