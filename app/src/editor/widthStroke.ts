@@ -87,119 +87,328 @@ export function anchorWidths(c: Contour, base: number): number[] {
   });
 }
 
-/** The stroke's outline as a polygon (font units), going round once; null for a path that can't be stroked. */
-export function widthPolygon(c: Contour, base: number, cap: Cap): Pt[] | null {
+/** The width along the path, at distance `s`: eased between width points, so the edge has no kink at one. */
+function halfWidth(anchorS: number[], ws: number[], s: number): number {
+  let k = 0;
+  while (k < anchorS.length - 2 && s > anchorS[k + 1]) k++;
+  const span = anchorS[k + 1] - anchorS[k];
+  const u = span > 0 ? Math.min(1, Math.max(0, (s - anchorS[k]) / span)) : 0;
+  const t = u * u * (3 - 2 * u);
+  return (ws[k] + (ws[k + 1] - ws[k]) * t) / 2;
+}
+
+/**
+ * The pen at one place: a polygon within a quarter unit of the circle, drawn just around it (not inside), so the
+ * cross-strokes' ends always fall inside it and the pieces meet cleanly. Its corners are turned off the axes (by
+ * `phase` of a step), so its edges don't run along a straight stroke's sides.
+ */
+function disc(c: Pt, r: number, phase = 0.3819): Pt[] {
+  const n = Math.min(64, Math.max(16, Math.ceil(Math.PI / Math.acos(Math.max(-1, 1 - 0.25 / Math.max(r, 0.25))))));
+  const R = r / Math.cos(Math.PI / n);
+  return Array.from({ length: n }, (_, k) => ({ x: c.x + Math.cos((2 * Math.PI * (k + phase)) / n) * R, y: c.y + Math.sin((2 * Math.PI * (k + phase)) / n) * R }));
+}
+
+/** Convex hull, counterclockwise (y up), without collinear points. */
+function hull(pts: Pt[]): Pt[] {
+  const p = pts.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const turn = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: Pt[] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && turn(lower[lower.length - 2], lower[lower.length - 1], q) <= 1e-9) lower.pop();
+    lower.push(q);
+  }
+  const upper: Pt[] = [];
+  for (const q of p.reverse()) {
+    while (upper.length >= 2 && turn(upper[upper.length - 2], upper[upper.length - 1], q) <= 1e-9) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+/**
+ * The pieces the pen sweeps, each a convex polygon counterclockwise: between neighbouring samples the hull of the
+ * two cross-strokes, a disc where the path turns a corner, and the caps. Where the path bends tighter than the pen
+ * or the width changes fast, the cross-strokes miss part of the pen, so there the piece is the hull of the two
+ * pens themselves: exactly what a round pen sweeps.
+ */
+type Core = { c: Pt; r: number };
+
+function sweepPieces(c: Contour, base: number, cap: Cap): { pieces: Pt[][]; cores: Core[][] } | null {
   if (!profiled(c)) return null;
   const { segs, anchorS } = sampleSegments(c);
   if (!segs.length) return null;
   const ws = anchorWidths(c, base);
-  const half = (s: number) => {
-    let k = 0;
-    while (k < anchorS.length - 2 && s > anchorS[k + 1]) k++;
-    const span = anchorS[k + 1] - anchorS[k];
-    const u = span > 0 ? Math.min(1, Math.max(0, (s - anchorS[k]) / span)) : 0;
-    // Eased, so the width has no kink at a width point: a sharp change of width would put a notch in the edge.
-    const t = u * u * (3 - 2 * u);
-    return (ws[k] + (ws[k + 1] - ws[k]) * t) / 2;
+  const across = (sm: Sample): [Pt, Pt] => {
+    const r = halfWidth(anchorS, ws, sm.s);
+    return [{ x: sm.p.x - sm.d.y * r, y: sm.p.y + sm.d.x * r }, { x: sm.p.x + sm.d.y * r, y: sm.p.y - sm.d.x * r }];
   };
-  const side = (sign: 1 | -1): Pt[] => {
-    const out: Pt[] = [];
-    let lastN: Pt | null = null;
-    for (const seg of segs) {
-      seg.forEach((sm, i) => {
-        const n = { x: -sm.d.y * sign, y: sm.d.x * sign };
-        const r = half(sm.s);
-        if (i === 0 && lastN) {
-          // A corner: a round join from the last direction to this one, the short way round.
-          const a0 = Math.atan2(lastN.y, lastN.x);
-          let da = Math.atan2(n.y, n.x) - a0;
-          while (da > Math.PI) da -= 2 * Math.PI;
-          while (da < -Math.PI) da += 2 * Math.PI;
-          const steps = Math.ceil(Math.abs(da) / (Math.PI / 12));
-          for (let k = 1; k < steps; k++) {
-            const a = a0 + (da * k) / steps;
-            out.push({ x: sm.p.x + Math.cos(a) * r, y: sm.p.y + Math.sin(a) * r });
-          }
-        }
-        if (i === 0 && lastN && Math.abs(lastN.x - n.x) < 1e-6 && Math.abs(lastN.y - n.y) < 1e-6) return;
-        out.push({ x: sm.p.x + n.x * r, y: sm.p.y + n.y * r });
-      });
-      const end = seg[seg.length - 1];
-      lastN = { x: -end.d.y * sign, y: end.d.x * sign };
+  const pieces: Pt[][] = [];
+  // The pen circles inside each piece (none for a plain cross-stroke piece): a quick test for being inside it.
+  const cores: Core[][] = [];
+  const add = (poly: Pt[], core: Core[]) => {
+    if (poly.length < 3) return;
+    pieces.push(poly);
+    cores.push(core);
+  };
+  const total = segs[segs.length - 1][segs[segs.length - 1].length - 1].s;
+  segs.forEach((seg, k) => {
+    for (let i = 1; i < seg.length; i++) {
+      const [a, b] = [seg[i - 1], seg[i]];
+      const ra = halfWidth(anchorS, ws, a.s);
+      const rb = halfWidth(anchorS, ws, b.s);
+      const ds = Math.max(1e-9, b.s - a.s);
+      const bend = Math.acos(Math.max(-1, Math.min(1, a.d.x * b.d.x + a.d.y * b.d.y))) / ds; // 1 / radius of the path
+      // A butt end cuts the pen off square, so the whole pen is not swept right at it.
+      const nearButt = cap === "butt" && (a.s < ra || b.s > total - rb);
+      // Where the path bends or the width changes, the cross-strokes fall short of the pen: sweep the pen itself.
+      const whole = !nearButt && (bend * Math.max(ra, rb) > 0.1 || Math.abs(rb - ra) / ds > 0.05);
+      // Each piece turns its pens a little differently, so no two pieces share an edge or run along each other.
+      const phase = (pieces.length * 0.618034) % 1;
+      if (whole) add(hull([...disc(a.p, ra, phase), ...disc(b.p, rb, phase)]), [{ c: a.p, r: ra }, { c: b.p, r: rb }]);
+      else add(hull([...across(a), ...across(b)]), []);
     }
-    return out;
-  };
-  const left = unloop(side(1));
-  const right = unloop(side(-1)).reverse();
+    // A corner between this segment and the next: round, as a round pen would draw it.
+    const next = segs[k + 1];
+    const end = seg[seg.length - 1];
+    if (next && end.d.x * next[0].d.x + end.d.y * next[0].d.y < 0.9999) {
+      const r = halfWidth(anchorS, ws, end.s);
+      add(disc(end.p, r), [{ c: end.p, r }]);
+    }
+  });
   const first = segs[0][0];
   const lastSeg = segs[segs.length - 1];
   const last = lastSeg[lastSeg.length - 1];
-  const capAt = (sm: Sample, r: number, atEnd: boolean): Pt[] => {
-    const n = { x: -sm.d.y, y: sm.d.x };
-    const d = atEnd ? sm.d : { x: -sm.d.x, y: -sm.d.y };
-    const from = atEnd ? n : { x: -n.x, y: -n.y }; // the side the outline arrives on
-    if (cap === "butt") return [];
-    if (cap === "square") return [{ x: sm.p.x + (from.x + d.x) * r, y: sm.p.y + (from.y + d.y) * r }, { x: sm.p.x + (-from.x + d.x) * r, y: sm.p.y + (-from.y + d.y) * r }];
-    const out: Pt[] = [];
-    for (let k = 1; k < 12; k++) {
-      const a = (Math.PI * k) / 12;
-      out.push({ x: sm.p.x + (from.x * Math.cos(a) + d.x * Math.sin(a)) * r, y: sm.p.y + (from.y * Math.cos(a) + d.y * Math.sin(a)) * r });
+  for (const [sm, out] of [[first, -1], [last, 1]] as const) {
+    const r = halfWidth(anchorS, ws, sm.s);
+    if (cap === "round") add(disc(sm.p, r), [{ c: sm.p, r }]);
+    else if (cap === "square") {
+      const [a, b] = across(sm);
+      const d = { x: sm.d.x * r * out, y: sm.d.y * r * out };
+      add(hull([a, b, { x: a.x + d.x, y: a.y + d.y }, { x: b.x + d.x, y: b.y + d.y }]), []);
     }
-    return out;
-  };
-  return [...left, ...capAt(last, half(last.s), true), ...right, ...capAt(first, half(first.s), false)];
+  }
+  return { pieces, cores };
 }
 
-function crossAt(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
-  const r = { x: b.x - a.x, y: b.y - a.y };
-  const s = { x: d.x - c.x, y: d.y - c.y };
-  const den = r.x * s.y - r.y * s.x;
-  if (Math.abs(den) < 1e-12) return null;
-  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
-  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
-  return t > 0 && t < 1 && u > 0 && u < 1 ? { x: a.x + r.x * t, y: a.y + r.y * t } : null;
+const EPS = 1e-7;
+
+/** Strictly inside a counterclockwise convex polygon. */
+function insideConvex(poly: Pt[], p: Pt): boolean {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) <= EPS) return false;
+  }
+  return true;
 }
+
+type Box = [number, number, number, number];
+const boxOf = (pts: Pt[]): Box => {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of pts) [x0, y0, x1, y1] = [Math.min(x0, p.x), Math.min(y0, p.y), Math.max(x1, p.x), Math.max(y1, p.y)];
+  return [x0, y0, x1, y1];
+};
 
 /**
- * Cut out the small loops an offset line makes on the inside of a curve tighter than the pen: where the line
- * crosses itself, everything between the two crossings goes. Crossings are looked for within a stretch of the
- * line, so only local folds are removed.
+ * The outline of the union of convex counterclockwise pieces: their edges, cut where they cross, keeping the bits
+ * with nothing on their outer side, joined up into loops. Outer loops come out counterclockwise, holes clockwise.
  */
-export function unloop(pts: Pt[], reach = 120): Pt[] {
-  const out = pts.slice();
-  for (let i = 0; i < out.length - 3; i++) {
-    for (let j = Math.min(out.length - 2, i + reach); j >= i + 2; j--) {
-      const x = crossAt(out[i], out[i + 1], out[j], out[j + 1]);
-      if (x) {
-        out.splice(i + 1, j - i, x);
-        break;
+export function unionOutline(pieces: Pt[][], cores?: Core[][]): Pt[][] {
+  // Which pieces might hold a point: a grid of their boxes.
+  const boxes = pieces.map(boxOf);
+  const all = boxOf(boxes.flatMap(([x0, y0, x1, y1]) => [{ x: x0, y: y0 }, { x: x1, y: y1 }]));
+  const cell = Math.max(1, Math.sqrt(((all[2] - all[0]) * (all[3] - all[1])) / Math.max(1, pieces.length)));
+  const grid = new Map<string, number[]>();
+  boxes.forEach(([x0, y0, x1, y1], pi) => {
+    for (let gx = Math.floor((x0 - all[0]) / cell); gx <= Math.floor((x1 - all[0]) / cell); gx++)
+      for (let gy = Math.floor((y0 - all[1]) / cell); gy <= Math.floor((y1 - all[1]) / cell); gy++) {
+        const k = `${gx},${gy}`;
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k)!.push(pi);
       }
+  });
+  const covered = (p: Pt, own: number) =>
+    (grid.get(`${Math.floor((p.x - all[0]) / cell)},${Math.floor((p.y - all[1]) / cell)}`) ?? []).some(
+      (pi) => pi !== own && p.x > boxes[pi][0] && p.x < boxes[pi][2] && p.y > boxes[pi][1] && p.y < boxes[pi][3] && insideConvex(pieces[pi], p),
+    );
+  // An edge with both ends inside one pen circle (of another piece) lies inside that piece and can't be outline:
+  // a cheap first cut before the crossings.
+  const circles: { c: Pt; r: number; piece: number }[] = [];
+  (cores ?? []).forEach((cs, pi) => cs.forEach((k) => circles.push({ ...k, piece: pi })));
+  const cGrid = new Map<number, number[]>();
+  const cc = Math.max(1, ...circles.map((k) => k.r));
+  const cKey = (gx: number, gy: number) => gx * 131071 + gy;
+  circles.forEach((k, ci) => {
+    for (let gx = Math.floor((k.c.x - k.r) / cc); gx <= Math.floor((k.c.x + k.r) / cc); gx++)
+      for (let gy = Math.floor((k.c.y - k.r) / cc); gy <= Math.floor((k.c.y + k.r) / cc); gy++) {
+        const key = cKey(gx, gy);
+        const l = cGrid.get(key);
+        if (l) l.push(ci);
+        else cGrid.set(key, [ci]);
+      }
+  });
+  const buried = (a: Pt, b: Pt, own: number) =>
+    (cGrid.get(cKey(Math.floor(a.x / cc), Math.floor(a.y / cc))) ?? []).some((ci) => {
+      const k = circles[ci];
+      const r2 = (k.r - 0.01) ** 2;
+      return k.piece !== own && (a.x - k.c.x) ** 2 + (a.y - k.c.y) ** 2 < r2 && (b.x - k.c.x) ** 2 + (b.y - k.c.y) ** 2 < r2;
+    });
+  type Edge = { a: Pt; b: Pt; piece: number; box: Box; cuts: { t: number; p: Pt }[] };
+  const edges: Edge[] = [];
+  pieces.forEach((poly, pi) =>
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      if (circles.length && buried(a, b, pi)) return;
+      edges.push({ a, b, piece: pi, box: boxOf([a, b]), cuts: [] });
+    }),
+  );
+  // Crossings, found with a sweep along x.
+  const order = edges.map((_, i) => i).sort((i, j) => edges[i].box[0] - edges[j].box[0]);
+  for (let oi = 0; oi < order.length; oi++) {
+    const e = edges[order[oi]];
+    for (let oj = oi + 1; oj < order.length; oj++) {
+      const f = edges[order[oj]];
+      if (f.box[0] > e.box[2]) break;
+      if (f.piece === e.piece || f.box[1] > e.box[3] || f.box[3] < e.box[1]) continue;
+      const r = { x: e.b.x - e.a.x, y: e.b.y - e.a.y };
+      const q = { x: f.b.x - f.a.x, y: f.b.y - f.a.y };
+      const den = r.x * q.y - r.y * q.x;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((f.a.x - e.a.x) * q.y - (f.a.y - e.a.y) * q.x) / den;
+      const u = ((f.a.x - e.a.x) * r.y - (f.a.y - e.a.y) * r.x) / den;
+      if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) continue;
+      const p = { x: e.a.x + r.x * t, y: e.a.y + r.y * t };
+      e.cuts.push({ t, p });
+      f.cuts.push({ t: u, p });
     }
+  }
+  // The bits of edge on the outline: just outside them (to the right, going round counterclockwise) is empty.
+  const kept: { a: Pt; b: Pt }[] = [];
+  for (const e of edges) {
+    const pts = [e.a, ...e.cuts.sort((x, y) => x.t - y.t).map((c) => c.p), e.b];
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 1e-9) continue;
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const off = Math.min(1e-3, len / 4);
+      const right = { x: m.x + ((b.y - a.y) / len) * off, y: m.y - ((b.x - a.x) / len) * off };
+      const left = { x: m.x - ((b.y - a.y) / len) * off, y: m.y + ((b.x - a.x) / len) * off };
+      if (!covered(right, e.piece) && !covered(right, -1) && (insideConvex(pieces[e.piece], left) || covered(left, e.piece))) kept.push({ a, b });
+    }
+  }
+  // Join the bits end to start. Neighbouring pieces can share an edge running the same way (two pens side by
+  // side share the stretch of circle between them): it is one bit of outline, kept once.
+  const keyOf = (p: Pt) => `${Math.round(p.x * 1e5)},${Math.round(p.y * 1e5)}`;
+  const seen = new Set<string>();
+  const unique = kept.filter((e) => {
+    const k = `${keyOf(e.a)}>${keyOf(e.b)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  kept.length = 0;
+  kept.push(...unique);
+  const from = new Map<string, number[]>();
+  kept.forEach((e, i) => {
+    const k = keyOf(e.a);
+    if (!from.has(k)) from.set(k, []);
+    from.get(k)!.push(i);
+  });
+  // Where three edges cross at nearly one point, the crossings come out a hair apart: an end with no exact
+  // successor takes the nearest start within SNAP.
+  const SNAP = 0.05;
+  const cellOf = (p: Pt) => [Math.floor(p.x / SNAP), Math.floor(p.y / SNAP)];
+  const near = new Map<string, number[]>();
+  kept.forEach((e, i) => {
+    const [cx, cy] = cellOf(e.a);
+    const k = `${cx},${cy}`;
+    if (!near.has(k)) near.set(k, []);
+    near.get(k)!.push(i);
+  });
+  const used = new Set<number>();
+  const successor = (p: Pt, start: number): number | undefined => {
+    const exact = (from.get(keyOf(p)) ?? []).find((j) => !used.has(j) || j === start);
+    if (exact !== undefined) return exact;
+    const [cx, cy] = cellOf(p);
+    let best: number | undefined;
+    let bestD = SNAP;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (const j of near.get(`${cx + dx},${cy + dy}`) ?? []) {
+          if (used.has(j) && j !== start) continue;
+          const d = Math.hypot(kept[j].a.x - p.x, kept[j].a.y - p.y);
+          if (d < bestD) [best, bestD] = [j, d];
+        }
+    return best;
+  };
+  const loops: Pt[][] = [];
+  for (let start = 0; start < kept.length; start++) {
+    if (used.has(start)) continue;
+    const loop: Pt[] = [];
+    let i = start;
+    while (!used.has(i)) {
+      used.add(i);
+      loop.push(kept[i].a);
+      const next = successor(kept[i].b, start);
+      if (next === undefined || next === start) break;
+      i = next;
+    }
+    if (loop.length >= 3) loops.push(simplifyRing(loop));
+  }
+  // Slivers a few rounding errors wide are no part of the shape.
+  const area = (l: Pt[]) => l.reduce((a, p, i) => a + p.x * l[(i + 1) % l.length].y - l[(i + 1) % l.length].x * p.y, 0) / 2;
+  return loops.filter((l) => l.length >= 3 && Math.abs(area(l)) > 0.5);
+}
+
+/** Drop points that sit on a straight line between their neighbours. */
+function simplifyRing(loop: Pt[]): Pt[] {
+  const out: Pt[] = [];
+  const n = loop.length;
+  for (let i = 0; i < n; i++) {
+    const a = loop[(i - 1 + n) % n];
+    const p = loop[i];
+    const b = loop[(i + 1) % n];
+    const cross = (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x);
+    if (Math.abs(cross) > 1e-6 * Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))) out.push(p);
   }
   return out;
 }
 
-/** The polygon as a contour of straight lines, for the live preview. */
-export function widthPreview(c: Contour, base: number, cap: Cap): Contour | null {
-  const poly = widthPolygon(c, base, cap);
-  return poly ? { closed: true, points: poly.map((p) => ({ x: p.x, y: p.y, type: "line" as const })) } : null;
+/**
+ * The stroke's outline as polygons (font units): the edge of everything the pen sweeps, so a curve tighter than
+ * the pen gives a clean shape instead of folds. Outer loops run clockwise (y up) and holes counterclockwise, as in
+ * the rest of the font; null for a path that can't be stroked.
+ */
+export function widthPolygons(c: Contour, base: number, cap: Cap): Pt[][] | null {
+  const swept = sweepPieces(c, base, cap);
+  if (!swept) return null;
+  return unionOutline(swept.pieces, swept.cores).map((l) => l.reverse());
 }
 
-/** The stroke as a smooth closed outline (curves fitted to the polygon); overlaps are for the engine to remove. */
-export function widthOutline(c: Contour, base: number, cap: Cap): Contour | null {
-  const poly = widthPolygon(c, base, cap);
-  if (!poly || poly.length < 3) return null;
-  // The fit works on a dense stroke: fill long straight edges in so they read as such and the ring closes.
-  const dense: Pt[] = [];
-  [...poly, poly[0]].forEach((p, i, all) => {
-    if (i) {
-      const q = all[i - 1];
-      const steps = Math.floor(Math.hypot(p.x - q.x, p.y - q.y) / 4);
-      for (let k = 1; k < steps; k++) dense.push({ x: q.x + ((p.x - q.x) * k) / steps, y: q.y + ((p.y - q.y) * k) / steps });
-    }
-    dense.push(p);
+/** The polygons as contours of straight lines, for the live preview. */
+export function widthPreview(c: Contour, base: number, cap: Cap): Contour[] {
+  return (widthPolygons(c, base, cap) ?? []).map((poly) => ({ closed: true, points: poly.map((p) => ({ x: p.x, y: p.y, type: "line" as const })) }));
+}
+
+/** The stroke as smooth closed outlines (curves fitted to the polygons). */
+export function widthOutlines(c: Contour, base: number, cap: Cap): Contour[] {
+  return (widthPolygons(c, base, cap) ?? []).flatMap((poly) => {
+    if (poly.length < 3) return [];
+    // The fit works on a dense stroke: fill long straight edges in so they read as such and the ring closes.
+    const dense: Pt[] = [];
+    [...poly, poly[0]].forEach((p, i, all) => {
+      if (i) {
+        const q = all[i - 1];
+        const steps = Math.floor(Math.hypot(p.x - q.x, p.y - q.y) / 4);
+        for (let k = 1; k < steps; k++) dense.push({ x: q.x + ((p.x - q.x) * k) / steps, y: q.y + ((p.y - q.y) * k) / steps });
+      }
+      dense.push(p);
+    });
+    const fit = fitPencil(dense, 1.5, 1);
+    return fit ? [fit] : [];
   });
-  return fitPencil(dense, 1.5, 1);
 }
 
 /** What the Width tool shows at each anchor: where, across which direction, how wide, and whether it was set. */

@@ -2,7 +2,7 @@ import { CircleMinus, EyeOff, Link, Scissors, Spline } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { loadStroke, openPaths, saveStroke, type StrokeStyle } from "../editor/stroke";
-import { profiled, widthOutline, widthPreview } from "../editor/widthStroke";
+import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { onWidthHandle } from "../editor/widthHandle";
@@ -669,7 +669,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     }
     const { width, cap, join, nib, angle, ratio } = strokeStyle;
     // Paths with width points are stroked here, at once (round pen); the rest by the engine.
-    const local = openIdx.flatMap((i) => (profiled(contours[i]) ? [widthPreview(contours[i], width, cap)!] : []));
+    const local = openIdx.flatMap((i) => (profiled(contours[i]) ? widthPreview(contours[i], width, cap) : []));
     const open = openIdx.map((i) => contours[i]).filter((c) => !profiled(c));
     if (!open.length) {
       setStrokePreview(local);
@@ -693,15 +693,22 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return;
     }
     const { width, join, cap, nib, angle, ratio } = strokeStyle;
-    // Paths with width points become outlines here (in place, so indices hold), then lose their overlaps in the
-    // engine; the others the engine strokes as a whole.
-    const varied = target.filter((i) => profiled(contours[i]));
-    const plain = target.filter((i) => !profiled(contours[i]));
-    let next = contours;
-    if (varied.length) {
-      next = contours.map((c, i) => (varied.includes(i) ? (widthOutline(c, width, cap) ?? c) : c));
-      commit(next, "Expand stroke");
-    }
+    // Paths with width points become outlines here, already clean (one with a hole becomes two contours), then
+    // the engine tidies them; the others the engine strokes as a whole. `varied` and `plain` are indices in `next`.
+    const varied: number[] = [];
+    const plain: number[] = [];
+    let next: Contour[] = [];
+    contours.forEach((c, i) => {
+      const parts = target.includes(i) && profiled(c) ? widthOutlines(c, width, cap) : [];
+      if (parts.length) {
+        parts.forEach((p) => varied.push(next.push(p) - 1));
+        return;
+      }
+      if (target.includes(i) && !profiled(c)) plain.push(next.length);
+      next.push(c);
+    });
+    if (varied.length) commit(next, "Expand stroke");
+    else next = contours;
     commitChain.current = commitChain.current.then(async () => {
       try {
         let g: GlyphData | null = null;
