@@ -94,3 +94,49 @@ def test_path_op_errors(session, font):
         call(session, "glyph.pathOp", fontId=font, name="A", op="melt")
     with pytest.raises(EngineError):
         call(session, "glyph.pathOp", fontId=font, name="A", op="round", contours=[5])
+
+
+def reversed_square(x0, y0, x1, y1):
+    """The same square drawn the other way round (counterclockwise), as a pen or pencil stroke can come out."""
+    c = square(x0, y0, x1, y1)
+    c["points"].reverse()
+    return c
+
+
+def filled(contours, x, y):
+    """Whether (x, y) is filled, by winding, from the contours' on-curve polygons (enough for straight sides)."""
+    w = 0
+    for c in contours:
+        on = [(p["x"], p["y"]) for p in c["points"] if "type" in p]
+        for (x0, y0), (x1, y1) in zip(on, on[1:] + on[:1]):
+            if (y0 <= y) != (y1 <= y) and x0 + (y - y0) / (y1 - y0) * (x1 - x0) > x:
+                w += 1 if y1 > y0 else -1
+    return w != 0
+
+
+def test_pathfinder_ignores_which_way_each_contour_runs(session, font):
+    # Each picked contour is a shape, whichever way it was drawn; before, a contour drawn the other way counted
+    # as a hole: Unite left both, Intersect and Exclude left nothing.
+    only_a, both, only_b, outside = (25, 25), (75, 75), (125, 125), (125, 25)
+    want = {
+        "unite": {only_a: True, both: True, only_b: True, outside: False},
+        "minusFront": {only_a: True, both: False, only_b: False, outside: False},
+        "intersect": {only_a: False, both: True, only_b: False, outside: False},
+        "exclude": {only_a: True, both: False, only_b: True, outside: False},
+    }
+    for pair in ([A, reversed_square(50, 50, 150, 150)], [reversed_square(0, 0, 100, 100), B],
+                 [reversed_square(0, 0, 100, 100), reversed_square(50, 50, 150, 150)]):
+        for op, spots in want.items():
+            setup(session, font, pair)
+            out = call(session, "glyph.pathOp", fontId=font, name="A", op=op)["contours"]
+            for (x, y), inside in spots.items():
+                assert filled(out, x, y) == inside, (op, (x, y))
+
+
+def test_pathfinder_keeps_a_counter_drawn_the_same_way_as_its_outline(session, font):
+    # A ring whose counter runs the same way as its outline: the counter is still a hole.
+    ring = [square(0, 0, 300, 300), square(100, 100, 200, 200)]
+    setup(session, font, ring + [square(250, 250, 400, 400)])
+    out = call(session, "glyph.pathOp", fontId=font, name="A", op="unite")["contours"]
+    assert filled(out, 50, 50) and filled(out, 350, 350)
+    assert not filled(out, 150, 150)

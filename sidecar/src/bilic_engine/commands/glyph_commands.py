@@ -348,23 +348,28 @@ def _path_op(ff, op: str, picked: list, quadratic: bool) -> list:
     def layer(contours):
         return contours_to_layer(ff, contours, quadratic)
 
+    def shapes(contours):
+        # FontForge fills by winding, so a contour drawn the other way would count as a hole and cancel what it
+        # overlaps. Each picked contour is a shape of its own: outer contours clockwise, the holes in them not.
+        return _upright(ff, layer(contours), quadratic)
+
     if op == "unite":
-        out = layer(picked)
+        out = shapes(picked)
         out.removeOverlap()
     elif op == "intersect":
-        out = layer(picked)
+        out = shapes(picked)
         out.intersect()
     elif op == "minusFront":
         # The front (last) contour is cut out of the rest. FontForge's a.exclude(b) leaves b minus a.
-        base = layer(picked[:-1])
+        base = shapes(picked[:-1])
         base.removeOverlap()
-        out = layer(picked[-1:])
+        out = shapes(picked[-1:])
         out.exclude(base)
     elif op == "exclude":
         # Keep what is covered once: the union minus the intersection.
-        union = layer(picked)
+        union = shapes(picked)
         union.removeOverlap()
-        out = layer(picked)
+        out = shapes(picked)
         out.intersect()
         out.exclude(union)
     else:
@@ -702,6 +707,33 @@ def _rings(layer) -> list[list[tuple[float, float]]]:
             i = j
         rings.append(ring)
     return rings
+
+
+def _upright(ff, layer, quadratic: bool):
+    """The layer with each contour turned the way its nesting says: clockwise when inside an even number of the
+    others (an outer contour), counterclockwise when inside an odd number (a hole). A contour is inside another
+    only when all of it is: two shapes that merely overlap are both outer."""
+    contours = list(layer)
+    rings = [_rings(_one(ff, c, quadratic)) for c in contours]
+    out = ff.layer()
+    out.is_quadratic = quadratic
+    for i, c in enumerate(contours):
+        if not rings[i] or not rings[i][0]:
+            out += c
+            continue
+        ring = rings[i][0]
+        depth = sum(1 for j, r in enumerate(rings) if j != i and r and all(_inside(r, x, y) for x, y in ring))
+        if bool(c.isClockwise()) != (depth % 2 == 0):
+            c.reverseDirection()
+        out += c
+    return out
+
+
+def _one(ff, contour, quadratic: bool):
+    one = ff.layer()
+    one.is_quadratic = quadratic
+    one += contour
+    return one
 
 
 def _inside(rings: list, x: float, y: float) -> bool:
