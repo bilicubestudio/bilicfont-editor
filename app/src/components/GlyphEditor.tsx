@@ -5,6 +5,7 @@ import { loadStroke, openPaths, saveStroke, type StrokeStyle } from "../editor/s
 import { profiled, widthOutline, widthPreview } from "../editor/widthStroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
+import { onWidthHandle } from "../editor/widthHandle";
 import { cornerWidgets, inkTraps, liveCorners, roundCorners, setCornerRadius as reroundCorners } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -1225,11 +1226,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   };
   const guideCursor = (): string | null => {
     if (!view || !hover) return null;
+    if (drag?.kind === "width") return "ew-resize";
     if (drag?.kind === "guide") return drag.at.angle === 0 ? "ns-resize" : drag.at.angle === 90 ? "ew-resize" : "move";
     if (hover.sy < RULER || hover.sx < RULER) return "default";
     if (effTool !== "selection" && effTool !== "direct") return null;
     const f = toFont(hover.sx, hover.sy);
     if (hitPoint(hover.sx, hover.sy)) return null;
+    if (onWidthHandle(hover.sx, hover.sy, view, width, descent, unitsPerEm)) return "ew-resize";
     const g = guideAt(f.x, f.y);
     if (!g) return null;
     const a = guides[g.scope][g.index].angle;
@@ -1272,7 +1275,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, view, width, zoomAt
+    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);

@@ -55,6 +55,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Nudge 1 unit / 10 units | arrows / Shift+arrows | M2 ✅ |
 | Zoom in / out | `Ctrl+=` / `Ctrl+-` | M8 ✅ |
 | Fit glyph | `Ctrl+0` | M2 ✅ |
+| Advance width: drag the small diamond under the foot of the right-hand line with the selection tools (the pointer shows ↔). The line itself can't be grabbed, so clicks near the right of a glyph don't move it; Width in the editor bar and the Metrics panel set it exactly | canvas | M2, handle M13 |
 | Actual size (1 unit = 1 pixel) | `Ctrl+1` | M8 ✅ |
 | Join two end points | `Ctrl+J` | M8 ✅ |
 | Transform panel: X, Y, W, H, rotate, flip | panel | M8 ✅ |

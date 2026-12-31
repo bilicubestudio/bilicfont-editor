@@ -9,6 +9,7 @@ import {
   traceContour, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
+import { WIDTH_HANDLE_HALF, widthHandleAt } from "../../editor/widthHandle";
 import { CORNER_WIDGET_OFFSET, cornerWidgets, widgetAnchor } from "../../editor/corners";
 import { widthMarks } from "../../editor/widthStroke";
 import { RULER, RULER_STEPS, TRANSFORM_TOOLS, css, type Drag, type Pt, type Tool, type View } from "./shared";
@@ -147,6 +148,24 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.beginPath();
     ctx.moveTo(sx, Y(ascent + unitsPerEm * 0.1));
     ctx.lineTo(sx, Y(-descent - unitsPerEm * 0.1));
+    ctx.stroke();
+  }
+  // Its handle: the only place the width line can be dragged from.
+  {
+    const h = widthHandleAt(view, width, descent, unitsPerEm);
+    const s = WIDTH_HANDLE_HALF;
+    const x = Math.round(h.x) + 0.5;
+    const y = Math.round(h.y) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y - s);
+    ctx.lineTo(x + s, y);
+    ctx.lineTo(x, y + s);
+    ctx.lineTo(x - s, y);
+    ctx.closePath();
+    ctx.fillStyle = drag?.kind === "width" ? c.select : c.canvas;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = drag?.kind === "width" ? c.select : c.rule;
     ctx.stroke();
   }
 

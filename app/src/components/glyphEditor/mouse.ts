@@ -10,6 +10,7 @@ import {
   moveSelection, nearestOnContour, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
 } from "../../editor/geometry";
+import { onWidthHandle } from "../../editor/widthHandle";
 import { CORNER_WIDGET_OFFSET, cornerSelection, cornerWidgets, prepareCorners, roundCornersToRadius, widgetAnchor } from "../../editor/corners";
 import { boxCenter, hitTransformBox, type Box, type Transform } from "../../editor/transform";
 import {
@@ -25,6 +26,9 @@ export interface MouseContext {
   view: View | null;
   contours: Contour[];
   width: number;
+  /** Font metrics, for the width handle under the descender. */
+  descent: number;
+  unitsPerEm: number;
   sel: globalThis.Set<PointKey>;
   selBox: Box | null;
   pen: PenState;
@@ -379,7 +383,8 @@ const onMouseDown = (e: React.MouseEvent) => {
     else setDrag({ kind: "move", sx, sy, base: contours, moved: false });
     return;
   }
-  if (Math.abs(sx - (view.ox + width * view.scale)) <= 4) {
+  // The advance width moves by its handle under the line only, so it isn't dragged by accident.
+  if (onWidthHandle(sx, sy, view, width, ctx.descent, ctx.unitsPerEm)) {
     setDrag({ kind: "width", base: width });
     return;
   }
