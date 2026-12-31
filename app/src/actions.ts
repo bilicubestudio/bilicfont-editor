@@ -4,7 +4,7 @@ import { selectionAfterAdding } from "./gridSelection";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { useFamily } from "./family";
 import { dropCopy } from "./autosaveRunner";
-import { engine } from "./engine";
+import { engine, type ColorFormat } from "./engine";
 import { useApp } from "./store";
 import { useRecent } from "./recentFonts";
 import { savedAs, saveKind } from "./saveTarget";
@@ -129,7 +129,7 @@ export const EXPORT_FORMATS = [
   { ext: "ufo", label: "UFO (.ufo)", hint: "Other font editors" },
 ] as const;
 
-export async function exportAs(ext: string, opts: { autohint: boolean; round: boolean }) {
+export async function exportAs(ext: string, opts: { autohint: boolean; round: boolean; colorFormat?: ColorFormat; svgGlyphs?: boolean }) {
   const doc = active();
   if (!doc) return null;
   const format = EXPORT_FORMATS.find((f) => f.ext === ext);

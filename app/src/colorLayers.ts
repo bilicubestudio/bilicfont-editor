@@ -1,6 +1,6 @@
 // Palettes and colour layers (M16.2) as plain data: colour strings, palette edits and which glyph a layer belongs to.
 // Kept apart from the panel so the rules can be tested without React or the engine.
-import type { ColorInfo } from "./engine";
+import type { ColorInfo, LayerPaint } from "./engine";
 
 /** "#RRGGBBAA" → a CSS colour. */
 export function cssColor(hex: string): string {
@@ -62,6 +62,8 @@ export function layerGlyphs(info: ColorInfo | null): Set<string> {
 export interface ColorPart {
   d: string;
   fill: string | null;
+  /** A gradient in place of the fill. */
+  paint?: CssPaint;
 }
 
 /**
@@ -69,7 +71,7 @@ export interface ColorPart {
  * each layer's outline from `pathOf` in its colour from `palette` (the first palette when there is no such one).
  */
 export function colorParts(
-  layers: Record<string, { glyph: string; color: number | null }[]> | undefined,
+  layers: Record<string, { glyph: string; color: number | null; paint?: LayerPaint }[]> | undefined,
   palettes: string[][] | undefined,
   palette: number,
   glyph: string,
@@ -80,6 +82,54 @@ export function colorParts(
   const colors = palettes?.[palette] ?? palettes?.[0] ?? [];
   return stack.flatMap((l) => {
     const d = pathOf(l.glyph);
-    return d ? [{ d, fill: l.color === null ? null : cssColor(colors[l.color] ?? "#000000FF") }] : [];
+    if (!d) return [];
+    const fill = l.color === null ? null : cssColor(colors[l.color] ?? "#000000FF");
+    return [l.paint ? { d, fill, paint: resolvePaint(l.paint, colors) } : { d, fill }];
   });
+}
+
+/** A stop's or a flat layer's CSS colour; null (the text colour) is `ink`. */
+export function stopColor(colors: string[], color: number | null, ink = "var(--ink)"): string {
+  return color === null ? ink : cssColor(colors[color] ?? "#000000FF");
+}
+
+/**
+ * A CSS background that previews a gradient in a small swatch: linear bottom to top, radial from the centre; `bar`
+ * lays any gradient's stops out left to right.
+ */
+export function paintCss(paint: LayerPaint, colors: string[], bar = false): string {
+  const stops = paint.stops.map((s) => `${stopColor(colors, s.color)} ${Math.round(s.offset * 100)}%`).join(", ");
+  if (bar) return `linear-gradient(to right, ${stops})`;
+  return paint.type === "linear" ? `linear-gradient(to top, ${stops})` : `radial-gradient(circle closest-side, ${stops})`;
+}
+
+/** The gradient with one more stop halfway along its largest gap, in the colour of the stop before it. */
+export function withNewStop(paint: LayerPaint): LayerPaint {
+  const s = paint.stops;
+  let at = 0;
+  for (let i = 1; i < s.length - 1; i++) if (s[i + 1].offset - s[i].offset > s[at + 1].offset - s[at].offset) at = i;
+  const stop = { offset: Math.round(((s[at].offset + s[at + 1].offset) / 2) * 1000) / 1000, color: s[at].color };
+  return { ...paint, stops: [...s.slice(0, at + 1), stop, ...s.slice(at + 1)] };
+}
+
+/** A gradient with its stops in CSS colours (null: the text colour), ready to draw. */
+export type CssPaint = { stops: { offset: number; color: string | null }[] } & (
+  | { type: "linear"; start: [number, number]; end: [number, number] }
+  | { type: "radial"; center: [number, number]; radius: number }
+);
+
+/** A layer's gradient with its palette indices turned into colours from `colors`. */
+export function resolvePaint(paint: LayerPaint, colors: string[]): CssPaint {
+  return { ...paint, stops: paint.stops.map((s) => ({ offset: s.offset, color: s.color === null ? null : cssColor(colors[s.color] ?? "#000000FF") })) };
+}
+
+/** The same gradient turned linear or radial, its points made to span the same stretch. */
+export function reshape(paint: LayerPaint, type: "linear" | "radial"): LayerPaint {
+  if (paint.type === type) return paint;
+  if (paint.type === "linear") {
+    const [[x0, y0], [x1, y1]] = [paint.start, paint.end];
+    return { type: "radial", stops: paint.stops, center: [Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2)], radius: Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 2)) };
+  }
+  const [cx, cy] = paint.center;
+  return { type: "linear", stops: paint.stops, start: [cx, cy - paint.radius], end: [cx, cy + paint.radius] };
 }

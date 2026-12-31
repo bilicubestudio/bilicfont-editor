@@ -49,3 +49,20 @@ test("a colour glyph is drawn from its layers in the chosen palette", async () =
   assert.deepEqual(colorParts(layers, palettes, 5, "A", (n) => paths[n])?.[0], { d: "M0 0Z", fill: "#FF0000" });
   assert.equal(colorParts(layers, palettes, 0, "B", (n) => paths[n]), null);
 });
+
+test("a gradient previews as CSS and takes a stop in its widest gap", async () => {
+  const { paintCss, withNewStop } = await import("../src/colorLayers.ts");
+  const colors = ["#FF0000FF", "#0000FF80"];
+  const paint = { type: "linear" as const, start: [0, 0] as [number, number], end: [0, 100] as [number, number],
+    stops: [{ offset: 0, color: 0 }, { offset: 0.2, color: 1 }, { offset: 1, color: null }] };
+  assert.equal(paintCss(paint, colors), "linear-gradient(to top, #FF0000 0%, rgba(0, 0, 255, 0.502) 20%, var(--ink) 100%)");
+  assert.deepEqual(withNewStop(paint).stops.map((s) => [s.offset, s.color]), [[0, 0], [0.2, 1], [0.6, 1], [1, null]]);
+});
+
+test("a gradient turns between linear and radial over the same stretch", async () => {
+  const { reshape } = await import("../src/colorLayers.ts");
+  const stops = [{ offset: 0, color: 0 }, { offset: 1, color: 1 }];
+  const radial = reshape({ type: "linear", start: [100, 0], end: [100, 600], stops }, "radial");
+  assert.deepEqual(radial, { type: "radial", stops, center: [100, 300], radius: 300 });
+  assert.deepEqual(reshape(radial, "linear"), { type: "linear", stops, start: [100, 0], end: [100, 600] });
+});

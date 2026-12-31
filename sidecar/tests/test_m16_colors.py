@@ -164,7 +164,7 @@ def test_export_writes_cpal_and_colr_v0(session, tmp_path, ext):
     call(session, "color.addLayer", fontId=fid, glyph="A", copyOutline=True)  # no colour: the text colour
     out = tmp_path / f"color{ext}"
     res = call(session, "font.export", fontId=fid, path=str(out))
-    assert res["color"] == {"colorGlyphs": 1, "palettes": 2, "colors": 2}
+    assert {k: res["color"][k] for k in ("colorGlyphs", "palettes", "colors", "format")} == {"colorGlyphs": 1, "palettes": 2, "colors": 2, "format": "colr0"}
     tt = TTFont(str(out))
     assert tt["COLR"].version == 0
     layers = [(l.name, l.colorID) for l in tt["COLR"].ColorLayers["A"]]
@@ -186,3 +186,91 @@ def test_export_without_colour_glyphs_adds_no_colour_tables(session, tmp_path):
     assert call(session, "font.export", fontId=fid, path=str(out))["color"] is None
     tt = TTFont(str(out))
     assert "COLR" not in tt and "CPAL" not in tt
+
+
+def test_a_layer_takes_a_gradient_and_gives_it_back(session):
+    fid = _font(session)
+    call(session, "color.setPalettes", fontId=fid, palettes=[["#FF0000", "#0000FF", "#00FF00"]])
+    call(session, "color.addLayer", fontId=fid, glyph="A", color=1, copyOutline=True)
+    info = call(session, "color.setLayerPaint", fontId=fid, glyph="A", index=0, paint={"type": "linear"})
+    paint = info["layers"]["A"][0]["paint"]
+    assert paint["type"] == "linear" and paint["start"][1] < paint["end"][1]
+    assert [s["color"] for s in paint["stops"]] == [1, 2]
+    radial = {"type": "radial", "center": [300, 300], "radius": 200,
+              "stops": [{"offset": 1, "color": None}, {"offset": 0, "color": 2}]}
+    paint = call(session, "color.setLayerPaint", fontId=fid, glyph="A", index=0, paint=radial)["layers"]["A"][0]["paint"]
+    assert paint == {"type": "radial", "center": [300.0, 300.0], "radius": 200.0,
+                     "stops": [{"offset": 0.0, "color": 2}, {"offset": 1.0, "color": None}]}
+    # A stop's colour is in use: removing a colour before it shifts the stop, and the stop's own colour is refused.
+    with pytest.raises(EngineError) as e:
+        call(session, "color.removeColor", fontId=fid, index=2)
+    assert e.value.code == "color_in_use"
+    call(session, "color.removeColor", fontId=fid, index=0)
+    assert call(session, "color.info", fontId=fid)["layers"]["A"][0]["paint"]["stops"][0]["color"] == 1
+    call(session, "font.undo", fontId=fid)
+    with pytest.raises(EngineError):
+        call(session, "color.setLayerPaint", fontId=fid, glyph="A", index=0,
+             paint={"type": "linear", "start": [0, 0], "end": [0, 0], "stops": radial["stops"]})
+    with pytest.raises(EngineError):
+        call(session, "color.setLayerPaint", fontId=fid, glyph="A", index=0,
+             paint={"type": "radial", "stops": [{"offset": 0, "color": 9}, {"offset": 1, "color": 0}]})
+    assert "paint" not in call(session, "color.setLayerPaint", fontId=fid, glyph="A", index=0)["layers"]["A"][0]
+
+
+def _graded(session):
+    fid = _font(session)
+    call(session, "color.setPalettes", fontId=fid, palettes=[["#FF0000", "#0000FF80"], ["#00FF00", "#FFFFFF"]])
+    call(session, "color.addLayer", fontId=fid, glyph="A", color=0, copyOutline=True)
+    call(session, "color.addLayer", fontId=fid, glyph="A", copyOutline=True)
+    call(session, "color.setLayerPaint", fontId=fid, glyph="A", index=1, paint={
+        "type": "linear", "start": [0, 0], "end": [0, 500],
+        "stops": [{"offset": 0, "color": 1}, {"offset": 1, "color": None}]})
+    return fid
+
+
+def test_a_gradient_exports_as_colr_v1(session, tmp_path):
+    from fontTools.ttLib import TTFont
+
+    fid = _graded(session)
+    out = tmp_path / "grad.ttf"
+    res = call(session, "font.export", fontId=fid, path=str(out))["color"]
+    assert (res["format"], res["gradients"]) == ("colr1", 1)
+    colr = TTFont(str(out))["COLR"]
+    assert colr.version == 1
+    rec = {r.BaseGlyph: r.Paint for r in colr.table.BaseGlyphList.BaseGlyphPaintRecord}["A"]
+    layers = colr.table.LayerList.Paint[rec.FirstLayerIndex:rec.FirstLayerIndex + rec.NumLayers]
+    assert [p.Glyph for p in layers] == ["A.color0", "A.color1"]
+    assert layers[0].Paint.Format == 2 and layers[0].Paint.PaletteIndex == 0
+    grad = layers[1].Paint
+    assert grad.Format == 4 and (grad.x0, grad.y0, grad.x1, grad.y1) == (0, 0, 0, 500)
+    assert [(s.StopOffset, s.PaletteIndex) for s in grad.ColorLine.ColorStop] == [(0, 1), (1, 0xFFFF)]
+
+
+def test_colr_v0_flattens_gradients_and_warns(session, tmp_path):
+    from fontTools.ttLib import TTFont
+
+    fid = _graded(session)
+    out = tmp_path / "flat.otf"
+    res = call(session, "font.export", fontId=fid, path=str(out), colorFormat="colr0")["color"]
+    assert res["format"] == "colr0" and "no gradients" in res["warnings"][0]
+    assert [(l.name, l.colorID) for l in TTFont(str(out))["COLR"].ColorLayers["A"]] == [("A.color0", 0), ("A.color1", 1)]
+
+
+def test_svg_glyphs_are_built_from_the_layers(session, tmp_path):
+    from fontTools.ttLib import TTFont
+
+    fid = _graded(session)
+    out = tmp_path / "svg.woff2"
+    res = call(session, "font.export", fontId=fid, path=str(out), colorFormat="none", svgGlyphs=True)["color"]
+    assert res["format"] is None and res["svg"] and any("first palette" in w for w in res["warnings"])
+    tt = TTFont(str(out))
+    assert "COLR" not in tt
+    gid = tt.getGlyphID("A")
+    (doc,) = tt["SVG "].docList
+    assert (doc.startGlyphID, doc.endGlyphID) == (gid, gid)
+    assert f'id="glyph{gid}"' in doc.data and 'fill="#FF0000"' in doc.data
+    assert "<linearGradient" in doc.data and 'stop-color="#0000FF" stop-opacity="0.502"' in doc.data
+    assert 'stop-color="currentColor"' in doc.data
+    import xml.dom.minidom
+
+    xml.dom.minidom.parseString(doc.data)  # well-formed

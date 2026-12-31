@@ -116,6 +116,17 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   const { scale, ox, oy } = view;
   const X = (x: number) => ox + x * scale;
   const Y = (y: number) => oy - y * scale;
+  // A colour layer's fill: its colour, or its gradient laid out in font units (null stops: the text colour).
+  const layerFill = (l: StackLayer): string | CanvasGradient => {
+    const p = l.paint;
+    if (!p) return l.color ?? c.ink;
+    const g =
+      p.type === "linear"
+        ? ctx.createLinearGradient(X(p.start[0]), Y(p.start[1]), X(p.end[0]), Y(p.end[1]))
+        : ctx.createRadialGradient(X(p.center[0]), Y(p.center[1]), 0, X(p.center[0]), Y(p.center[1]), p.radius * scale);
+    p.stops.forEach((st) => g.addColorStop(st.offset, st.color ?? c.ink));
+    return g;
+  };
   const tx = (x: number, y: number): [number, number] => [X(x), Y(y)];
 
   ctx.fillStyle = c.canvas;
@@ -155,7 +166,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
           ctx.beginPath();
           l.contours.forEach((ct) => traceContour(ctx, ct, tx));
         }
-        ctx.fillStyle = l.color ?? c.ink;
+        ctx.fillStyle = layerFill(l);
         ctx.fill("nonzero");
       });
     } else {
@@ -286,7 +297,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       if (l.current) return;
       ctx.beginPath();
       l.contours.forEach((ct) => traceContour(ctx, ct, tx));
-      ctx.fillStyle = l.color ?? c.ink;
+      ctx.fillStyle = layerFill(l);
       ctx.fill("nonzero");
     });
     ctx.restore();

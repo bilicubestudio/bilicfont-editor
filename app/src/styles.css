@@ -622,6 +622,13 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .hint-inline { color: var(--faint); }
 .dialog .bar-check { display: flex; margin-bottom: 6px; }
 .dialog-warning { color: var(--unsaved); }
+/* Export: how colour glyphs go in. */
+.export-color { margin: 4px 0 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.export-color .field-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.export-color .field-row span { flex: 0 0 auto; }
+.export-color .field-row select { flex: 1 1 auto; min-width: 0; }
+.export-color .hint { margin: 0; color: var(--muted); }
+.dialog p.hint { color: var(--muted); }
 /* A part of the app that failed to draw: a plain message in its place, the rest keeps working. */
 .error-boundary { padding: 40px 48px; max-width: 560px; background: var(--canvas); }
 .error-boundary h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
@@ -1200,6 +1207,20 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .color-layer .layer-name { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none; text-align: left; }
 .color-layer .layer-name:hover:not(:disabled) { text-decoration: underline; }
 .colors .dock-hint { overflow-wrap: anywhere; }
+button.layer-swatch { padding: 0; cursor: pointer; }
+button.layer-swatch:disabled { cursor: default; opacity: 1; }
+/* A layer's gradient: a preview bar, the stops, and where it runs. */
+.gradient-editor { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.gradient-bar { height: 10px; border: 1px solid var(--rule); border-radius: 2px; }
+.gradient-stops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.gradient-stops li { display: grid; grid-template-columns: 12px 56px 46px auto 22px; align-items: center; gap: 4px; padding: 0 4px; }
+.gradient-stops select { width: 100%; min-width: 0; }
+.gradient-stops .unit { color: var(--faint); font-size: 11px; }
+.gradient-points { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 4px; padding: 0 4px; }
+.gradient-points > span { color: var(--muted); }
+.gradient-points .bar-field { display: flex; align-items: center; gap: 3px; min-width: 0; color: var(--faint); }
+.gradient-points .bar-field .num { flex: 1 1 auto; width: 0; min-width: 0; }
+.gradient-points > .num, .gradient-stops .num { width: 100%; min-width: 0; box-sizing: border-box; text-align: right; padding: 2px 5px; }
 .panel-actions button.default:not(:disabled) { border-color: var(--select); }
 .kern-head.suggest > span:nth-child(3) { text-align: left; padding: 0; }
 .kern-head.suggest > span:nth-child(4) { padding-right: 0; }

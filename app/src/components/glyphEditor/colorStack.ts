@@ -1,7 +1,7 @@
 // The glyph editor's view of a colour glyph's other layers (M16.2): while one layer (or the colour glyph itself) is
 // open, the rest of its stack is drawn behind it, each in its palette colour, so a layer is drawn in place.
 import { useEffect, useState } from "react";
-import { cssColor, layerOwner } from "../../colorLayers";
+import { cssColor, layerOwner, resolvePaint, type CssPaint } from "../../colorLayers";
 import { engine, type Contour } from "../../engine";
 import { useApp } from "../../store";
 import { useColorView } from "../../colorView";
@@ -11,6 +11,8 @@ export interface StackLayer {
   glyph: string;
   contours: Contour[];
   color: string | null;
+  /** A gradient in place of the colour. */
+  paint?: CssPaint;
   /** The layer open in the editor: drawn from the editor's own outline, so `contours` is empty. */
   current?: boolean;
 }
@@ -40,6 +42,7 @@ export function useColorStack(fontId: string, glyphName: string): StackLayer[] {
               glyph: l.glyph,
               contours: current ? [] : (await engine.glyph(fontId, l.glyph)).contours,
               color: l.color === null ? null : cssColor(colors[l.color] ?? ""),
+              ...(l.paint ? { paint: resolvePaint(l.paint, colors) } : {}),
               current,
             };
           }),

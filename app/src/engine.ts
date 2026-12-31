@@ -106,9 +106,34 @@ export interface KernGroups {
 }
 
 /** A colour layer: a glyph of its own drawn in one palette colour (null: the text colour). */
+/** A gradient across a colour layer (COLR version 1 and SVG): points in font units, stops from start to end. */
+export type LayerPaint = { stops: { offset: number; color: number | null }[] } & (
+  | { type: "linear"; start: [number, number]; end: [number, number] }
+  | { type: "radial"; center: [number, number]; radius: number }
+);
+
+/** How colour glyphs go into an exported font; auto is COLR version 1 when a layer has a gradient, else version 0. */
+export type ColorFormat = "auto" | "colr0" | "colr1" | "none";
+
+/** What an export wrote for colour glyphs. */
+export interface ColorExport {
+  colorGlyphs: number;
+  palettes: number;
+  colors: number;
+  format: "colr0" | "colr1" | null;
+  svg: boolean;
+  gradients: number;
+  /** Where the format chosen loses something. */
+  warnings: string[];
+  /** Where the colour will show. */
+  notes: string[];
+}
+
 export interface ColorLayer {
   glyph: string;
   color: number | null;
+  /** A gradient instead of the flat colour. */
+  paint?: LayerPaint;
   /** The layer glyph is gone from the font. */
   missing: boolean;
 }
@@ -284,7 +309,7 @@ export interface Preview {
   lines: { glyphs: PreviewGlyph[]; width: number }[];
   paths: Record<string, string>;
   /** Palettes, and the layers of the colour glyphs in the text (their outlines are in `paths`). */
-  colors?: { palettes: string[][]; layers: Record<string, { glyph: string; color: number | null }[]> };
+  colors?: { palettes: string[][]; layers: Record<string, { glyph: string; color: number | null; paint?: LayerPaint }[]> };
 }
 
 export interface Lookup {
@@ -584,8 +609,8 @@ export const engine = {
   setInfo: (fontId: string, fields: { familyName?: string; fontName?: string; fullName?: string; weight?: string }) =>
     call<FontSummary>("font.setInfo", { fontId, ...fields }),
   save: (fontId: string, path?: string) => call<FontSummary>("font.save", { fontId, path }),
-  exportFont: (fontId: string, path: string, opts: { autohint?: boolean; round?: boolean } = {}) =>
-    call<{ fontId: string; path: string; format: string; size: number | null; skippedSkeletons?: string[]; color?: { colorGlyphs: number; palettes: number; colors: number } | null }>("font.export", { fontId, path, ...opts }),
+  exportFont: (fontId: string, path: string, opts: { autohint?: boolean; round?: boolean; colorFormat?: ColorFormat; svgGlyphs?: boolean } = {}) =>
+    call<{ fontId: string; path: string; format: string; size: number | null; skippedSkeletons?: string[]; color?: ColorExport | null }>("font.export", { fontId, path, ...opts }),
   setMetrics: (fontId: string, change: MetricsChange) => call<FontSummary>("font.setMetrics", { fontId, ...change }),
   setSidebearings: (fontId: string, name: string, side: { left?: number; right?: number }) =>
     call<Spacing>("glyph.setSidebearings", { fontId, name, ...side }),
@@ -602,6 +627,9 @@ export const engine = {
     call<ColorInfo & { history: History }>("color.moveLayer", { fontId, glyph, index, to }),
   setLayerColor: (fontId: string, glyph: string, index: number, color: number | null) =>
     call<ColorInfo & { history: History }>("color.setLayerColor", { fontId, glyph, index, color }),
+  /** A gradient for a layer, or null for its flat colour; `{type}` alone makes one across the layer's outline. */
+  setLayerPaint: (fontId: string, glyph: string, index: number, paint: LayerPaint | { type: "linear" | "radial" } | null) =>
+    call<ColorInfo & { history: History }>("color.setLayerPaint", { fontId, glyph, index, paint }),
   setMetricsKey: (fontId: string, glyph: string, side: "left" | "right", key: string) =>
     call<MetricsKeys & { history: History }>("metrics.setKey", { fontId, glyph, side, key }),
   updateMetrics: (fontId: string, glyphs?: string[]) =>

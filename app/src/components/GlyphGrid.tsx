@@ -10,6 +10,7 @@ import { copyGlyphsToClipboard, openAddGlyphs, pasteIntoGlyphs } from "../glyphO
 import { sampleText } from "../glyphNames";
 import { colorParts, layerOwner, type ColorPart } from "../colorLayers";
 import { useColorInfo, useColorView } from "../colorView";
+import ColorGlyph from "./ColorGlyph";
 
 function printable(cell: GlyphCell) {
   return sampleText(cell.unicode);
@@ -61,12 +62,7 @@ const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, p
         <line className="advance" x1={0} x2={0} y1={-grid.ascent} y2={grid.descent} />
         <line className="advance" x1={cell.width} x2={cell.width} y1={-grid.ascent} y2={grid.descent} />
         {parts?.length ? (
-          // A colour glyph: its layers bottom to top, each in its palette colour (no fill: the text colour).
-          <g transform="scale(1,-1)">
-            {parts.map((p, i) => (
-              <path key={i} d={p.d} style={p.fill ? { fill: p.fill } : undefined} />
-            ))}
-          </g>
+          <ColorGlyph parts={parts} />
         ) : cell.svgPath ? (
           <path d={cell.svgPath} transform="scale(1,-1)" />
         ) : printable(cell) ? (

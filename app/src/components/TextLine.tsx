@@ -1,6 +1,7 @@
 import type { Preview } from "../engine";
 import { colorParts } from "../colorLayers";
 import { useColorView } from "../colorView";
+import ColorGlyph from "./ColorGlyph";
 
 interface Props {
   preview: Preview;
@@ -51,13 +52,8 @@ export default function TextLine({ preview, line, size, selected = null, onGlyph
             {(() => {
               const parts = partsOf(g.name);
               const hit = { onMouseDown: onGlyph ? () => onGlyph(i, false) : undefined, onDoubleClick: onGlyph ? () => onGlyph(i, true) : undefined };
-              // A colour glyph: its layers bottom to top, each in its palette colour (no fill: the text colour).
               return parts?.length ? (
-                <g transform="scale(1,-1)" {...hit}>
-                  {parts.map((p, j) => (
-                    <path key={j} d={p.d} style={p.fill ? { fill: p.fill } : undefined} />
-                  ))}
-                </g>
+                <ColorGlyph parts={parts} {...hit} />
               ) : (
                 <path
                   className={[g.missing ? "missing" : "", current && g.name === current ? "current" : ""].filter(Boolean).join(" ") || undefined}

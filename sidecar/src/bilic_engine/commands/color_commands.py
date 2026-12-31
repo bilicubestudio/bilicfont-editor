@@ -6,6 +6,11 @@ of layers drawn bottom to top; each layer is a glyph of its own (A.color0, A.col
 vector tool works on it, and the .sfd keeps it whole when opened on its own. The stack and the palettes live in the
 BilicFont data block of the font comment, next to the metrics keys. A layer with no colour index takes the text
 colour (COLR's foreground).
+
+A layer may be painted with a gradient instead (M16.5, COLR version 1 and SVG): {"type": "linear", "start": [x, y],
+"end": [x, y]} or {"type": "radial", "center": [x, y], "radius": r}, in font units, with "stops": [{"offset": 0..1,
+"color": index or None}, ...] from start to end (or centre outwards). Its stops name palette colours like a flat
+layer's colour does.
 """
 
 from __future__ import annotations
@@ -21,6 +26,8 @@ from .session import Session
 
 _HEX = re.compile(r"^#?([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$")
 MAX_COLORS = 256  # far below CPAL's limit, far above what a font needs
+MAX_STOPS = 16
+PAINT_TYPES = ("linear", "radial")
 DEFAULT_COLOR = "#000000FF"
 
 
@@ -31,6 +38,44 @@ def norm_color(value: Any) -> str:
     if not m:
         raise EngineError(f"'{value}' is not a colour: write #RRGGBB or #RRGGBBAA", "bad_color")
     return f"#{m.group(1).upper()}{(m.group(2) or 'FF').upper()}"
+
+
+def _point(v: Any) -> list[float] | None:
+    if isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(n, (int, float)) for n in v):
+        return [float(v[0]), float(v[1])]
+    return None
+
+
+def clean_paint(paint: Any) -> dict[str, Any] | None:
+    """A layer's gradient as stored, or None for a flat colour (an unreadable one reads as flat)."""
+    if not isinstance(paint, dict) or paint.get("type") not in PAINT_TYPES:
+        return None
+    stops = []
+    for stop in paint.get("stops") or []:
+        if not isinstance(stop, dict) or not isinstance(stop.get("offset"), (int, float)):
+            continue
+        color = stop.get("color")
+        stops.append({"offset": min(1.0, max(0.0, float(stop["offset"]))),
+                      "color": color if isinstance(color, int) and color >= 0 else None})
+    if len(stops) < 2:
+        return None
+    stops.sort(key=lambda st: st["offset"])
+    if paint["type"] == "linear":
+        start, end = _point(paint.get("start")), _point(paint.get("end"))
+        if not start or not end or start == end:
+            return None
+        return {"type": "linear", "start": start, "end": end, "stops": stops[:MAX_STOPS]}
+    center, radius = _point(paint.get("center")), paint.get("radius")
+    if not center or not isinstance(radius, (int, float)) or radius <= 0:
+        return None
+    return {"type": "radial", "center": center, "radius": float(radius), "stops": stops[:MAX_STOPS]}
+
+
+def layer_colors(layer: dict[str, Any]) -> set[int]:
+    """The palette colours a layer uses: its colour, or its gradient's stops."""
+    paint = layer.get("paint")
+    found = [st["color"] for st in paint["stops"]] if paint else [layer["color"]]
+    return {c for c in found if c is not None}
 
 
 def read_colors(font) -> dict[str, Any]:
@@ -50,7 +95,11 @@ def read_colors(font) -> dict[str, Any]:
         for layer in stack:
             if isinstance(layer, dict) and isinstance(layer.get("glyph"), str):
                 color = layer.get("color")
-                clean.append({"glyph": layer["glyph"], "color": color if isinstance(color, int) and color >= 0 else None})
+                item = {"glyph": layer["glyph"], "color": color if isinstance(color, int) and color >= 0 else None}
+                paint = clean_paint(layer.get("paint"))
+                if paint:
+                    item["paint"] = paint
+                clean.append(item)
         if clean:
             layers[base] = clean
     return {"palettes": palettes, "layers": layers}
@@ -151,7 +200,7 @@ def color_set_palettes(session: Session, fontId: str, palettes: list) -> dict[st
     if count > MAX_COLORS:
         raise EngineError(f"a palette can hold at most {MAX_COLORS} colours", "palette_size")
     colors = read_colors(font)
-    used = {(b, layer["color"]) for b, s in colors["layers"].items() for layer in s if layer["color"] is not None}
+    used = {(b, c) for b, s in colors["layers"].items() for layer in s for c in layer_colors(layer)}
     over = sorted({b for b, c in used if c >= count})
     if over:
         raise EngineError(f"layers of {', '.join(over[:5])} use a colour that would be left out", "color_in_use",
@@ -296,7 +345,7 @@ def color_remove_color(session: Session, fontId: str, index: int) -> dict[str, A
         raise EngineError(f"the palette has no colour {index}", "bad_color_index")
     if count == 1:
         raise EngineError("a palette needs at least one colour", "palette_empty")
-    users = sorted({b for b, s in colors["layers"].items() for layer in s if layer["color"] == index})
+    users = sorted({b for b, s in colors["layers"].items() for layer in s if index in layer_colors(layer)})
     if users:
         raise EngineError(f"layers of {', '.join(users[:5])} use this colour", "color_in_use", {"glyphs": users})
     before = font.comment or ""
@@ -306,6 +355,72 @@ def color_remove_color(session: Session, fontId: str, index: int) -> dict[str, A
         for layer in s:
             if layer["color"] is not None and layer["color"] > index:
                 layer["color"] -= 1
+            for st in (layer.get("paint") or {}).get("stops", []):
+                if st["color"] is not None and st["color"] > index:
+                    st["color"] -= 1
     write_colors(font, colors)
     _data_step(session, entry, "Remove a palette colour", [], before)
+    return {**_info(font), "history": entry.history()}
+
+
+def _default_paint(font, layer: dict[str, Any], kind: str, colors: dict[str, Any]) -> dict[str, Any]:
+    """A gradient across the layer's outline: bottom to top, or from its centre out, from the layer's colour to the
+    next palette colour."""
+    g = font[layer["glyph"]] if layer["glyph"] in font else None
+    box = g.boundingBox() if g is not None else (0, 0, 0, 0)
+    if box[2] <= box[0] or box[3] <= box[1]:
+        box = (0, 0, g.width if g is not None else font.em, font.ascent)
+    x0, y0, x1, y1 = box
+    count = len(colors["palettes"][0]) if colors["palettes"] else 0
+    first = layer["color"] if layer["color"] is not None else (0 if count else None)
+    second = None if first is None or count < 2 else (first + 1) % count
+    stops = [{"offset": 0.0, "color": first}, {"offset": 1.0, "color": second}]
+    cx = round((x0 + x1) / 2)
+    if kind == "linear":
+        return {"type": "linear", "start": [cx, round(y0)], "end": [cx, round(y1)], "stops": stops}
+    return {"type": "radial", "center": [cx, round((y0 + y1) / 2)], "radius": round(max(x1 - x0, y1 - y0) / 2),
+            "stops": stops}
+
+
+@command(
+    "color.setLayerPaint",
+    "Paint a colour layer with a gradient (COLR version 1 and SVG), or back with its flat colour (paint null). "
+    "paint: {type: linear, start: [x, y], end: [x, y]} or {type: radial, center: [x, y], radius}, in font units, "
+    "with stops: [{offset 0..1, color: palette index or null for the text colour}, ...] (2 to 16). Give only "
+    "{type} for a gradient across the layer's outline from its colour to the next one",
+    mutates=True,
+    fontId=Param(str), glyph=Param(str), index=Param(int), paint=Param(dict, False, "null: a flat colour"),
+)
+def color_set_layer_paint(session: Session, fontId: str, glyph: str, index: int,
+                          paint: dict | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    font = entry.font
+    colors = read_colors(font)
+    stack = _stack(colors, glyph, index)
+    layer = stack[index]
+    if paint is None:
+        layer.pop("paint", None)
+    else:
+        kind = paint.get("type")
+        if kind not in PAINT_TYPES:
+            raise EngineError("a gradient is linear or radial", "bad_paint")
+        given = {k: v for k, v in paint.items() if v is not None}
+        if set(given) == {"type"} or (set(given) == {"type", "stops"}):
+            base = _default_paint(font, layer, kind, colors)
+            given = {**base, **given}
+        stops = given.get("stops")
+        if not isinstance(stops, list) or not 2 <= len(stops) <= MAX_STOPS:
+            raise EngineError(f"a gradient needs 2 to {MAX_STOPS} stops", "bad_paint")
+        for st in stops:
+            if not isinstance(st, dict):
+                raise EngineError("a stop is {offset, color}", "bad_paint")
+            _check_index(colors, st.get("color"))
+        clean = clean_paint(given)
+        if clean is None:
+            raise EngineError("the gradient needs two different points (linear) or a centre and a radius above 0 "
+                              "(radial)", "bad_paint")
+        layer["paint"] = clean
+    before = font.comment or ""
+    write_colors(font, colors)
+    _data_step(session, entry, f"Fill of a layer of {glyph}", [glyph, layer["glyph"]], before)
     return {**_info(font), "history": entry.history()}

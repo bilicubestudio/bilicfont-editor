@@ -9,7 +9,7 @@ from typing import Any
 from .. import __version__, bfp
 from ..model import font_to_dict, glyph_summary, is_skeleton
 from ..nesting import ring_inside
-from .color_export import COLOR_FORMATS, add_color_tables
+from .color_export import COLOR_FORMATS, COLR_VERSIONS, add_color_tables
 from .registry import REGISTRY, EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -207,9 +207,13 @@ def font_save(session: Session, fontId: str, path: str | None = None) -> dict[st
     round=Param(bool, False, "round coordinates to integers, default true"),
     correctDirection=Param(bool, False, "turn every contour the way its nesting asks (outlines out, counters in), so "
                            "shapes drawn the other way don't cut holes where they overlap; default true"),
+    colorFormat=Param(str, False, "colour glyphs (OTF, TTF, WOFF, WOFF2): auto (default: COLR version 1 when a layer "
+                      "has a gradient, else version 0), colr0, colr1 or none"),
+    svgGlyphs=Param(bool, False, "also add SVG-in-OpenType colour glyphs built from the same layers; default false"),
 )
 def font_export(session: Session, fontId: str, path: str, autohint: bool = False,
-                round: bool = True, correctDirection: bool = True) -> dict[str, Any]:
+                round: bool = True, correctDirection: bool = True, colorFormat: str = "auto",
+                svgGlyphs: bool = False) -> dict[str, Any]:
     # FontForge's 'no-hints' flag writes unreadable fonts (20251009), so hints already in
     # the font are always written; autohint replaces them with fresh ones.
     entry = session.get(fontId)
@@ -217,6 +221,8 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     ext = os.path.splitext(path)[1].lower()
     if ext not in EXPORT_FORMATS:
         raise EngineError(f"unsupported export format '{ext}'", "invalid_params", {"formats": sorted(EXPORT_FORMATS)})
+    if colorFormat not in COLR_VERSIONS:
+        raise EngineError(f"colorFormat is one of {', '.join(COLR_VERSIONS)}", "invalid_params")
     if autohint and ext not in (".ufo", ".svg"):
         font.selection.all()
         font.autoHint()
@@ -242,11 +248,11 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     finally:
         for name, layer in held.items():
             font[name].foreground = layer
-    # Colour glyphs (M16.4): CPAL palettes and COLR v0 layers, added to the generated font.
+    # Colour glyphs (M16.4, M16.5): CPAL palettes, COLR layers and SVG glyphs, added to the generated font.
     color = None
     if ext in COLOR_FORMATS:
         try:
-            color = add_color_tables(font, path)
+            color = add_color_tables(font, path, colorFormat, svgGlyphs)
         except ImportError as exc:
             raise EngineError("colour export needs fontTools", "missing_dependency", {"path": path}) from exc
     session.emit("font.exported", fontId=entry.id, path=path)
