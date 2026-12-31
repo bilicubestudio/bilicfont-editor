@@ -422,16 +422,25 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .text-line .advance-box:hover { fill: var(--cell-hover); }
 .text-line .advance-box.selected { fill: var(--select-soft); stroke: var(--select); }
 .text-line .baseline { stroke: var(--faint); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.metrics-fields { position: relative; height: 26px; }
-.metrics-fields > div { position: absolute; top: 3px; }
+.metrics-fields { position: relative; height: 22px; }
+.metrics-fields > * { position: absolute; top: 2px; }
 .metrics-fields .num { height: 20px; border-radius: 4px; border-color: var(--cell-border); font-size: 11.5px; background: var(--canvas); }
-.metrics-fields .num:hover:not(:disabled) { border-color: var(--cell-border-hover); }
-.metric-field.kern .num { width: 46px; text-align: center; padding: 1px 3px; color: var(--muted); background: var(--grid-bg); }
-.metric-field.kern.set .num { color: var(--select); border-color: var(--select); background: var(--select-soft); }
-.kern-fields { height: 30px; }
-.metric-glyph { display: flex; justify-content: space-between; gap: 2px; padding: 0 2px; }
-.metric-glyph .num { width: 42px; min-width: 0; text-align: center; padding: 1px 2px; }
-.metric-name { text-align: center; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kern-fields { height: 24px; }
+/* Small numbers on the edge or gap they belong to. */
+.metric-num { font-size: 11px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.metric-num.right { transform: translateX(-100%); }
+.metric-num:hover { color: var(--ink); }
+.metric-gap { transform: translateX(-50%); min-width: 12px; height: 18px; padding: 0 2px; border: 0; border-radius: 3px; background: transparent; font: inherit; font-size: 11px; line-height: 18px; color: var(--select); font-variant-numeric: tabular-nums; cursor: pointer; }
+.metric-gap:not(.set)::before { content: ""; display: block; width: 1px; height: 8px; margin: 5px auto 0; background: var(--cell-border); }
+.metric-gap:hover { background: var(--select-soft); }
+/* The selected glyph or gap: fields to edit, on top of neighbouring numbers. */
+.metric-edit { z-index: 1; }
+.metric-edit .num { width: 48px; text-align: center; padding: 1px 3px; box-shadow: 0 0 0 2px var(--canvas); }
+.metric-edit.kern { transform: translateX(-50%); }
+.metric-edit.kern .num { color: var(--muted); }
+.metric-edit.kern.set .num { color: var(--select); border-color: var(--select); background: var(--select-soft); }
+.metric-edit.side.right { transform: translateX(-100%); }
+.metric-name { text-align: center; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .metric-name.selected { color: var(--select); }
 
 /* Preview view */

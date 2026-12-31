@@ -4,7 +4,7 @@ import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import TextLine from "./TextLine";
 import { useMetricsText } from "../metricsText";
-import { KERN_WIDTH, packSlots, SIDE_MIN } from "../metricsLayout";
+import { visibleLabels } from "../metricsLayout";
 
 const STRINGS = ["HOHOH nonon", "HAHVHAVAH", "nnannbnncnn", "/H/O/H/O", "Typography Kerning", "AVAWATAYLTLY"];
 
@@ -17,6 +17,8 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  /** The selected gap: the index of the glyph on its right. */
+  const [gap, setGap] = useState<number | null>(null);
   const setHistory = useApp((s) => s.setHistory);
   const selectGlyph = useApp((s) => s.selectGlyph);
   const openGlyph = useApp((s) => s.openGlyph);
@@ -44,20 +46,34 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
   const k = preview ? size / preview.unitsPerEm : 0;
   const glyphs = line?.glyphs ?? [];
   const sel = selected != null ? glyphs[selected] : null;
-  // Fields sit under their glyph (or gap) but are pushed apart when glyphs are narrow or tightly kerned.
-  const sideW = glyphs.map((g) => Math.max(g.width * k, SIDE_MIN));
+  // Small numbers sit on the edge or gap they belong to; the selected glyph or gap gets fields to edit.
+  const at = (x: number) => x * k;
+  const RESERVE = "00000000"; // room a field takes, as a label
+  const gaps = glyphs.map((_g, i) => i).filter((i) => i > 0 && glyphs[i].name && glyphs[i - 1]?.name);
+  const kernShown = visibleLabels(
+    gaps.map((i) => ({ x: at(glyphs[i].x), align: "center" as const, text: gap === i ? RESERVE : glyphs[i].kern ? String(glyphs[i].kern) : "" })),
+    (j) => gaps[j] === gap,
+  );
   const named = glyphs.map((_g, i) => i).filter((i) => glyphs[i].name);
-  const sideLeft: number[] = [];
-  packSlots(named.map((i) => ({ center: (glyphs[i].x + glyphs[i].width / 2) * k, width: sideW[i] }))).forEach((l, j) => (sideLeft[named[j]] = l));
-  const kerned = glyphs.map((_g, i) => i).filter((i) => i > 0 && glyphs[i].name && glyphs[i - 1]?.name);
-  const kernLeft: number[] = [];
-  packSlots(kerned.map((i) => ({ center: glyphs[i].x * k, width: KERN_WIDTH }))).forEach((l, j) => (kernLeft[kerned[j]] = l));
-  const fieldsEnd = Math.max(0, ...named.map((i) => sideLeft[i] + sideW[i]), ...kerned.map((i) => kernLeft[i] + KERN_WIDTH));
+  const sideLabel = (i: number, side: "left" | "right") => {
+    const v = side === "left" ? glyphs[i].leftSideBearing : glyphs[i].rightSideBearing;
+    return selected === i ? RESERVE : v == null ? "" : String(v);
+  };
+  const leftShown = visibleLabels(named.map((i) => ({ x: at(glyphs[i].x) + 2, align: "start" as const, text: sideLabel(i, "left") })), (j) => named[j] === selected);
+  const rightShown = visibleLabels(
+    named.map((i) => ({ x: at(glyphs[i].x + glyphs[i].width) - 2, align: "end" as const, text: sideLabel(i, "right") })),
+    (j) => named[j] === selected,
+  );
+  const pickGap = (i: number) => {
+    setGap(i);
+    setSelected(null);
+  };
 
   const onGlyph = (i: number, open: boolean) => {
     const name = glyphs[i]?.name;
     if (!name) return;
     setSelected(i);
+    setGap(null);
     selectGlyph(name);
     if (open) openGlyph(name);
   };
@@ -79,47 +95,75 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
       </div>
       <div className="metrics-stage">
         {preview && line ? (
-          <div className="metrics-line" style={{ width: Math.max(line.width * k, fieldsEnd, 200) }}>
+          <div className="metrics-line" style={{ width: Math.max(at(line.width) + 60, 200) }}>
             <TextLine preview={preview} line={0} size={size} selected={selected} onGlyph={onGlyph} boxes />
-            <div className="metrics-fields kern-fields">
-              {glyphs.map((g, i) => {
+            <div className="metrics-fields kern-fields" title="Kerning between two glyphs: click a gap to change it">
+              {gaps.map((i, j) => {
+                const g = glyphs[i];
                 const prev = glyphs[i - 1];
-                if (i === 0 || !g.name || !prev?.name) return null;
+                if (gap === i) {
+                  return (
+                    <div key={i} className={`metric-edit kern${g.kern ? " set" : ""}`} style={{ left: at(g.x) }}>
+                      <NumberField value={g.kern} onCommit={(v) => setKern(prev.name!, g.name!, v)} title={`Kerning ${prev.name} ${g.name}`} />
+                    </div>
+                  );
+                }
                 return (
-                  <div key={i} className={`metric-field kern${g.kern ? " set" : ""}`} style={{ left: kernLeft[i], width: KERN_WIDTH }}>
-                    <NumberField value={g.kern} onCommit={(v) => setKern(prev.name!, g.name!, v)} title={`Kerning ${prev.name} ${g.name}`} />
-                  </div>
+                  <button
+                    key={i}
+                    type="button"
+                    className={`metric-gap${g.kern ? " set" : ""}`}
+                    style={{ left: at(g.x) }}
+                    onClick={() => pickGap(i)}
+                    title={`Kerning ${prev.name} ${g.name}: ${g.kern}`}
+                  >
+                    {g.kern && kernShown[j] ? g.kern : ""}
+                  </button>
                 );
               })}
             </div>
-            <div className="metrics-fields side-row">
-              {glyphs.map((g, i) =>
-                g.name ? (
-                  <div key={i} className="metric-glyph" style={{ left: sideLeft[i], width: sideW[i] }}>
-                    <NumberField
-                      value={g.leftSideBearing ?? null}
-                      disabled={g.leftSideBearing == null}
-                      onCommit={(v) => setSide(g.name!, "left", v)}
-                      title={`Left sidebearing of ${g.name}`}
-                    />
-                    <NumberField
-                      value={g.rightSideBearing ?? null}
-                      disabled={g.rightSideBearing == null}
-                      onCommit={(v) => setSide(g.name!, "right", v)}
-                      title={`Right sidebearing of ${g.name}`}
-                    />
-                  </div>
-                ) : null,
-              )}
-            </div>
+            {(["left", "right"] as const).map((side) => (
+              <div key={side} className={`metrics-fields side-row ${side}`} title={side === "left" ? "Left sidebearings" : "Right sidebearings"}>
+                {named.map((i, j) => {
+                  const g = glyphs[i];
+                  const value = side === "left" ? g.leftSideBearing : g.rightSideBearing;
+                  const x = side === "left" ? at(g.x) : at(g.x + g.width);
+                  if (selected === i) {
+                    return (
+                      <div key={i} className={`metric-edit side ${side}`} style={{ left: x }}>
+                        <NumberField
+                          value={value ?? null}
+                          disabled={value == null}
+                          onCommit={(v) => setSide(g.name!, side, v)}
+                          title={`${side === "left" ? "Left" : "Right"} sidebearing of ${g.name}`}
+                        />
+                      </div>
+                    );
+                  }
+                  const shown = (side === "left" ? leftShown : rightShown)[j];
+                  return value != null && shown ? (
+                    <span
+                      key={i}
+                      className={`metric-num ${side}`}
+                      style={{ left: x }}
+                      onClick={() => onGlyph(i, false)}
+                      title={`${side === "left" ? "Left" : "Right"} sidebearing of ${g.name}: ${value}`}
+                    >
+                      {value}
+                    </span>
+                  ) : null;
+                })}
+              </div>
+            ))}
             <div className="metrics-fields name-row">
-              {glyphs.map((g, i) =>
-                g.name ? (
-                  <div key={i} className={`metric-name${selected === i ? " selected" : ""}`} style={{ left: sideLeft[i], width: sideW[i] }}>
+              {named.map((i) => {
+                const g = glyphs[i];
+                return (
+                  <div key={i} className={`metric-name${selected === i ? " selected" : ""}`} style={{ left: at(g.x), width: at(g.width) }} onClick={() => onGlyph(i, false)}>
                     {g.missing ? "missing" : g.name}
                   </div>
-                ) : null,
-              )}
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -127,7 +171,7 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
         )}
       </div>
       <div className="view-help">
-        Left and right fields are the sidebearings; the field between two glyphs is their kerning. Double-click a glyph to edit it.
+        Under each glyph: its left and right sidebearings (the space on each side), then its name. Between glyphs: their kerning. Click a glyph or a gap to change its numbers; double-click a glyph to draw it.
       </div>
     </section>
   );
