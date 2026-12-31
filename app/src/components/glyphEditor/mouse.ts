@@ -7,7 +7,7 @@ import { constrainMove } from "../../editor/snap";
 import { continueStroke, fitPencil } from "../../editor/pencil";
 import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
-  moveSelection, nearestOnContour, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints,
+  moveSelection, nearestOnContour, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
@@ -293,15 +293,17 @@ const onMouseDown = (e: React.MouseEvent) => {
     if (ci != null) {
       const current = selectedContours(sel);
       let chosen = new Set(current);
+      // A shape comes with its counters, so an O moves whole; a click on a counter takes just the counter.
+      const whole = withCounters(contours, ci);
       if (e.shiftKey) {
         if (chosen.has(ci)) {
-          chosen.delete(ci);
+          whole.forEach((i) => chosen.delete(i));
           setSel(contourKeys(contours, chosen));
           return;
         }
-        chosen.add(ci);
+        whole.forEach((i) => chosen.add(i));
       } else if (!chosen.has(ci)) {
-        chosen = new Set([ci]);
+        chosen = new Set(whole);
       }
       if (e.altKey && tool === "selection") {
         // Alt+drag moves copies and leaves the originals in place.

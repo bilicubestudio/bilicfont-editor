@@ -1367,6 +1367,39 @@ export function reducePoints(contours: Contour[], candidates: Set<PointKey>, tol
   return next;
 }
 
+/**
+ * A contour with its counters: the closed contours wholly inside it that run the other way, and so cut holes in it
+ * (the inside of an O, the two of a B). A shape inside a counter runs the same way as the outline, so it stays out,
+ * as do open paths and shapes that only overlap. A contour that is itself a counter comes alone.
+ */
+export function withCounters(contours: Contour[], ci: number): number[] {
+  const c = contours[ci];
+  if (!c?.closed) return [ci];
+  const area = (r: Pt[]) => r.reduce((a, p, i) => a + p.x * r[(i + 1) % r.length].y - r[(i + 1) % r.length].x * p.y, 0) / 2;
+  const inside = (ring: Pt[], p: Pt) => {
+    let hit = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [a, b] = [ring[i], ring[j]];
+      if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) hit = !hit;
+    }
+    return hit;
+  };
+  const rings = contours.map((o) => (o.closed && o.points.length >= 3 ? flattenOutline(o, 8) : null));
+  const own = rings[ci]!;
+  const sign = Math.sign(area(own));
+  // Wholly inside `outer` and running the other way: a counter of it.
+  const counterOf = (inner: number, outer: number) => {
+    const [ri, ro] = [rings[inner], rings[outer]];
+    return !!ri && !!ro && Math.sign(area(ri)) !== Math.sign(area(ro)) && ri.every((p) => inside(ro, p));
+  };
+  if (contours.some((_, oi) => oi !== ci && counterOf(ci, oi))) return [ci];
+  const out = [ci];
+  contours.forEach((_, oi) => {
+    if (oi !== ci && sign && counterOf(oi, ci)) out.push(oi);
+  });
+  return out;
+}
+
 // -- Measure ------------------------------------------------------------------------------
 
 /** A contour flattened into a polyline (closed contours end where they start); handles every curve type. */

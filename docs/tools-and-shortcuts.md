@@ -12,7 +12,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 
 | Tool | Key | Behavior | Milestone |
 |---|---|---|---|
-| Selection | `V` | Click a contour (its outline or its inside) to select the whole contour; Shift adds or removes; drag to move; Alt+drag duplicates; a marquee selects every contour it touches. | M8 ✅ |
+| Selection | `V` | Click a contour (its outline or its inside) to select the whole contour, with the counters inside it (an O moves whole; click a counter's outline to take just the counter); Shift adds or removes; drag to move; Alt+drag duplicates; a marquee selects every contour it touches. | M8 ✅ |
 | Direct Selection | `A` | Select and move points and handles; Shift adds; double-click an anchor makes it smooth; Alt+drag a handle breaks a smooth point. | M8 ✅ |
 | Pen | `P` | Click for corners, drag for curves, click the first point to close (keep the button down and drag to round that point; Alt rounds only the closing side). Click the last point to make it a corner so the next segment is straight; drag out of it for a new outgoing handle alone. Shift keeps lines and handles at 45° steps (the preview follows). Alt while dragging breaks the handle so only the outgoing side moves. Hold Ctrl to move points with Direct Selection without leaving the pen. The cursor's badge shows what a click does: × new path, / carry on an open path, ○ close, ^ corner. | M2, M8 ✅, M13 |
 | Rectangle | `M` | Drag a rectangle. Shift makes a square, Alt draws from the center. Clockwise, like every outer contour. | M8 ✅ |
