@@ -14,6 +14,7 @@ import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
 import SaveWorkspaceDialog from "./dock/SaveWorkspaceDialog";
 import GlyphDialog from "./components/GlyphDialog";
+import AddGlyphsDialog from "./components/AddGlyphsDialog";
 import { deleteGlyphs, duplicateGlyphs, openRenameGlyph, stepGlyph } from "./glyphOps";
 import DesignView from "./components/DesignView";
 import AiDialog from "./components/AiDialog";
@@ -569,6 +570,7 @@ export default function App() {
       <ExportDialog />
       <SaveWorkspaceDialog />
       <GlyphDialog />
+      <AddGlyphsDialog />
       <AiDialog />
       <UpdateDialog />
     </div>

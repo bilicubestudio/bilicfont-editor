@@ -5,7 +5,8 @@ import { createGlyph, formatUnicode, nameProblem, parseUnicode, renameGlyph, set
 import { useApp } from "../store";
 
 export default function GlyphDialog() {
-  const dialog = useApp((s) => s.glyphDialog);
+  const any = useApp((s) => s.glyphDialog);
+  const dialog = any?.mode === "add" ? null : any; // Add glyphs has its own dialog
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));
   const setDialog = useApp((s) => s.setGlyphDialog);
   const openGlyph = useApp((s) => s.openGlyph);

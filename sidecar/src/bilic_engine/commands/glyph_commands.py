@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import unicodedata
 import os
 import re
 from typing import Any, Callable
@@ -1164,6 +1165,8 @@ def font_add_glyphs(session: Session, fontId: str, unicodes: list) -> dict[str, 
     font, ff = entry.font, session.fontforge
     if not all(isinstance(u, int) and not isinstance(u, bool) and 0 <= u <= 0x10FFFF for u in unicodes):
         raise EngineError("unicodes must be integers between 0 and 0x10FFFF", "invalid_params")
+    if len(unicodes) > 20000:
+        raise EngineError("at most 20000 code points at a time", "invalid_params")
     existing = {g.unicode for g in font.glyphs() if g.unicode >= 0}
     specs = []
     for u in dict.fromkeys(unicodes):
@@ -1172,7 +1175,9 @@ def font_add_glyphs(session: Session, fontId: str, unicodes: list) -> dict[str, 
         name = ff.nameFromUnicode(u)
         if name in font:
             continue
-        width = round(font.em * (0.25 if u == 0x20 else 0.5))
+        # Combining marks (Mn) take no advance: they sit on the letter before them.
+        mark = unicodedata.category(chr(u)) == "Mn"
+        width = 0 if mark else round(font.em * (0.25 if u == 0x20 else 0.5))
         specs.append((u, name, width))
 
     def create() -> None:

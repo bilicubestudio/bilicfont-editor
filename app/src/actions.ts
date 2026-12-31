@@ -142,12 +142,21 @@ export async function stepHistory(forward: boolean) {
   bumpRevisions(summary.id, step.glyphs);
 }
 
-/** Basic Latin (U+0020 to U+007E): the usual first glyph set for a new font. */
-export async function addBasicLatin() {
+/**
+ * Add empty glyphs for code points the font lacks (existing ones are skipped) and select the new ones in the grid.
+ * Returns the names added.
+ */
+export async function addGlyphs(unicodes: number[]): Promise<string[]> {
   const doc = active();
-  if (!doc) return;
-  const unicodes = Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i);
-  const { run, setHistory } = useApp.getState();
+  if (!doc) return [];
+  const { run, setHistory, setGridSelection } = useApp.getState();
   const res = await run("Adding glyphs", () => engine.addGlyphs(doc.summary.id, unicodes));
-  if (res) setHistory(doc.summary.id, res.history);
+  if (!res) return [];
+  setHistory(doc.summary.id, res.history);
+  const names = res.added;
+  if (names.length) setGridSelection({ selection: names, primary: names[0], anchor: names[0] });
+  return names;
 }
+
+/** Basic Latin (U+0020 to U+007E): the usual first glyph set for a new font. */
+export const addBasicLatin = () => addGlyphs(Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i));

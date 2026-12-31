@@ -506,6 +506,15 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .dialog .bar-check { display: flex; margin-bottom: 6px; }
 .dialog-warning { color: var(--unsaved); }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
+/* Glyph › Add glyphs › Custom. */
+.add-glyphs-dialog { width: 460px; }
+.add-glyphs-text {
+  display: block; width: 100%; margin: 0 0 8px; padding: 8px 10px; resize: vertical;
+  font: inherit; font-size: 14px; line-height: 1.5; color: var(--ink); user-select: text;
+  background: var(--canvas); border: 1px solid var(--rule); border-radius: 4px;
+}
+.add-glyphs-text:focus-visible { outline: 2px solid var(--select); outline-offset: -1px; }
+.dialog p.add-glyphs-status { margin-bottom: 6px; overflow-wrap: anywhere; max-height: 64px; overflow: hidden; }
 /* Rotate, Reflect and Scale by numbers. */
 .numeric-dialog { width: 280px; }
 .numeric-field { grid-template-columns: 90px 1fr; align-items: center; }

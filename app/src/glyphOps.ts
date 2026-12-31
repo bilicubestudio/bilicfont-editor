@@ -215,6 +215,7 @@ export async function pasteIntoGlyphs(text: string, names = targetGlyphs()): Pro
 }
 
 export const openNewGlyph = () => activeDoc() && useApp.getState().setGlyphDialog({ mode: "new" });
+export const openAddGlyphs = () => activeDoc() && useApp.getState().setGlyphDialog({ mode: "add" });
 export function openRenameGlyph(name = targetGlyph()) {
   if (activeDoc() && name) useApp.getState().setGlyphDialog({ mode: "rename", name });
 }

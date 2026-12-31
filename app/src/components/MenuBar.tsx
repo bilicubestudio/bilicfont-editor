@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { useDock } from "../dock/dockStore";
 import { BUILTIN_WORKSPACES, PANEL_TITLES, type PanelId } from "../dock/layout";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addBasicLatin, closeFont, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
+import { addGlyphs, closeFont, exportFont, newFont, openFont, saveFont, saveFontAs, stepHistory } from "../actions";
 import { useApp, type FontView } from "../store";
 import { useUpdater } from "../updater";
 import { label, type ActionId } from "../editor/keymap";
 import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
 import type { PathOp } from "../engine";
+import { GLYPH_SETS } from "../glyphSets";
 import {
-  copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
+  copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
   setMarkColor, stepGlyph,
 } from "../glyphOps";
 
@@ -210,7 +211,15 @@ function useMenus(): Menu[] {
       title: "Glyph",
       items: [
         { label: "New glyph…", run: openNewGlyph, disabled: !hasDoc },
-        { label: "Add glyphs", disabled: !hasDoc, sub: [{ label: "Basic Latin", run: addBasicLatin, disabled: !hasDoc }] },
+        {
+          label: "Add glyphs",
+          disabled: !hasDoc,
+          sub: [
+            ...GLYPH_SETS.map((s): Item => ({ label: s.label, run: () => addGlyphs(s.unicodes), disabled: !hasDoc })),
+            "sep",
+            { label: "Custom…", run: openAddGlyphs, disabled: !hasDoc },
+          ],
+        },
         "sep",
         { label: glyphTarget ? `Rename ${glyphTarget}…` : "Rename glyph…", shortcut: "F2", run: () => openRenameGlyph(), disabled: !glyphTarget },
         { label: `Duplicate${count}`, shortcut: doc?.editing ? undefined : "Ctrl+D", run: () => duplicateGlyphs(), disabled: !targets.length },

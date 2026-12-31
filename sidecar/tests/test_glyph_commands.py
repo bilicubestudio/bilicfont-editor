@@ -168,6 +168,15 @@ def test_add_glyphs_and_undo(session):
         call(session, "font.addGlyphs", fontId=fid, unicodes=[-1])
 
 
+def test_add_glyphs_names_and_zero_width_marks(session):
+    fid = call(session, "font.new", familyName="Blank")["id"]
+    added = call(session, "font.addGlyphs", fontId=fid, unicodes=[0xC1, 0x301, 0x1EA0, 0x20AB])["added"]
+    assert added[:2] == ["Aacute", "acutecomb"] and added[3] == "dong"
+    assert added[2] in ("Adotbelow", "uni1EA0")
+    by_name = {g["name"]: g for g in call(session, "font.glyphs", fontId=fid)["glyphs"]}
+    assert by_name["acutecomb"]["width"] == 0 and by_name["Aacute"]["width"] == 500
+
+
 def test_set_info_is_undoable(session, test_font_path):
     fid = call(session, "font.open", path=str(test_font_path))["id"]
     before = call(session, "font.info", fontId=fid)["familyName"]

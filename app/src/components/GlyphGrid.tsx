@@ -8,6 +8,8 @@ import { copyGlyphsToClipboard, pasteIntoGlyphs } from "../glyphOps";
 function printable(cell: GlyphCell) {
   if (cell.unicode == null) return null;
   const ch = String.fromCodePoint(cell.unicode);
+  // A combining mark is shown on a dotted circle, the way Unicode charts show it.
+  if (/\p{M}/u.test(ch)) return `\u25CC${ch}`;
   return /\p{L}|\p{N}|\p{P}|\p{S}/u.test(ch) ? ch : null;
 }
 

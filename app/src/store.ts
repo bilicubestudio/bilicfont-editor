@@ -19,7 +19,7 @@ const NO_HISTORY: History = { canUndo: false, canRedo: false, undoLabel: null, r
 
 const CLEAR = { selectedGlyph: null, selection: [] as string[], selectionAnchor: null };
 
-export type GlyphDialog = { mode: "new" } | { mode: "rename"; name: string };
+export type GlyphDialog = { mode: "new" } | { mode: "rename"; name: string } | { mode: "add" };
 
 interface AppState {
   engineStatus: "starting" | "ready" | "down";
