@@ -966,3 +966,16 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .recovery-name { font-weight: 600; }
 .recovery-meta { color: var(--muted); font-size: 11px; }
 .recovery-file { grid-column: 2 / 4; color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Kerning panel (M14.1): the font's pairs as a compact table. */
+.kern-panel { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.kern-bar { display: flex; align-items: center; gap: 6px; }
+.kern-bar .search { flex: 1; min-width: 0; }
+.kern-bar .count { flex: 1; text-align: right; color: var(--muted); font-size: 11px; }
+.kern-table { max-height: 320px; overflow-y: auto; border: 1px solid var(--cell-border); border-radius: 3px; background: var(--canvas); outline: none; }
+.kern-table:focus-visible { border-color: var(--select); }
+.kern-row { display: grid; grid-template-columns: 1fr 1fr 64px; align-items: center; gap: 4px; padding: 1px 4px 1px 8px; border-bottom: 1px solid var(--hair); cursor: default; }
+.kern-row.picked { background: var(--select-soft); }
+.kern-row.inactive .kern-left, .kern-row.inactive .kern-right { color: var(--faint); text-decoration: line-through; }
+.kern-left, .kern-right { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kern-value input { width: 100%; text-align: right; }
+.kern-empty { padding: 8px; color: var(--faint); }

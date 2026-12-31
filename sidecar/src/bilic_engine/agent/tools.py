@@ -23,7 +23,7 @@ READ = [
 DESIGN = READ + [
     "designkit.start", "designkit.setSpec", "designkit.setRecipe", "designkit.removeRecipe",
     "designkit.definePart", "designkit.build", "glyph.setOutline", "glyph.setWidth",
-    "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyph.knife", "glyph.erase", "glyph.brush", "shapes.regions", "shapes.build", "glyph.offset", "glyph.outlineStroke", "glyph.setComponents", "glyph.addComponent", "glyph.decompose", "glyph.setAnchors", "glyph.buildComposites", "glyph.setBackground", "guides.set", "svg.toContours", "font.addGlyphs", "glyph.create", "glyph.rename", "glyph.setUnicode", "glyph.duplicate", "glyph.delete", "glyph.setColor", "glyph.pasteOutline", "kerning.set",
+    "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyph.knife", "glyph.erase", "glyph.brush", "shapes.regions", "shapes.build", "glyph.offset", "glyph.outlineStroke", "glyph.setComponents", "glyph.addComponent", "glyph.decompose", "glyph.setAnchors", "glyph.buildComposites", "glyph.setBackground", "guides.set", "svg.toContours", "font.addGlyphs", "glyph.create", "glyph.rename", "glyph.setUnicode", "glyph.duplicate", "glyph.delete", "glyph.setColor", "glyph.pasteOutline", "kerning.set", "kerning.remove",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

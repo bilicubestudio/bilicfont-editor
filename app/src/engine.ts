@@ -74,6 +74,27 @@ export interface History {
 }
 
 /** Pathfinder and clean-up operations of glyph.pathOp. */
+/** One kerning pair of a pair subtable. */
+export interface KernPair {
+  left: string;
+  right: string;
+  value: number;
+  subtable: string;
+  leftUnicode: number | null;
+  rightUnicode: number | null;
+  /** False when an earlier subtable also covers the pair, so this value never applies. */
+  active: boolean;
+  /** The right glyph no longer exists. */
+  missing: boolean;
+}
+
+export interface KerningList {
+  pairs: KernPair[];
+  total: number;
+  truncated: boolean;
+  classSubtables: { subtable: string; leftClasses: number; rightClasses: number }[];
+}
+
 /** A recovery copy of a font that wasn't saved, kept by autosave in the app's data folder. */
 export interface RecoveryCopy {
   key: string;
@@ -459,6 +480,9 @@ export const engine = {
   setMetrics: (fontId: string, change: MetricsChange) => call<FontSummary>("font.setMetrics", { fontId, ...change }),
   setSidebearings: (fontId: string, name: string, side: { left?: number; right?: number }) =>
     call<Spacing>("glyph.setSidebearings", { fontId, name, ...side }),
+  kerning: (fontId: string, glyph?: string) => call<KerningList>("font.kerning", { fontId, glyph }),
+  removeKerning: (fontId: string, pairs: { left: string; right: string; subtable?: string }[]) =>
+    call<{ removed: number; history: History }>("kerning.remove", { fontId, pairs }),
   setKerning: (fontId: string, left: string, right: string, value: number) =>
     call<{ left: string; right: string; value: number; history: History }>("kerning.set", { fontId, left, right, value }),
   preview: (fontId: string, text: string, kerning = true) => call<Preview>("font.preview", { fontId, text, kerning }),

@@ -6,7 +6,7 @@
 import {
   Anchor,
   AlignStartVertical,
-  Baseline,
+  Baseline, BetweenHorizontalStart,
   CaseSensitive,
   ChevronDown,
   ChevronRight,
@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FontPanel, GlyphInfoPanel, MetricsPanel } from "../components/FontPanels";
+import { KerningPanel } from "../components/KerningPanel";
 import type { OpenDoc } from "../store";
 import { useDock } from "./dockStore";
 import { PANEL_TITLES, visibleFloats, visibleGroups, type DropTarget, type PanelId, type PlaceTarget, type ShownGroup } from "./layout";
@@ -32,6 +33,7 @@ import { PANEL_TITLES, visibleFloats, visibleGroups, type DropTarget, type Panel
 export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   font: Type,
   metrics: Baseline,
+  kerning: BetweenHorizontalStart,
   glyph: CaseSensitive,
   transform: Scaling,
   align: AlignStartVertical,
@@ -54,6 +56,7 @@ function PanelBody({ id, doc, selectedGlyph }: { id: PanelId; doc: OpenDoc; sele
   let content: ReactNode = null;
   if (id === "font") content = <FontPanel doc={doc} />;
   else if (id === "metrics") content = <MetricsPanel doc={doc} />;
+  else if (id === "kerning") content = <KerningPanel doc={doc} />;
   else if (id === "glyph") content = <GlyphInfoPanel doc={doc} selectedGlyph={selectedGlyph} />;
   return content ? <div className="dock-body">{content}</div> : <div className="dock-body" ref={slotRef} />;
 }

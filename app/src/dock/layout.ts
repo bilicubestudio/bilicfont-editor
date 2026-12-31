@@ -5,6 +5,7 @@
 export type PanelId =
   | "font"
   | "metrics"
+  | "kerning"
   | "glyph"
   | "transform"
   | "align"
@@ -32,6 +33,7 @@ export const EDITOR_PANELS: ReadonlySet<PanelId> = new Set([
 export const PANEL_TITLES: Record<PanelId, string> = {
   font: "Font",
   metrics: "Metrics",
+  kerning: "Kerning",
   glyph: "Glyph",
   transform: "Transform",
   align: "Align",
@@ -73,7 +75,7 @@ export const DEFAULT_LAYOUT: DockLayout = {
     ["components", "anchors"],
     ["background"],
     ["glyph"],
-    ["font", "metrics"],
+    ["font", "metrics", "kerning"],
   ],
   active: [],
   hidden: [],

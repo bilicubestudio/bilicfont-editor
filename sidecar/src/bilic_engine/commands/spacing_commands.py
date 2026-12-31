@@ -177,6 +177,19 @@ class Kerner:
             self._classes[sub] = (fmap, smap, list(offsets), len(second))
         return self._classes[sub]
 
+    def source(self, left: str, right: str) -> str | None:
+        """The subtable whose value the shaper uses for this pair, or None when nothing covers it."""
+        if left not in self.font:
+            return None
+        glyph = self.font[left]
+        for sub, is_class in self.subtables:
+            if not is_class:
+                if any(e[1] == "Pair" and e[2] == right for e in glyph.getPosSub(sub)):
+                    return sub
+            elif left in self._class_maps(sub)[0]:
+                return sub
+        return None
+
     def value(self, left: str, right: str) -> int:
         if left not in self.font:
             return 0
@@ -199,13 +212,14 @@ class Kerner:
     "font.kerning", "Kerning pairs from pair subtables (optionally only pairs that involve one glyph), "
     "plus a summary of class-based kerning",
     fontId=Param(str), glyph=Param(str, False, "only pairs where this glyph is left or right"),
-    limit=Param(int, False, "maximum pairs to return, default 2000"),
+    limit=Param(int, False, "maximum pairs to return, default 5000"),
 )
 def font_kerning(session: Session, fontId: str, glyph: str | None = None, limit: int | None = None) -> dict[str, Any]:
     font = session.get(fontId).font
-    limit = limit or 2000
+    limit = limit or 5000
     subtables = _kern_subtables(font)
     pair_subs = [s for s, is_class in subtables if not is_class]
+    kerner = Kerner(font)
     pairs: list[dict[str, Any]] = []
     total = 0
     for g in font.glyphs():
@@ -215,7 +229,15 @@ def font_kerning(session: Session, fontId: str, glyph: str | None = None, limit:
                     continue
                 total += 1
                 if len(pairs) < limit:
-                    pairs.append({"left": g.glyphname, "right": right, "value": value, "subtable": sub})
+                    other = font[right] if right in font else None
+                    pairs.append({
+                        "left": g.glyphname, "right": right, "value": value, "subtable": sub,
+                        "leftUnicode": g.unicode if g.unicode >= 0 else None,
+                        "rightUnicode": other.unicode if other is not None and other.unicode >= 0 else None,
+                        # A pair an earlier subtable also covers never reaches the shaper.
+                        "active": kerner.value(g.glyphname, right) == value and kerner.source(g.glyphname, right) == sub,
+                        "missing": other is None,
+                    })
     classes = []
     for sub, is_class in subtables:
         if is_class:
@@ -236,7 +258,10 @@ def kerning_set(session: Session, fontId: str, left: str, right: str, value: int
     _glyph(entry, right)
     if abs(value) > 10 * font.em:
         raise EngineError("kerning value is out of range", "invalid_params")
-    sub = _edit_subtable(font)
+    # Change the pair where it already is (an imported font may keep pairs in several subtables); new pairs go
+    # to the subtable for edits.
+    sub = next((s for s, is_class in _kern_subtables(font) if not is_class and right in _pairs_of(font[left], s)), None)
+    sub = sub or _edit_subtable(font)
     old = _pairs_of(font[left], sub).get(right)
 
     def set_value(v: int | None) -> Callable[[], None]:
@@ -252,6 +277,49 @@ def kerning_set(session: Session, fontId: str, left: str, right: str, value: int
     set_value(value)()
     _commit(session, entry, f"Kern {left} {right}", [left], set_value(old), set_value(value))
     return {"left": left, "right": right, "value": Kerner(font).value(left, right), "history": entry.history()}
+
+
+@command(
+    "kerning.remove", "Remove kerning pairs (each from its own subtable, or from every pair subtable)", mutates=True,
+    fontId=Param(str),
+    pairs=Param(list, True, "[{left, right, subtable?}]"),
+)
+def kerning_remove(session: Session, fontId: str, pairs: list) -> dict[str, Any]:
+    entry = session.get(fontId)
+    font = entry.font
+    pair_subs = [s for s, is_class in _kern_subtables(font) if not is_class]
+    # Before: every (left glyph, subtable) the removal touches, with all its pairs, for undo.
+    before: dict[tuple[str, str], dict[str, int]] = {}
+    drop: dict[tuple[str, str], set[str]] = {}
+    for p in pairs:
+        if not isinstance(p, dict) or not isinstance(p.get("left"), str) or not isinstance(p.get("right"), str):
+            raise EngineError("each pair needs left and right", "invalid_params")
+        left, right = p["left"], p["right"]
+        if left not in font:
+            continue
+        subs = [p["subtable"]] if isinstance(p.get("subtable"), str) else pair_subs
+        for sub in subs:
+            if sub not in pair_subs:
+                continue
+            current = _pairs_of(font[left], sub)
+            if right in current:
+                before.setdefault((left, sub), current)
+                drop.setdefault((left, sub), set()).add(right)
+    if not drop:
+        return {"removed": 0, "history": entry.history()}
+
+    def apply(state: dict[tuple[str, str], dict[str, int]]) -> Callable[[], None]:
+        def run() -> None:
+            for (left, sub), values in state.items():
+                _write_pairs(font[left], sub, values)
+        return run
+
+    after = {k: {r: v for r, v in before[k].items() if r not in drop[k]} for k in drop}
+    apply(after)()
+    count = sum(len(v) for v in drop.values())
+    lefts = sorted({left for left, _ in drop})
+    _commit(session, entry, f"Remove {count} kerning pair{'s' if count != 1 else ''}", lefts, apply(before), apply(after))
+    return {"removed": count, "history": entry.history()}
 
 
 # -- preview ---------------------------------------------------------------------

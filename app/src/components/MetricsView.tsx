@@ -3,13 +3,15 @@ import { engine, type Preview } from "../engine";
 import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import TextLine from "./TextLine";
+import { useMetricsText } from "../metricsText";
 
 const STRINGS = ["HOHOH nonon", "HAHVHAVAH", "nnannbnncnn", "/H/O/H/O", "Typography Kerning", "AVAWATAYLTLY"];
 
 /** Spacing and kerning on a line of text: sidebearings under each glyph, kerning between pairs. */
 export default function MetricsView({ doc }: { doc: OpenDoc }) {
   const fontId = doc.summary.id;
-  const [text, setText] = useState(() => localStorage.getItem("bilicfont.metricsText") ?? STRINGS[0]);
+  const text = useMetricsText((s) => s.text);
+  const setText = useMetricsText((s) => s.setText);
   const [size, setSize] = useState(160);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -20,7 +22,6 @@ export default function MetricsView({ doc }: { doc: OpenDoc }) {
   const run = useApp((s) => s.run);
 
   useEffect(() => {
-    localStorage.setItem("bilicfont.metricsText", text);
     const line = text.replace(/\n/g, " ");
     const t = setTimeout(() => {
       engine

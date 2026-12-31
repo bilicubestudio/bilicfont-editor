@@ -189,3 +189,7 @@ While the glyph has open paths or stroke skeletons, Stroke mode is on, or the Pe
 ### Width tool (Shift+W)
 
 Drag across an open path to set the stroke width there: on an anchor, or anywhere along the path (an anchor is added). Between width points the width changes smoothly along the path; an end without one takes the bar's stroke **Weight**. Alt+click a width point to remove it. Widths are kept in the font file (as point names), so they survive saving and undo. A path with width points is stroked with a round pen; **Expand** turns it into a smooth closed outline. The outline is the edge of everything the pen sweeps, so a curve much tighter than the stroke still comes out clean, both in the preview and after Expand; where the stroke closes off a gap (say between the legs of an arch) that gap becomes a counter.
+
+### Kerning panel
+
+The **Kerning** panel (next to Font and Metrics in the dock) lists every kerning pair of the font with its value. Filter by glyph name or character: one word matches either side (`A`, `acute`), two words match left then right (`T o`). Sort by left, right or value; **±100+** keeps only large pairs. Change a value in the table, select pairs (Ctrl+click for several) and press Delete to remove them; both are one undo step. Double-click a pair to show it in the Metrics view between control glyphs (`HHAVHH`, `HHTonn`). A struck-through pair is covered by an earlier pair in the font, so its value never applies (M14 ✅).
