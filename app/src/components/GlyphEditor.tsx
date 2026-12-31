@@ -21,7 +21,7 @@ import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
-import { clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { averagePoints, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp } from "../engine";
@@ -639,6 +639,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         const ci = [...selectedContours(sel)].find((i) => next[i] !== contours[i]);
         if (ci !== undefined) setSel(new Set([key(ci, 0)]));
         return commit(next, "Make first");
+      }
+      case "path.average":
+      case "path.averageH":
+      case "path.averageV": {
+        const axis = action === "path.averageH" ? "horizontal" : action === "path.averageV" ? "vertical" : "both";
+        const next = averagePoints(contours, sel, axis);
+        if (!next) {
+          useApp.setState({ error: "To average, select two or more points (Direct Selection, A)." });
+          return;
+        }
+        return commit(next, "Average points");
       }
       case "transform.rotate":
       case "transform.scale":

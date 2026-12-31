@@ -483,6 +483,40 @@ export function makeFirst(contours: Contour[], sel: Set<PointKey>): Contour[] | 
   return changed ? next : null;
 }
 
+export type AverageAxis = "both" | "horizontal" | "vertical";
+
+/**
+ * Average points: the picked anchors move to their mean position, carrying their handles. "horizontal" lines them up
+ * on one y (a horizontal row), "vertical" on one x (a vertical column), "both" stacks them on one spot. With no anchor
+ * picked, picked handles are averaged instead. Returns null when fewer than two points are picked.
+ */
+export function averagePoints(contours: Contour[], sel: Set<PointKey>, axis: AverageAxis): Contour[] | null {
+  const picked = [...sel].filter((k) => {
+    const [ci, pi] = parseKey(k);
+    return !!contours[ci]?.points[pi];
+  });
+  const anchors = picked.filter((k) => {
+    const [ci, pi] = parseKey(k);
+    return isOn(contours[ci].points[pi]);
+  });
+  const use = anchors.length ? anchors : picked;
+  if (use.length < 2) return null;
+  const pts = use.map((k) => {
+    const [ci, pi] = parseKey(k);
+    return contours[ci].points[pi];
+  });
+  const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+  const my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+  let next = contours;
+  for (const [i, k] of use.entries()) {
+    const p = pts[i];
+    const dx = axis === "horizontal" ? 0 : Math.round(mx) - p.x;
+    const dy = axis === "vertical" ? 0 : Math.round(my) - p.y;
+    if (dx || dy) next = moveSelection(next, new Set([k]), dx, dy);
+  }
+  return next;
+}
+
 export function contourKeys(contours: Contour[], indices: Iterable<number>): Set<PointKey> {
   const out = new Set<PointKey>();
   for (const ci of indices) contours[ci]?.points.forEach((_, pi) => out.add(key(ci, pi)));

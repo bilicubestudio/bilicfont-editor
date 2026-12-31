@@ -51,6 +51,9 @@ export type ActionId =
   | "path.removeAnchors"
   | "path.cutAtAnchors"
   | "path.makeFirst"
+  | "path.average"
+  | "path.averageH"
+  | "path.averageV"
   | "edit.deselect"
   | "edit.invert"
   | "edit.selectContour"
@@ -112,6 +115,9 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "path.cutAtAnchors": [],
   "view.handles": [],
   "path.makeFirst": [],
+  "path.average": ["Ctrl+Alt+j"],
+  "path.averageH": [],
+  "path.averageV": [],
   "edit.deselect": ["Ctrl+Shift+a"],
   "edit.invert": [],
   "edit.selectContour": [],

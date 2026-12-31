@@ -145,6 +145,15 @@ function useMenus(): Menu[] {
         { label: "Harmonize", shortcut: label("path.harmonize"), run: act("path.harmonize"), disabled: !editing },
         "sep",
         { label: "Make first", shortcut: label("path.makeFirst"), run: act("path.makeFirst"), disabled: !editing },
+        {
+          label: "Average points",
+          disabled: !editing,
+          sub: [
+            { label: "Both", shortcut: label("path.average"), run: act("path.average"), disabled: !editing },
+            { label: "Horizontal (one row)", shortcut: label("path.averageH"), run: act("path.averageH"), disabled: !editing },
+            { label: "Vertical (one column)", shortcut: label("path.averageV"), run: act("path.averageV"), disabled: !editing },
+          ],
+        },
         "sep",
         { label: "Join", shortcut: label("path.join"), run: act("path.join"), disabled: !editing },
         { label: "Cut at selected anchors", shortcut: label("path.cutAtAnchors"), run: act("path.cutAtAnchors"), disabled: !editing },

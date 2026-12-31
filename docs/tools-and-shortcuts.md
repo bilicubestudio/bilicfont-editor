@@ -62,6 +62,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Advance width: drag the small diamond under the foot of the right-hand line with the selection tools (the pointer shows ↔). The line itself can't be grabbed, so clicks near the right of a glyph don't move it; Advance in the editor bar and the Metrics panel set it exactly | canvas | M2, handle M13 |
 | Actual size (1 unit = 1 pixel) | `Ctrl+1` | M8 ✅ |
 | Join two end points | `Ctrl+J` | M8 ✅ |
+| Average points (both; Point › Average points also has one row or one column) | `Ctrl+Alt+J` | M13 ✅ |
 | Transform panel: X, Y, W, H, rotate, flip | panel | M8 ✅ |
 | Point panel (one point selected): exact X and Y, Corner or Smooth. An on-curve point takes its handles along; a handle keeps a smooth point smooth | panel | M9 ✅ |
 | Pathfinder: Unite, Minus Front, Intersect, Exclude | panel | M8 ✅ |
