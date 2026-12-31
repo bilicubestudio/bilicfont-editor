@@ -170,6 +170,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const tunniOn = useEditorBus((s) => s.tunni);
   const combOn = useEditorBus((s) => s.comb);
   const preview = useEditorBus((s) => s.preview);
+  const boundingBox = useEditorBus((s) => s.boundingBox);
   const strokeMode = useEditorBus((s) => s.strokeMode);
   const [combScale, setCombScale] = useState(() => Number(localStorage.getItem("bilic.combScale")) || 1);
   const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
@@ -566,6 +567,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "view.tunni": return useEditorBus.getState().toggleTunni();
       case "view.comb": return useEditorBus.getState().toggleComb();
       case "view.preview": return useEditorBus.getState().togglePreview();
+      case "view.boundingBox": return useEditorBus.getState().toggleBoundingBox();
       case "view.handles": return showHandles(!handlesShown);
       case "path.removeAnchors": {
         const next = removeAnchors(contours, sel);
@@ -650,10 +652,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   const effTool: Tool =
     drag && dragTool.current ? dragTool.current : ctrlDown && PEN_TOOLS.has(tool) ? "direct" : tool;
+  // The Selection tool shows a bounding box to resize and rotate by, unless View → Bounding box is off (Ctrl+Shift+B).
+  const boxShown = effTool === "selection" && boundingBox && !preview && !!selBox && selBox[2] - selBox[0] + (selBox[3] - selBox[1]) > 0;
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, preview, refPoint, guides, regionAt, regionsAlong
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown
     });
   });
 
@@ -1271,6 +1275,13 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const grab = hitTransformBox(selBox, toScreenPt, hover.sx, hover.sy, HIT);
     return grab?.kind === "handle" ? handleCursor(grab.handle) : grab?.kind === "rotate" ? "alias" : grab?.kind === "inside" ? "move" : "default";
   };
+  // The Selection tool's bounding box: its handles resize, just outside a corner rotates; elsewhere the usual arrow.
+  const selectionCursor = () => {
+    if (drag?.kind === "transform") return drag.handle ? handleCursor(drag.handle) : "grabbing";
+    if (!boxShown || !selBox || !hover || drag) return cur.selection;
+    const grab = hitTransformBox(selBox, toScreenPt, hover.sx, hover.sy, HIT);
+    return grab?.kind === "handle" ? handleCursor(grab.handle) : grab?.kind === "rotate" ? "alias" : cur.selection;
+  };
   const guideCursor = (): string | null => {
     if (!view || !hover) return null;
     if (drag?.kind === "width") return "ew-resize";
@@ -1303,7 +1314,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     (drag?.kind === "pan" ? "grabbing"
     : spaceDown || effTool === "hand" ? "grab"
     : effTool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
-    : effTool === "selection" ? cur.selection
+    : effTool === "selection" ? selectionCursor()
     : effTool === "direct" ? cur.direct
     : effTool === "pen" ? penBadgeCursor()
     : effTool === "addAnchor" ? cur.pen("plus")
@@ -1322,7 +1333,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);

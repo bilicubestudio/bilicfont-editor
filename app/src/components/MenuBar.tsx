@@ -69,6 +69,8 @@ function useMenus(): Menu[] {
   const toggleComb = useEditorBus((s) => s.toggleComb);
   const glyphPreview = useEditorBus((s) => s.preview);
   const toggleGlyphPreview = useEditorBus((s) => s.togglePreview);
+  const boundingBox = useEditorBus((s) => s.boundingBox);
+  const toggleBoundingBox = useEditorBus((s) => s.toggleBoundingBox);
   const tool = useEditorBus((s) => s.tool);
   const canPathfind = useEditorBus((s) => s.canPathfind);
   const hasContours = useEditorBus((s) => s.hasContours);
@@ -138,6 +140,7 @@ function useMenus(): Menu[] {
         { label: "Tunni lines", shortcut: label("view.tunni"), run: toggleTunni, checked: tunni },
         { label: "Curvature comb", shortcut: label("view.comb"), run: toggleComb, checked: comb },
         { label: "Glyph preview", shortcut: label("view.preview"), run: toggleGlyphPreview, checked: glyphPreview, disabled: !editorOpen },
+        { label: "Bounding box", shortcut: label("view.boundingBox"), run: toggleBoundingBox, checked: boundingBox },
         "sep",
         ...FONT_VIEWS.map(([id, name]): Item => ({
           label: name,

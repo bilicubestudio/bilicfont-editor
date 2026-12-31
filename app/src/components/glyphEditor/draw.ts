@@ -70,6 +70,8 @@ export interface DrawState {
   strokePreview: Contour[];
   /** The stroke width from the editor bar: what ends without a width point get. */
   strokeWidth: number;
+  /** The Selection tool's bounding box with handles is shown. */
+  boxOn?: boolean;
   combOn: boolean;
   combScale: number;
   /** Preview: the glyph solid in ink, metrics faint, no points, handles or other editing marks. */
@@ -82,7 +84,7 @@ export interface DrawState {
 
 export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) {
   const {
-    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong
+    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong, boxOn
   } = s;
   if (!canvas || !view || !size.w) return;
   const dpr = window.devicePixelRatio || 1;
@@ -535,11 +537,11 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
 
   // Free Transform box, or the reference point of Rotate, Reflect and Scale.
   const box = sel.size ? selectionBounds(contours, sel) : null;
-  if (box && TRANSFORM_TOOLS.has(tool)) {
+  if (box && (TRANSFORM_TOOLS.has(tool) || boxOn)) {
     ctx.strokeStyle = c.select;
     ctx.lineWidth = 1;
     ctx.strokeRect(Math.round(X(box[0])) + 0.5, Math.round(Y(box[3])) + 0.5, Math.round((box[2] - box[0]) * scale), Math.round((box[3] - box[1]) * scale));
-    if (tool === "freeTransform") {
+    if (tool === "freeTransform" || boxOn) {
       for (const h of BOX_HANDLES) {
         const p = handlePoint(box, h);
         ctx.fillStyle = c.canvas;

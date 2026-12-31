@@ -70,6 +70,7 @@ export interface MouseContext {
   zoomAt: (k: number, cx?: number, cy?: number) => void;
   hitPoint: (sx: number, sy: number) => [number, number] | null;
   hitContour: (sx: number, sy: number) => number | null;
+  boxShown: boolean;
   anchorAt: (sx: number, sy: number) => number | null;
   componentAt: (sx: number, sy: number) => number | null;
   tunniAt: (sx: number, sy: number) => { ci: number; seg: Cubic } | null;
@@ -91,7 +92,7 @@ export interface MouseContext {
 
 export function createMouseHandlers(ctx: MouseContext) {
   const {
-    anchorAt, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
   } = ctx;
 
   // The reference point snaps to the selection box's corners, edge middles and centre, and to the outline's anchors.
@@ -301,6 +302,20 @@ const onMouseDown = (e: React.MouseEvent) => {
       }
       const op: TransformOp = tool === "scale" ? "scaleTool" : tool === "rotate" ? "rotate" : "reflect";
       setDrag({ kind: "transform", op, handle: null, box: selBox, origin: refPoint ?? boxCenter(selBox), from: f, base: contours, moved: false });
+      return;
+    }
+  }
+
+  // Selection tool: the bounding box's handles resize (Shift keeps proportions, Alt from the center), and just
+  // outside a corner rotates. Inside the box, clicks pick and move as usual.
+  if (tool === "selection" && boxShown && selBox) {
+    const grab = hitTransformBox(selBox, toScreenPt, sx, sy, HIT);
+    if (grab?.kind === "handle") {
+      setDrag({ kind: "transform", op: "scale", handle: grab.handle, box: selBox, origin: f, from: f, base: contours, moved: false });
+      return;
+    }
+    if (grab?.kind === "rotate" && (hit ? null : hitContour(sx, sy)) == null) {
+      setDrag({ kind: "transform", op: "rotate", handle: null, box: selBox, origin: boxCenter(selBox), from: f, base: contours, moved: false });
       return;
     }
   }
