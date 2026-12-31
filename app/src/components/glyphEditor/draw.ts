@@ -12,7 +12,7 @@ import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
 import { WIDTH_HANDLE_HALF, widthHandleAt } from "../../editor/widthHandle";
 import { CORNER_WIDGET_OFFSET, cornerWidgets, widgetAnchor } from "../../editor/corners";
 import { widthMarks } from "../../editor/widthStroke";
-import { fills, isSkeleton } from "../../editor/stroke";
+import { fills, isPlain, isSkeleton } from "../../editor/stroke";
 
 /**
  * On-canvas point markers, in CSS pixels: anchors one size (selected ones a little bigger), handles smaller; points
@@ -268,10 +268,10 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.stroke();
   }
 
-  // The outline: only closed contours are filled, so an open path shows as a line and is not mistaken for a shape.
-  // A stroke skeleton (closed, in Stroke mode) is not filled either: it is drawn dashed, over its stroke.
+  // The outline: closed shapes are filled, and so is a plain open path (drawn in Shape mode), as if closed, while it
+  // stays open. A stroked open path shows as a line over its stroke; a stroke skeleton is drawn dashed.
   ctx.beginPath();
-  contours.forEach((ct) => fills(ct) && traceContour(ctx, ct, tx));
+  contours.forEach((ct) => (fills(ct) || isPlain(ct)) && traceContour(ctx, ct, tx));
   ctx.fillStyle = c.fill;
   ctx.fill("nonzero");
   ctx.beginPath();

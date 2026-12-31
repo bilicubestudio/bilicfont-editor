@@ -1,7 +1,7 @@
 import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
-import { fills, isStroked, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
+import { fills, isPlain, isStroked, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
 import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
@@ -388,7 +388,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       for (let ci = contours.length - 1; ci >= 0; ci--) {
         const path = new Path2D();
         traceContour(path, contours[ci], tx);
-        if (ctx.isPointInStroke(path, sx, sy) || (fills(contours[ci]) && ctx.isPointInPath(path, sx, sy, "nonzero"))) return ci;
+        if (ctx.isPointInStroke(path, sx, sy) || ((fills(contours[ci]) || isPlain(contours[ci])) && ctx.isPointInPath(path, sx, sy, "nonzero"))) return ci;
       }
       return null;
     },
