@@ -403,6 +403,10 @@ const onMouseDown = (e: React.MouseEvent) => {
       at = snapAt(f, new Set(), contours);
     }
     const r = penAdd(contours, pen, at.x, at.y);
+    // A path begun in Shape mode is a plain line; in Stroke mode it is stroked.
+    if (pen.contour < 0 && !useEditorBus.getState().strokeMode) {
+      r.contours = r.contours.map((c, ci) => (ci === r.pen.contour ? { ...c, stroke: false } : c));
+    }
     setContours(r.contours);
     setPen(r.pen);
     setSel(new Set([key(r.pen.contour, r.contours[r.pen.contour].points.length - 1)]));
@@ -686,7 +690,8 @@ const onMouseUp = (e: React.MouseEvent) => {
     if (drawn && view) {
       // Starting or ending on an end of an open path carries that path on instead of drawing a new one.
       const joined = continueStroke(contours, drawn, HIT / view.scale);
-      const next = joined ? joined.contours : [...contours, drawn];
+      const plain = !useEditorBus.getState().strokeMode && !drawn.closed;
+      const next = joined ? joined.contours : [...contours, plain ? { ...drawn, stroke: false } : drawn];
       setSel(contourKeys(next, [joined ? joined.index : contours.length]));
       commit(next, joined ? "Continue path with pencil" : "Draw with pencil");
     }

@@ -24,9 +24,20 @@ test("Shift+X swaps the picked closed contours, all the way the first goes", () 
   assert.deepEqual(mixed.map((c) => c.stroke), [true, true]);
 });
 
-test("with no closed contour picked there is nothing to swap", () => {
-  assert.equal(toggleSkeletons([sq, open], [1]), null);
+test("with nothing picked there is nothing to swap", () => {
   assert.equal(toggleSkeletons([sq], []), null);
+});
+
+test("an open path swaps between a stroked path and a plain line", async () => {
+  const { isStroked, openPaths, skeletonState } = await import("../src/editor/stroke.ts");
+  const plain = toggleSkeletons([sq, open], [1])!;
+  assert.equal(plain[1].stroke, false, "a stroked open path becomes plain");
+  assert.equal(isStroked(plain[1]), false);
+  assert.deepEqual(openPaths(plain), [], "a plain path gets no stroke");
+  assert.equal(skeletonState(plain, [1]), "shape");
+  const back = toggleSkeletons(plain, [1])!;
+  assert.equal("stroke" in back[1], false, "and back to a stroked path");
+  assert.deepEqual(openPaths(back), [1]);
 });
 
 test("a skeleton stays a skeleton when its points are edited", async () => {

@@ -60,3 +60,19 @@ def test_round_start_round_trips(session, tmp_path):
     call(session, "font.save", fontId=fid, path=path)
     g2 = call(session, "glyph.get", fontId=call(session, "font.open", path=path)["id"], name="D")
     assert marks(g2) == marks(g)
+
+
+
+def test_plain_open_path_round_trips(session, tmp_path):
+    """An open path drawn in Shape mode stays plain ("pl"); other open paths stay stroked."""
+    fid = call(session, "font.new")["id"]
+    call(session, "font.addGlyphs", fontId=fid, unicodes=[68])
+    plain = {"closed": False, "stroke": False, "points": [{"x": 0, "y": 0, "type": "line"}, {"x": 100, "y": 100, "type": "line"}]}
+    stroked = {"closed": False, "points": [{"x": 0, "y": 200, "type": "line"}, {"x": 100, "y": 300, "type": "line"}]}
+    g = call(session, "glyph.setOutline", fontId=fid, name="D", contours=[plain, stroked])
+    assert [c.get("stroke") for c in g["contours"]] == [False, None]
+    path = str(tmp_path / "pl.sfd")
+    call(session, "font.save", fontId=fid, path=path)
+    fid2 = call(session, "font.open", path=path)["id"]
+    g2 = call(session, "glyph.get", fontId=fid2, name="D")
+    assert [c.get("stroke") for c in g2["contours"]] == [False, None]

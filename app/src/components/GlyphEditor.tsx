@@ -1,7 +1,7 @@
 import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
-import { fills, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
+import { fills, isStroked, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
 import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
@@ -701,7 +701,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const strokeShown: boolean =
     tool === "width" ||
     pickedContours.some((i) => openIdx.includes(i)) ||
-    (!pickedContours.length && (strokeMode || tool === "pencil" || penOpen));
+    (!pickedContours.length && (strokeMode || (penOpen && isStroked(contours[pen.contour]))));
   const strokeAsk = useRef(0);
   useEffect(() => {
     const ask = ++strokeAsk.current;

@@ -78,6 +78,8 @@ def contour_to_dict(contour) -> dict[str, Any]:
     result: dict[str, Any] = {"closed": closed, "points": out}
     if closed and is_skeleton(contour):
         result["stroke"] = True
+    elif not closed and any(PLAIN in _name_tags(p) for p in contour if p.on_curve):
+        result["stroke"] = False
     return result
 
 
@@ -86,6 +88,7 @@ WIDTH_PREFIX = "w:"  # Width tool: the stroke width at this point ("w:40")
 CORNER_JOIN = "cj"  # Round corners: two rounded corners meet here, and both stay re-editable
 ROUND_START = "rc"  # Round corners: a rounded corner's curve starts here, so it stays re-editable
 SKELETON = "sk"  # On the first on-curve point of a closed contour: it is a stroke skeleton, not an outline
+PLAIN = "pl"  # On the first on-curve point of an open path: a plain path (drawn in Shape mode), not stroked
 
 
 def is_skeleton(contour) -> bool:
@@ -335,6 +338,7 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
     contour = ff.contour()
     contour.is_quadratic = source_quadratic
     skeleton = closed and cd.get("stroke") is True
+    plain = not closed and cd.get("stroke") is False
     for p in points:
         pt = ff.point(p["x"], p["y"], "type" in p)
         if "type" in p:
@@ -342,6 +346,9 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
             if skeleton:
                 tags.append(SKELETON)
                 skeleton = False
+            if plain:
+                tags.append(PLAIN)
+                plain = False
             w = p.get("w")
             if isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0:
                 tags.append(f"{WIDTH_PREFIX}{_num(round(float(w), 2))}")
