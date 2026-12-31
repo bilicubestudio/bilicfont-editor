@@ -77,7 +77,7 @@
   --error-ink: #f0b4b4;
   --error-rule: #5c3030;
   --ok: #4fbf6f;
-  --glyph-fill: rgba(230, 230, 230, 0.10);
+  --glyph-fill: rgba(72, 124, 214, 0.22); /* translucent blue, so shapes stand apart from the grey guides */
   --guideline: #e0609a;
   --reference: rgba(230, 230, 230, 0.25);
   color-scheme: dark;
