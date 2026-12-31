@@ -3,6 +3,7 @@
 
 import { ask } from "@tauri-apps/plugin-dialog";
 import { engine, EngineError } from "./engine";
+import { contoursToSvg, isOwnSvg, placePasted } from "./editor/clipboard";
 import { useApp, type OpenDoc } from "./store";
 
 import { formatUnicode } from "./glyphNames";
@@ -21,18 +22,31 @@ export function targetGlyph(): string | null {
   return doc.editing ?? useApp.getState().selectedGlyph;
 }
 
+/** The glyphs the Glyph menu acts on together: the one being edited, else every glyph selected in the grid. */
+export function targetGlyphs(): string[] {
+  const doc = activeDoc();
+  if (!doc) return [];
+  if (doc.editing) return [doc.editing];
+  const { selection, selectedGlyph } = useApp.getState();
+  return selection.length ? selection : selectedGlyph ? [selectedGlyph] : [];
+}
+
 /** Point the selection and the open editor at a glyph's new name, or away from a glyph that is gone. */
 function follow(fontId: string, from: string, to: string | null) {
+  const swap = (n: string | null) => (n === from ? to : n);
   useApp.setState((s) => {
     const doc = s.docs[fontId];
     if (!doc) return s;
-    const editing = doc.editing === from ? to : doc.editing;
     return {
-      selectedGlyph: s.selectedGlyph === from ? to : s.selectedGlyph,
-      docs: { ...s.docs, [fontId]: { ...doc, editing } },
+      selectedGlyph: swap(s.selectedGlyph),
+      selectionAnchor: swap(s.selectionAnchor),
+      selection: s.selection.flatMap((n) => (n === from ? (to ? [to] : []) : [n])),
+      docs: { ...s.docs, [fontId]: { ...doc, editing: swap(doc.editing) } },
     };
   });
 }
+
+const several = (names: string[]) => (names.length === 1 ? names[0] : `${names.length} glyphs`);
 
 async function apply<T extends { history: unknown }>(label: string, task: () => Promise<T>): Promise<T | undefined> {
   const { run, setHistory } = useApp.getState();
@@ -84,37 +98,105 @@ export async function setGlyphUnicode(name: string, unicode: number | null): Pro
   }
 }
 
-export async function duplicateGlyph(name = targetGlyph()): Promise<void> {
+/** Duplicate the glyphs in one undo step; the copies become the selection. */
+export async function duplicateGlyphs(names = targetGlyphs()): Promise<void> {
   const doc = activeDoc();
-  if (!doc || !name) return;
-  const res = await apply("Duplicating", () => engine.duplicateGlyph(doc.summary.id, name));
-  if (res) useApp.getState().selectGlyph(res.name);
+  if (!doc || !names.length) return;
+  const res = await apply("Duplicating", () => engine.duplicateGlyphs(doc.summary.id, names));
+  if (res) useApp.getState().setGridSelection({ selection: res.names, primary: res.names[res.names.length - 1], anchor: res.names[0] });
 }
 
-/** Delete a glyph. If others use it as a component, offer to decompose those first. Undo brings it all back. */
-export async function deleteGlyph(name = targetGlyph()): Promise<void> {
+/** Delete glyphs. If others use them as components, offer to decompose those first. Undo brings it all back. */
+export async function deleteGlyphs(names = targetGlyphs()): Promise<void> {
   const doc = activeDoc();
-  if (!doc || !name) return;
+  if (!doc || !names.length) return;
   const id = doc.summary.id;
   const { run, setHistory } = useApp.getState();
   await run("Deleting", async () => {
     let res;
     try {
-      res = await engine.deleteGlyphs(id, [name]);
+      res = await engine.deleteGlyphs(id, names);
     } catch (err) {
       if (!(err instanceof EngineError) || err.code !== "glyph_in_use") throw err;
-      const users = ((err.data as { usedBy?: Record<string, string[]> } | null)?.usedBy?.[name] ?? []).join(", ");
-      const go = await ask(`${name} is used as a component in ${users}. Turn those components into outlines, then delete ${name}?`, {
+      const usedBy = (err.data as { usedBy?: Record<string, string[]> } | null)?.usedBy ?? {};
+      const lines = Object.entries(usedBy).map(([g, users]) => `${g} is used in ${users.join(", ")}.`).join("\n");
+      const go = await ask(`${lines}\nTurn those components into outlines, then delete ${several(names)}?`, {
         title: "Glyph in use",
         kind: "warning",
         okLabel: "Decompose and delete",
         cancelLabel: "Cancel",
       });
       if (!go) return;
-      res = await engine.deleteGlyphs(id, [name], true);
+      res = await engine.deleteGlyphs(id, names, true);
     }
     setHistory(id, res.history);
-    follow(id, name, null);
+    for (const n of names) follow(id, n, null);
+  });
+}
+
+/** Mark colours offered in the Glyph panel; any #rrggbb works through the engine. */
+export const MARK_COLORS = [
+  { name: "Red", value: "#e05a4f" },
+  { name: "Orange", value: "#ec9a3a" },
+  { name: "Yellow", value: "#e3c843" },
+  { name: "Green", value: "#5fb25a" },
+  { name: "Teal", value: "#3fb0a9" },
+  { name: "Blue", value: "#4f86d9" },
+  { name: "Purple", value: "#9a6bd1" },
+  { name: "Grey", value: "#9a9a9a" },
+] as const;
+
+export async function setMarkColor(color: string | null, names = targetGlyphs()): Promise<void> {
+  const doc = activeDoc();
+  if (!doc || !names.length) return;
+  await apply(color ? "Coloring" : "Clearing color", () => engine.setGlyphColor(doc.summary.id, names, color));
+}
+
+/** Copy a glyph's outline, components turned into contours, as SVG: it pastes into other glyphs and vector apps. */
+export async function copyGlyphOutline(name = targetGlyphs()[0]): Promise<string | null> {
+  const doc = activeDoc();
+  if (!doc || !name) return null;
+  const g = await engine.glyph(doc.summary.id, name);
+  const contours = [...g.contours, ...g.componentContours];
+  return contours.length ? contoursToSvg(contours) : null;
+}
+
+/** Copy the selected glyph's outline to the clipboard (the async API, so it works from the menu too). */
+export async function copyGlyphsToClipboard(name = targetGlyphs()[0]): Promise<void> {
+  const { run } = useApp.getState();
+  await run("Copying", async () => {
+    const svg = await copyGlyphOutline(name);
+    if (!svg) throw new Error(`${name} has no outline to copy.`);
+    await navigator.clipboard.writeText(svg);
+  });
+}
+
+/** Paste the clipboard's SVG into every selected glyph (from the menu). */
+export async function pasteClipboardIntoGlyphs(): Promise<void> {
+  let text: string;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch (err) {
+    useApp.setState({ error: `Could not read the clipboard: ${err instanceof Error ? err.message : String(err)}. Press Ctrl+V instead.` });
+    return;
+  }
+  await pasteIntoGlyphs(text);
+}
+
+/** Paste SVG into every selected glyph, replacing its outline and components; one undo step. */
+export async function pasteIntoGlyphs(text: string, names = targetGlyphs()): Promise<void> {
+  const doc = activeDoc();
+  if (!doc || !names.length) return;
+  const at = text.indexOf("<svg");
+  if (at < 0) {
+    useApp.setState({ error: "Nothing to paste: copy a glyph or shapes here, or copy SVG code in Illustrator or another vector app." });
+    return;
+  }
+  await apply(`Pasting into ${several(names)}`, async () => {
+    const quadratic = (await engine.layers(doc.summary.id)).find((l) => l.name === "Fore")?.quadratic ?? false;
+    const { contours } = await engine.svgToContours(text.slice(at), quadratic);
+    if (!contours.length) throw new Error("The SVG has no shapes to paste.");
+    return engine.pasteOutline(doc.summary.id, names, placePasted(contours, isOwnSvg(text)));
   });
 }
 

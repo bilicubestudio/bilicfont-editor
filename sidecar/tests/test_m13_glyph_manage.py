@@ -163,3 +163,49 @@ def test_delete_unknown_glyph(session, font):
     with pytest.raises(EngineError) as e:
         call(session, "glyph.delete", fontId=font, names=["nope"])
     assert e.value.code == "unknown_glyph"
+
+
+# -- M13.2: acting on several glyphs -------------------------------------------------
+
+def cells(session, fid):
+    return {g["name"]: g for g in call(session, "font.glyphs", fontId=fid, outlines=False)["glyphs"]}
+
+
+def test_mark_colors(session, font):
+    r = call(session, "glyph.setColor", fontId=font, names=["A", "B"], color="#E05050")
+    assert r["changed"] == ["A", "B"]
+    assert cells(session, font)["A"]["color"] == "#e05050" and cells(session, font)["B"]["color"] == "#e05050"
+    assert [g["color"] for g in cells(session, font).values() if g["unicode"] == 0x301] == [None]
+    call(session, "glyph.setColor", fontId=font, names=["A"])  # no colour clears it
+    assert cells(session, font)["A"]["color"] is None
+    undo(session, font)
+    assert cells(session, font)["A"]["color"] == "#e05050"
+    undo(session, font)
+    assert cells(session, font)["B"]["color"] is None
+    with pytest.raises(EngineError) as e:
+        call(session, "glyph.setColor", fontId=font, names=["A"], color="red")
+    assert e.value.code == "invalid_params"
+
+
+def test_duplicate_several_in_one_step(session, font):
+    r = call(session, "glyph.duplicate", fontId=font, names=["A", "B"])
+    assert r["names"] == ["A.001", "B.001"]
+    undo(session, font)
+    assert "A.001" not in names(session, font) and "B.001" not in names(session, font)
+
+
+def test_paste_outline_into_several_glyphs(session, font):
+    call(session, "glyph.create", fontId=font, name="Aacute", unicode=0xC1)
+    call(session, "glyph.addComponent", fontId=font, name="Aacute", glyph="A")
+    shape = [square(0, 0, 50, 50), square(100, 0, 150, 50)]
+    r = call(session, "glyph.pasteOutline", fontId=font, names=["B", "Aacute"], contours=shape)
+    assert r["names"] == ["B", "Aacute"]
+    for n in ("B", "Aacute"):
+        g = glyph(session, font, n)
+        assert len(g["contours"]) == 2 and g["components"] == []
+    undo(session, font)
+    assert glyph(session, font, "B")["contours"] == []
+    assert [c["glyph"] for c in glyph(session, font, "Aacute")["components"]] == ["A"]
+    # Adding keeps what is there.
+    call(session, "glyph.pasteOutline", fontId=font, names=["A"], contours=[square(200, 0, 250, 50)], replace=False)
+    assert len(glyph(session, font, "A")["contours"]) == 2

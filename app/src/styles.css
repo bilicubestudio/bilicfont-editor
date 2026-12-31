@@ -195,6 +195,27 @@ input {
 .glyph-cell.selected .glyph-caption { background: var(--select); color: var(--select-ink); border-bottom-color: var(--select); }
 .glyph-cell.selected .glyph-caption .char { color: var(--select-ink); }
 .glyph-cell.selected path { fill: var(--selected-glyph); }
+/* Mark colors: a light tint of the cell and a stripe at the caption's left edge. */
+.glyph-cell.marked { background: color-mix(in srgb, var(--mark) 16%, var(--canvas)); }
+.glyph-cell.marked:hover:not(:disabled) { background: color-mix(in srgb, var(--mark) 24%, var(--canvas)); }
+.glyph-cell.marked .glyph-caption { box-shadow: inset 4px 0 0 var(--mark); padding-left: 8px; }
+.glyph-cell.marked.selected { background: color-mix(in srgb, var(--mark) 16%, var(--select-soft)); }
+/* In a selection of several, the glyph clicked last (shown in the Glyph panel) has a ring. */
+.glyph-cell.primary { box-shadow: inset 0 0 0 2px var(--select); }
+.glyph-grid { user-select: none; }
+.mark-colors { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
+.mark-colors > span { color: var(--muted); margin-right: 4px; min-width: 48px; }
+.mark-colors .mark-swatch, .mark-colors .mark-swatch:hover:not(:disabled) {
+  width: 16px; height: 16px; padding: 0; border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--mark, transparent) 70%, var(--ink));
+  background: var(--mark);
+}
+.mark-colors .mark-swatch.none, .mark-colors .mark-swatch.none:hover:not(:disabled) { background: var(--canvas); border-color: var(--hair); position: relative; overflow: hidden; }
+.mark-swatch.none::after {
+  content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 1px;
+  background: var(--muted); transform: rotate(-45deg);
+}
+.mark-colors .mark-swatch[aria-pressed="true"] { outline: 2px solid var(--select); outline-offset: 1px; }
 .grid-empty { padding: 40px 24px; color: var(--muted); }
 
 /* Glyph editor ---------------------------------------------------------------- */

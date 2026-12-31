@@ -12,7 +12,7 @@ from typing import Any
 
 from ..model import decomposed_contours
 from .component_commands import _apply as _apply_parts, _state as _parts_state
-from .glyph_commands import DEFAULT_LAYER, _glyph, _layer_names, _snapshot, _write
+from .glyph_commands import DEFAULT_LAYER, _commit, _glyph, _layer_names, _snapshot, _write
 from .quality_commands import _replace_features, feature_code
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
@@ -149,36 +149,127 @@ def glyph_set_unicode(session: Session, fontId: str, name: str, unicode: int | N
     return {"name": name, "unicode": None if new < 0 else new, "changed": True, "history": entry.history()}
 
 
-def _free_copy_name(font, name: str) -> str:
+def _free_copy_name(font, name: str, taken: set[str] = frozenset()) -> str:
     for i in range(1, 1000):
         candidate = f"{name}.{i:03d}"
-        if candidate not in font:
+        if candidate not in font and candidate not in taken:
             return candidate
     raise EngineError(f"too many copies of '{name}'", "invalid_params")
 
 
 @command(
-    "glyph.duplicate", "Copy a glyph (outlines in every layer, components, anchors, width) under a new name, "
-    "without a Unicode value. Default name: name.001, name.002, ...", mutates=True,
-    fontId=Param(str), name=Param(str), newName=Param(str, False, "name for the copy"),
+    "glyph.duplicate", "Copy glyphs (outlines in every layer, components, anchors, width) under new names, "
+    "without a Unicode value, in one history step. Default names: name.001, name.002, ...", mutates=True,
+    fontId=Param(str), name=Param(str, False, "the glyph to copy"), names=Param(list, False, "several glyphs to copy"),
+    newName=Param(str, False, "name for the copy (one glyph only)"),
 )
-def glyph_duplicate(session: Session, fontId: str, name: str, newName: str | None = None) -> dict[str, Any]:
+def glyph_duplicate(session: Session, fontId: str, name: str | None = None, names: list | None = None,
+                    newName: str | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
     font = entry.font
-    _glyph(entry, name)
-    target = _check_name(entry, newName) if newName else _free_copy_name(font, name)
-    whole = _whole(font, name)
+    sources = _names_arg(entry, name, names)
+    if newName and len(sources) > 1:
+        raise EngineError("newName works with one glyph only", "invalid_params")
+    copies: list[tuple[str, dict[str, Any]]] = []
+    for src in sources:
+        target = _check_name(entry, newName) if newName else _free_copy_name(font, src, {t for t, _ in copies})
+        copies.append((target, {**_whole(font, src), "name": target, "unicode": -1, "altuni": None}))
 
     def create() -> None:
-        _rebuild(session, entry, {**whole, "name": target, "unicode": -1, "altuni": None})
+        for _, whole in copies:
+            _rebuild(session, entry, whole)
 
     def remove() -> None:
-        if target in font:
-            font.removeGlyph(target)
+        for target, _ in copies:
+            if target in font:
+                font.removeGlyph(target)
 
     create()
-    _record(session, entry, f"Duplicate {name}", [target], remove, create)
-    return {"name": target, "history": entry.history()}
+    targets = [t for t, _ in copies]
+    label = f"Duplicate {sources[0]}" if len(sources) == 1 else f"Duplicate {len(sources)} glyphs"
+    _record(session, entry, label, targets, remove, create)
+    return {"name": targets[0], "names": targets, "history": entry.history()}
+
+
+def _names_arg(entry: OpenFont, name: str | None, names: list | None) -> list[str]:
+    picked = list(names or []) + ([name] if name else [])
+    if not picked:
+        raise EngineError("name or names is required", "invalid_params")
+    seen: list[str] = []
+    for n in picked:
+        if not isinstance(n, str):
+            raise EngineError("names must be glyph names", "invalid_params")
+        _glyph(entry, n)
+        if n not in seen:
+            seen.append(n)
+    return seen
+
+
+# -- mark colours ------------------------------------------------------------------
+
+HEX = re.compile(r"^#([0-9A-Fa-f]{6})$")
+
+
+@command(
+    "glyph.setColor", "Give glyphs a mark colour (shown in the glyph grid, saved in the .sfd), or clear it",
+    mutates=True,
+    fontId=Param(str), names=Param(list, True, "glyph names"),
+    color=Param(str, False, "#rrggbb; leave out to clear"),
+)
+def glyph_set_color(session: Session, fontId: str, names: list, color: str | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    targets = _names_arg(entry, None, names)
+    if color is not None and not HEX.match(color):
+        raise EngineError("color must look like #e05050", "invalid_params")
+    value = int(color[1:], 16) if color else -2
+    before = {n: entry.font[n].color for n in targets}
+
+    def put(values: dict[str, int]):
+        def run() -> None:
+            for n, v in values.items():
+                entry.font[n].color = v
+        return run
+
+    after = {n: value for n in targets}
+    put(after)()
+    label = f"Color {targets[0]}" if len(targets) == 1 else f"Color {len(targets)} glyphs"
+    _commit(session, entry, label, targets, put(before), put(after))
+    return {"changed": targets, "color": color.lower() if color else None, "history": entry.history()}
+
+
+# -- paste an outline into several glyphs -------------------------------------------
+
+@command(
+    "glyph.pasteOutline", "Put the same contours into several glyphs in one history step. With replace (the "
+    "default) they replace each glyph's outline and components; otherwise they are added", mutates=True,
+    fontId=Param(str), names=Param(list, True, "glyph names"), contours=Param(list, True, "contours as glyph.get gives them"),
+    replace=Param(bool, False, "replace outlines and components, default true"),
+)
+def glyph_paste_outline(session: Session, fontId: str, names: list, contours: list, replace: bool = True) -> dict[str, Any]:
+    entry = session.get(fontId)
+    targets = _names_arg(entry, None, names)
+    before = {n: _parts_state(entry.font[n]) for n in targets}
+    try:
+        for n in targets:
+            kept = [] if replace else before[n]["outline"]["contours"]
+            _write(session, entry, n, DEFAULT_LAYER, kept + list(contours))
+            if replace:
+                entry.font[n].references = ()
+    except EngineError:
+        for n in targets:
+            _apply_parts(session, entry, n, before[n])
+        raise
+    after = {n: _parts_state(entry.font[n]) for n in targets}
+
+    def put(states: dict[str, dict[str, Any]]):
+        def run() -> None:
+            for n, st in states.items():
+                _apply_parts(session, entry, n, st)
+        return run
+
+    label = f"Paste into {targets[0]}" if len(targets) == 1 else f"Paste into {len(targets)} glyphs"
+    _commit(session, entry, label, targets, put(before), put(after))
+    return {"names": targets, "history": entry.history()}
 
 
 # -- delete ------------------------------------------------------------------------

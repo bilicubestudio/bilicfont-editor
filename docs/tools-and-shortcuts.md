@@ -78,7 +78,15 @@ The Glyph menu acts on the glyph being edited, or on the one selected in the gly
 | Duplicate | `Ctrl+D` in the grid | A copy named `name.001`, `name.002`, … with every layer, its components, anchors and width, without a Unicode value. | M13 ✅ |
 | Delete | `Delete` in the grid | One undo step brings it back, kerning included. A glyph used as a component elsewhere asks first: decompose those components into outlines, then delete, or cancel. | M13 ✅ |
 
-A Unicode value another glyph already has asks before moving it over; the other glyph is left without one. Engine commands for AI apps and the AI designer: `glyph.create`, `glyph.rename`, `glyph.setUnicode`, `glyph.duplicate`, `glyph.delete`.
+In the glyph grid, click a glyph to select it, Shift+click to select the run from the last clicked glyph, Ctrl+click to add or remove one, and drag across cells to select a run (with Ctrl, added to what was selected). Ctrl+A selects every glyph shown (after a search, only those), Esc clears the selection. Duplicate, Delete and mark colors act on every selected glyph, in one undo step.
+
+| In the grid | Key | What it does | Milestone |
+|---|---|---|---|
+| Copy outline | `Ctrl+C` | Copies the glyph clicked last, components turned into outlines, as SVG: it pastes into other glyphs, into the glyph editor and into vector apps. | M13 ✅ |
+| Paste into glyphs | `Ctrl+V` | Puts the copied shapes into every selected glyph, replacing their outlines and components. Shapes from vector apps land on the baseline at x 0. | M13 ✅ |
+| Mark color | Glyph panel | Tints glyphs in the grid to keep track of work (to draw, to check, done). Saved in the .sfd file. Glyph → Clear mark color removes it. | M13 ✅ |
+
+A Unicode value another glyph already has asks before moving it over; the other glyph is left without one. Engine commands for AI apps and the AI designer: `glyph.create`, `glyph.rename`, `glyph.setUnicode`, `glyph.duplicate`, `glyph.delete`, `glyph.setColor`, `glyph.pasteOutline`.
 
 ## Modifiers while dragging
 

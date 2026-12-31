@@ -31,6 +31,8 @@ export interface GlyphCell {
   unicode: number | null;
   width: number;
   hasComponents: boolean;
+  /** Mark colour, #rrggbb, or null. */
+  color: string | null;
   svgPath?: string;
 }
 
@@ -407,8 +409,12 @@ export const engine = {
     call<{ name: string; unicode: number | null; changed: boolean; history: History }>("glyph.setUnicode", {
       fontId, name, unicode: unicode ?? undefined, takeOver,
     }),
-  duplicateGlyph: (fontId: string, name: string, newName?: string) =>
-    call<{ name: string; history: History }>("glyph.duplicate", { fontId, name, newName }),
+  duplicateGlyphs: (fontId: string, names: string[]) =>
+    call<{ name: string; names: string[]; history: History }>("glyph.duplicate", { fontId, names }),
+  setGlyphColor: (fontId: string, names: string[], color: string | null) =>
+    call<{ changed: string[]; history: History }>("glyph.setColor", { fontId, names, color: color ?? undefined }),
+  pasteOutline: (fontId: string, names: string[], contours: Contour[], replace = true) =>
+    call<{ names: string[]; history: History }>("glyph.pasteOutline", { fontId, names, contours, replace }),
   deleteGlyphs: (fontId: string, names: string[], decompose = false) =>
     call<{ deleted: string[]; decomposed: string[]; history: History }>("glyph.delete", { fontId, names, decompose }),
   addGlyphs: (fontId: string, unicodes: number[]) =>

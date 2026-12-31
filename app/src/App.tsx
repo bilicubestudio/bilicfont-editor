@@ -14,7 +14,7 @@ import ValidationView from "./components/ValidationView";
 import ExportDialog from "./components/ExportDialog";
 import SaveWorkspaceDialog from "./dock/SaveWorkspaceDialog";
 import GlyphDialog from "./components/GlyphDialog";
-import { deleteGlyph, duplicateGlyph, openRenameGlyph } from "./glyphOps";
+import { deleteGlyphs, duplicateGlyphs, openRenameGlyph } from "./glyphOps";
 import DesignView from "./components/DesignView";
 import AiDialog from "./components/AiDialog";
 import AiPanel from "./components/AiPanel";
@@ -101,12 +101,12 @@ function useShortcuts() {
         }
         if (!doc.editing && doc.view === "glyphs" && (e.key === "Delete" || e.key === "Backspace") && plain) {
           e.preventDefault();
-          deleteGlyph();
+          deleteGlyphs();
           return;
         }
         if (!doc.editing && doc.view === "glyphs" && key === "d" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
           e.preventDefault();
-          duplicateGlyph();
+          duplicateGlyphs();
           return;
         }
       }
@@ -345,7 +345,7 @@ function EngineBanner() {
       await engine.restart();
       const info = await engine.info();
       setEngine("ready", null, info.fontforgeVersion);
-      useApp.setState({ docs: {}, order: [], activeId: null, selectedGlyph: null });
+      useApp.setState({ docs: {}, order: [], activeId: null, selectedGlyph: null, selection: [], selectionAnchor: null });
     } catch (err) {
       setEngine("down", err instanceof Error ? err.message : String(err));
     }
@@ -487,7 +487,6 @@ export default function App() {
   useEffect(() => startUpdateChecks(), []);
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));
   const selectedGlyph = useApp((s) => s.selectedGlyph);
-  const selectGlyph = useApp((s) => s.selectGlyph);
   const openGlyph = useApp((s) => s.openGlyph);
   const aiPanel = useApp((s) => s.aiPanel);
 
@@ -516,7 +515,7 @@ export default function App() {
                 ) : doc.view === "design" ? (
                   <DesignView key={doc.summary.id} doc={doc} />
                 ) : (
-                  <GlyphGrid grid={doc.grid} selected={selectedGlyph} onSelect={selectGlyph} onOpen={openGlyph} />
+                  <GlyphGrid grid={doc.grid} onOpen={openGlyph} />
                 )}
               </div>
             )}

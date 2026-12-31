@@ -7,7 +7,9 @@ import { useApp, type FontView } from "../store";
 import { useUpdater } from "../updater";
 import { label, type ActionId, type ToolId } from "../editor/keymap";
 import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
-import { deleteGlyph, duplicateGlyph, openNewGlyph, openRenameGlyph } from "../glyphOps";
+import {
+  copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs, setMarkColor,
+} from "../glyphOps";
 
 type Item =
   | { label: string; shortcut?: string; run: () => unknown; disabled?: boolean; checked?: boolean }
@@ -70,7 +72,13 @@ function useMenus(): Menu[] {
   const hasContours = useEditorBus((s) => s.hasContours);
   const appVersion = useUpdater((s) => s.appVersion);
   const selectedGlyph = useApp((s) => s.selectedGlyph);
+  const selection = useApp((s) => s.selection);
   const glyphTarget = doc ? (doc.editing ?? selectedGlyph) : null;
+  // In the grid the Glyph menu acts on every selected glyph; in the editor on the open one.
+  const targets = doc?.editing ? [doc.editing] : selection.length ? selection : glyphTarget ? [glyphTarget] : [];
+  const count = targets.length > 1 ? ` ${targets.length} glyphs` : "";
+  const inGrid = !!doc && !doc.editing && doc.view === "glyphs";
+  const marked = !!doc?.grid?.glyphs.some((g) => g.color && targets.includes(g.name));
   const history = doc?.history;
   const hasDoc = !!doc;
   const act = (id: ActionId) => () => sendEditorCommand({ kind: "action", id });
@@ -170,8 +178,12 @@ function useMenus(): Menu[] {
       items: [
         { label: "New glyph…", run: openNewGlyph, disabled: !hasDoc },
         { label: glyphTarget ? `Rename ${glyphTarget}…` : "Rename glyph…", shortcut: "F2", run: () => openRenameGlyph(), disabled: !glyphTarget },
-        { label: "Duplicate", shortcut: doc?.editing ? undefined : "Ctrl+D", run: () => duplicateGlyph(), disabled: !glyphTarget },
-        { label: "Delete", shortcut: doc?.editing ? undefined : "Del", run: () => deleteGlyph(), disabled: !glyphTarget },
+        { label: `Duplicate${count}`, shortcut: doc?.editing ? undefined : "Ctrl+D", run: () => duplicateGlyphs(), disabled: !targets.length },
+        { label: `Delete${count}`, shortcut: doc?.editing ? undefined : "Del", run: () => deleteGlyphs(), disabled: !targets.length },
+        "sep",
+        { label: "Copy outline", shortcut: inGrid ? "Ctrl+C" : undefined, run: () => copyGlyphsToClipboard(), disabled: !inGrid || !glyphTarget },
+        { label: `Paste into${count || " glyph"}`, shortcut: inGrid ? "Ctrl+V" : undefined, run: () => pasteClipboardIntoGlyphs(), disabled: !inGrid || !targets.length },
+        { label: "Clear mark color", run: () => setMarkColor(null), disabled: !marked },
       ],
     },
     {

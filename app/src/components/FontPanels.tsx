@@ -1,7 +1,7 @@
 // The font-level panels of the dock: the font, its metrics, and the selected glyph.
 import { useEffect, useState, type ReactNode } from "react";
 import { renameFamily } from "../actions";
-import { formatUnicode, nameProblem, parseUnicode, renameGlyph, setGlyphUnicode } from "../glyphOps";
+import { formatUnicode, MARK_COLORS, nameProblem, parseUnicode, renameGlyph, setGlyphUnicode, setMarkColor } from "../glyphOps";
 import { engine, type MetricsChange } from "../engine";
 import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
@@ -83,6 +83,17 @@ export function GlyphInfoPanel({ doc, selectedGlyph }: { doc: OpenDoc; selectedG
   const [code, setCode] = useState(formatUnicode(glyph?.unicode));
   useEffect(() => setName(glyph?.name ?? ""), [glyph?.name]);
   useEffect(() => setCode(formatUnicode(glyph?.unicode)), [glyph?.name, glyph?.unicode]);
+  const selection = useApp((st) => st.selection);
+  const several = !doc.editing && selection.length > 1;
+  if (several) {
+    const colors = new Set(doc.grid?.glyphs.filter((g) => selection.includes(g.name)).map((g) => g.color));
+    return (
+      <div className="dock-rows">
+        <p className="dock-hint">{selection.length} glyphs selected. Delete, Duplicate, Paste and mark colors act on all of them.</p>
+        <MarkColors names={selection} current={colors.size === 1 ? [...colors][0] ?? null : undefined} />
+      </div>
+    );
+  }
   if (!glyph) return <p className="dock-hint">Select a glyph to see its details. Double-click it to edit.</p>;
   const taken = (n: string) => n !== glyph.name && !!doc.grid?.glyphs.some((g) => g.name === n);
   const nameIssue = name.trim() === glyph.name ? null : nameProblem(name.trim(), taken);
@@ -128,11 +139,32 @@ export function GlyphInfoPanel({ doc, selectedGlyph }: { doc: OpenDoc; selectedG
       </label>
       <Row k="Advance width" v={glyph.width} />
       <Row k="Components" v={glyph.hasComponents ? "Yes" : "No"} />
+      <MarkColors names={[glyph.name]} current={glyph.color ?? null} />
       {doc.editing ? null : (
         <button className="panel-action" onClick={() => openGlyph(glyph.name)} title="Open in the glyph editor (double-click or Enter in the grid)">
           Edit glyph
         </button>
       )}
+    </div>
+  );
+}
+
+/** Mark color swatches. current is the shared color (null for none), or undefined when the glyphs differ. */
+function MarkColors({ names, current }: { names: string[]; current: string | null | undefined }) {
+  return (
+    <div className="mark-colors" role="group" aria-label="Mark color">
+      <span>Mark</span>
+      {MARK_COLORS.map((c) => (
+        <button
+          key={c.value}
+          className="mark-swatch"
+          style={{ ["--mark" as string]: c.value }}
+          aria-pressed={current === c.value}
+          title={c.name}
+          onClick={() => setMarkColor(c.value, names)}
+        />
+      ))}
+      <button className="mark-swatch none" aria-pressed={current === null} title="No color" onClick={() => setMarkColor(null, names)} />
     </div>
   );
 }

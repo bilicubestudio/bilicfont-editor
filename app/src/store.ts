@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { prune, type GridSelection } from "./gridSelection";
 import { engine, EngineError, type FontSummary, type GlyphGrid, type History } from "./engine";
 
 export interface OpenDoc {
@@ -15,6 +16,8 @@ export interface OpenDoc {
 export type FontView = "glyphs" | "metrics" | "preview" | "features" | "validation" | "design";
 
 const NO_HISTORY: History = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
+
+const CLEAR = { selectedGlyph: null, selection: [] as string[], selectionAnchor: null };
 
 export type GlyphDialog = { mode: "new" } | { mode: "rename"; name: string };
 
@@ -37,6 +40,11 @@ interface AppState {
   removeDoc: (fontId: string) => void;
   setActive: (fontId: string) => void;
   selectGlyph: (name: string | null) => void;
+  /** Glyphs selected in the grid, in grid order; selectedGlyph is the one clicked last. */
+  selection: string[];
+  /** Where a Shift+click range in the grid starts. */
+  selectionAnchor: string | null;
+  setGridSelection: (selection: GridSelection) => void;
   /** The New glyph / Rename glyph dialog, when open. */
   glyphDialog: GlyphDialog | null;
   setGlyphDialog: (dialog: GlyphDialog | null) => void;
@@ -73,6 +81,9 @@ export const useApp = create<AppState>((set, get) => ({
   order: [],
   activeId: null,
   selectedGlyph: null,
+  selection: [],
+  selectionAnchor: null,
+  setGridSelection: ({ selection, primary, anchor }) => set({ selection, selectedGlyph: primary, selectionAnchor: anchor }),
   glyphDialog: null,
   setGlyphDialog: (glyphDialog) => set({ glyphDialog }),
   busy: null,
@@ -104,7 +115,7 @@ export const useApp = create<AppState>((set, get) => ({
       docs: { ...s.docs, [summary.id]: { summary, grid: null, editing: null, view: "glyphs", history: NO_HISTORY, changes: 0 } },
       order: s.order.includes(summary.id) ? s.order : [...s.order, summary.id],
       activeId: summary.id,
-      selectedGlyph: null,
+      ...CLEAR,
     }));
     await get().refreshDoc(summary.id, true);
   },
@@ -120,8 +131,11 @@ export const useApp = create<AppState>((set, get) => ({
       // A glyph renamed or deleted (also by undo or an AI app) is no longer open or selected.
       const has = (n: string | null) => !grid || !n || grid.glyphs.some((g) => g.name === n);
       const editing = has(current.editing) ? current.editing : null;
-      const selectedGlyph = s.activeId === fontId && !has(s.selectedGlyph) ? null : s.selectedGlyph;
-      return { selectedGlyph, docs: { ...s.docs, [fontId]: { ...current, summary, grid: grid ?? current.grid, editing } } };
+      const picked =
+        s.activeId === fontId && grid
+          ? prune({ selection: s.selection, primary: s.selectedGlyph, anchor: s.selectionAnchor }, (n) => has(n))
+          : { selection: s.selection, primary: s.selectedGlyph, anchor: s.selectionAnchor };
+      return { selection: picked.selection, selectedGlyph: picked.primary, selectionAnchor: picked.anchor, docs: { ...s.docs, [fontId]: { ...current, summary, grid: grid ?? current.grid, editing } } };
     });
   },
 
@@ -130,11 +144,11 @@ export const useApp = create<AppState>((set, get) => ({
       const { [fontId]: _removed, ...docs } = s.docs;
       const order = s.order.filter((id) => id !== fontId);
       const activeId = s.activeId === fontId ? (order[order.length - 1] ?? null) : s.activeId;
-      return { docs, order, activeId, selectedGlyph: s.activeId === fontId ? null : s.selectedGlyph };
+      return { docs, order, activeId, ...(s.activeId === fontId ? CLEAR : {}) };
     }),
 
-  setActive: (activeId) => set({ activeId, selectedGlyph: null }),
-  selectGlyph: (selectedGlyph) => set({ selectedGlyph }),
+  setActive: (activeId) => set({ activeId, ...CLEAR }),
+  selectGlyph: (name) => set({ selectedGlyph: name, selection: name ? [name] : [], selectionAnchor: name }),
 
   run: async (label, task) => {
     set({ busy: label, error: null });
@@ -155,7 +169,7 @@ export const useApp = create<AppState>((set, get) => ({
     set((s) => {
       const doc = s.activeId ? s.docs[s.activeId] : null;
       if (!doc) return s;
-      return { selectedGlyph: name, docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: name } } };
+      return { selectedGlyph: name, selection: [name], selectionAnchor: name, docs: { ...s.docs, [doc.summary.id]: { ...doc, editing: name } } };
     }),
 
   setView: (view) =>

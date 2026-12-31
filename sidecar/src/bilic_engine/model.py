@@ -175,6 +175,12 @@ def _fmt(v: float) -> str:
     return str(_num(v))
 
 
+def mark_color(glyph) -> str | None:
+    """The glyph's mark colour as #rrggbb, or None (FontForge keeps a negative value for "no colour")."""
+    c = glyph.color
+    return None if c is None or c < 0 or c > 0xFFFFFF else f"#{c:06x}"
+
+
 def glyph_summary(glyph, with_outline: bool = True) -> dict[str, Any]:
     """Light-weight glyph info for the font overview grid."""
     contours = decomposed_contours(glyph) if with_outline else None
@@ -183,6 +189,7 @@ def glyph_summary(glyph, with_outline: bool = True) -> dict[str, Any]:
         "unicode": glyph.unicode if glyph.unicode >= 0 else None,
         "width": _num(glyph.width),
         "hasComponents": bool(glyph.references),
+        "color": mark_color(glyph),
     }
     if with_outline:
         entry["svgPath"] = contours_to_svg_path(contours)
