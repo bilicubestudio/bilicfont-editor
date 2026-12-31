@@ -712,11 +712,11 @@ export default function App() {
             )}
             </div>
             {aiPanel ? (
-              <ErrorBoundary key={doc.summary.id} what="The AI panel" compact>
+              <ErrorBoundary key={`ai/${doc.summary.id}`} what="The AI panel" compact>
                 <AiPanel doc={doc} />
               </ErrorBoundary>
             ) : null}
-            <ErrorBoundary key={doc.summary.id} what="The side panels" compact>
+            <ErrorBoundary key={`dock/${doc.summary.id}`} what="The side panels" compact>
               <Dock doc={doc} selectedGlyph={doc.editing ?? selectedGlyph} />
             </ErrorBoundary>
           </>
