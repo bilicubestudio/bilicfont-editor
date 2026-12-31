@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DIRECT_CURSOR, SELECTION_CURSOR, penCursor } from "../editor/cursors";
+import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { inkTraps, roundCorners } from "../editor/corners";
@@ -38,6 +38,18 @@ function strokeMeetsOpenPath(contours: Contour[], points: Pt[], reach: number): 
 /** Images read for backgrounds, by file: glyph updates don't read the same file again. */
 const imageCache = new Map<string, string>();
 
+/** The app theme, following the data-theme attribute the theme switch sets. */
+function useCursorTheme(): CursorTheme {
+  const read = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  const [theme, setTheme] = useState<CursorTheme>(read);
+  useEffect(() => {
+    const watch = new MutationObserver(() => setTheme(read()));
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => watch.disconnect();
+  }, []);
+  return theme;
+}
+
 const PEN_TOOLS = new Set<Tool>(["pen", "addAnchor", "deleteAnchor", "anchorPoint"]);
 
 export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphName: string }) {
@@ -60,6 +72,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [sel, setSel] = useState<Set<PointKey>>(new Set());
   const [tool, setTool] = useState<Tool>("direct");
   const [altDown, setAltDown] = useState(false);
+  const cur = cursorsFor(useCursorTheme());
   const [shiftDown, setShiftDown] = useState(false);
   const [ctrlDown, setCtrlDown] = useState(false);
   // Holding Ctrl in a pen tool works as Direct Selection, as in Illustrator; a drag keeps the tool it began with.
@@ -1073,28 +1086,33 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const at = hover && !drag ? hitPoint(hover.sx, hover.sy) : null;
     const active = contours[pen.contour];
     if (active && !active.closed) {
-      if (at && at[0] === pen.contour && at[1] === 0 && active.points.length > 1) return penCursor("close");
-      if (at && at[0] === pen.contour && at[1] === active.points.length - 1) return penCursor("corner");
-      return penCursor();
+      if (at && at[0] === pen.contour && at[1] === 0 && active.points.length > 1) return cur.pen("close");
+      if (at && at[0] === pen.contour && at[1] === active.points.length - 1) return cur.pen("corner");
+      return cur.pen();
     }
-    if (at && !contours[at[0]].closed && at[1] === contours[at[0]].points.length - 1) return penCursor("continue");
-    return penCursor("start");
+    if (at && !contours[at[0]].closed && at[1] === contours[at[0]].points.length - 1) return cur.pen("continue");
+    return cur.pen("start");
   };
   const cursorStyle =
     guideCursor() ??
     (drag?.kind === "pan" ? "grabbing"
     : spaceDown || effTool === "hand" ? "grab"
     : effTool === "zoom" ? (altDown ? "zoom-out" : "zoom-in")
-    : effTool === "selection" ? SELECTION_CURSOR
-    : effTool === "direct" ? DIRECT_CURSOR
+    : effTool === "selection" ? cur.selection
+    : effTool === "direct" ? cur.direct
     : effTool === "pen" ? penBadgeCursor()
-    : effTool === "addAnchor" ? penCursor("plus")
-    : effTool === "deleteAnchor" ? penCursor("minus")
-    : effTool === "anchorPoint" ? penCursor("corner")
-    : effTool === "rectangle" || effTool === "ellipse" || effTool === "knife" || effTool === "measure" ? "crosshair"
+    : effTool === "addAnchor" ? cur.pen("plus")
+    : effTool === "deleteAnchor" ? cur.pen("minus")
+    : effTool === "anchorPoint" ? cur.pen("corner")
+    : effTool === "rectangle" ? cur.rectangle
+    : effTool === "ellipse" ? cur.ellipse
+    : effTool === "knife" ? cur.knife
+    : effTool === "pencil" ? cur.pencil
+    : effTool === "shapeBuilder" ? cur.builder(altDown)
+    : effTool === "measure" ? cur.crosshair
     : effTool === "eraser" || effTool === "pointReduce" || effTool === "brush" ? "none"
     : effTool === "freeTransform" ? freeTransformCursor()
-    : effTool === "rotate" || effTool === "reflect" || effTool === "scale" ? (selBox ? "crosshair" : "default")
+    : effTool === "rotate" || effTool === "reflect" || effTool === "scale" ? (selBox ? cur.crosshair : cur.selection)
     : "default");
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 

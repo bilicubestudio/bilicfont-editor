@@ -7,7 +7,7 @@ import { constrainMove } from "../../editor/snap";
 import { continueStroke, fitPencil } from "../../editor/pencil";
 import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
-  moveSelection, nearestOnContour, penAdd, penClose, penCorner, penDrag, pullHandles, rectangleContour, reducePoints,
+  moveSelection, nearestOnContour, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { boxCenter, hitTransformBox, type Box, type Transform } from "../../editor/transform";
@@ -277,9 +277,12 @@ const onMouseDown = (e: React.MouseEvent) => {
   if (tool === "pen") {
     const active = contours[pen.contour];
     if (active && !active.closed && hit && hit[0] === pen.contour && hit[1] === 0 && active.points.length > 1) {
+      // Close now; keep the button down and drag to shape the first point's handles (released: committed).
       const r = penClose(contours, pen);
       setPen(r.pen);
-      commit(r.contours, "Close contour");
+      setContours(r.contours);
+      setSel(new Set([key(pen.contour, 0)])); // shows the handles being dragged
+      setDrag({ kind: "penClose", sx, sy, ci: pen.contour, base: r.contours, dragging: false });
       return;
     }
     if (active && !active.closed && hit && hit[0] === pen.contour && hit[1] === active.points.length - 1) {
@@ -440,6 +443,14 @@ const onMouseMove = (e: React.MouseEvent) => {
     case "width":
       setWidth(Math.max(0, Math.round(f.x)));
       break;
+    case "penClose":
+      if (drag.dragging || Math.hypot(sx - drag.sx, sy - drag.sy) > 3) {
+        const p0 = drag.base[drag.ci].points[0];
+        const at = e.shiftKey ? constrain45(p0.x, p0.y, f.x, f.y) : f;
+        setContours(penCloseDrag(drag.base, drag.ci, at.x, at.y, e.altKey));
+        if (!drag.dragging) setDrag({ ...drag, dragging: true });
+      }
+      break;
     case "pen":
       if (drag.dragging || Math.hypot(sx - drag.sx, sy - drag.sy) > 3) {
         const c = contours[pen.contour];
@@ -527,6 +538,8 @@ const onMouseUp = (e: React.MouseEvent) => {
     runBrush(drag.points, !e.altKey);
   } else if (drag.kind === "trail") {
     runCut(drag.points);
+  } else if (drag.kind === "penClose") {
+    commit(contours, "Close contour");
   } else if (drag.kind === "pen") {
     if (!drag.outOnly) commit(contours, "Draw");
   } else if (drag.kind === "width" && width !== drag.base) {

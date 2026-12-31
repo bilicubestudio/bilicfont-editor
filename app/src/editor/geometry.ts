@@ -309,6 +309,43 @@ export function penCorner(contours: Contour[], pen: PenState): { contours: Conto
   return { contours: next, pen: { contour: pen.contour, out: null } };
 }
 
+/**
+ * Dragging while closing a contour on its first point: shape that point's handles, as when placing a point. The
+ * closing segment gets the mirrored incoming handle and the first segment the outgoing one (h); with
+ * `independent` (Alt) only the incoming handle moves and the point stays a corner. Works from the contour as it
+ * was just closed, so call it with that each time the mouse moves.
+ */
+export function penCloseDrag(contours: Contour[], ci: number, hx: number, hy: number, independent = false): Contour[] {
+  const next = clone(contours);
+  const c = next[ci];
+  if (!c?.closed || c.points.length < 2) return contours;
+  const p0 = c.points[0];
+  hx = round(hx);
+  hy = round(hy);
+  const mirror = { x: round(2 * p0.x - hx), y: round(2 * p0.y - hy) };
+  if (p0.type === "line") {
+    let li = c.points.length - 1;
+    while (li > 0 && !isOn(c.points[li])) li--;
+    const last = c.points[li];
+    c.points.push({ x: round(last.x + (p0.x - last.x) / 3), y: round(last.y + (p0.y - last.y) / 3) }, mirror);
+    p0.type = "curve";
+  } else {
+    c.points[c.points.length - 1] = mirror;
+  }
+  if (!independent) {
+    const second = c.points[1];
+    if (isOn(second)) {
+      // The first segment was straight: it becomes a curve with the dragged handle leaving the first point.
+      c.points.splice(1, 0, { x: hx, y: hy }, { x: round(second.x + (p0.x - second.x) / 3), y: round(second.y + (p0.y - second.y) / 3) });
+      second.type = "curve";
+    } else {
+      c.points[1] = { x: hx, y: hy };
+    }
+  }
+  p0.smooth = !independent;
+  return next;
+}
+
 /** Close the contour being drawn back onto its first point. */
 export function penClose(contours: Contour[], pen: PenState): { contours: Contour[]; pen: PenState } {
   const next = clone(contours);
@@ -857,7 +894,8 @@ export function simplifyPolyline<T extends Pt>(pts: T[], tol: number): T[] {
 // -- Point Reduce Brush ---------------------------------------------------------------
 
 const ptKey = (p: Pt) => `${p.x},${p.y}`;
-const CORNER_DEG = 10; // tangents that turn more than this make a corner, which stays
+const CORNER_DEG = 25; // the outline turning more than this, measured REACH units either side, is a corner, which stays
+const REACH = 6; // font units; long enough to see past tiny rounded handles, short enough that curves don't read as corners
 const AXIS_DEG = 2; // a curve point with a horizontal or vertical tangent is an extremum, which stays
 
 function unitDir(from: Pt, to: Pt): Pt | null {
@@ -866,15 +904,44 @@ function unitDir(from: Pt, to: Pt): Pt | null {
 }
 
 /** Whether node k may go: not an open end, not a corner, not an extremum. */
+/**
+ * The outline's direction coming into and leaving node k, read from points `reach` font units away along the
+ * outline rather than from the handles: drawn and traced outlines often have handles only a unit or two long,
+ * rounded to whole units, whose directions say little about the shape.
+ */
+function directionsAt(c: Contour, nodes: Node[], k: number, reach: number): [Pt, Pt] | null {
+  const n = nodes.length;
+  const at = nodes[k].on;
+  const walk = (step: -1 | 1): Pt | null => {
+    let far: Pt | null = null;
+    for (let s = 0; s < n - 1; s++) {
+      // Segment ending at node j, walked away from `at`.
+      const j = step < 0 ? (k - s + n) % n : (k + 1 + s) % n;
+      if (!c.closed && (step < 0 ? j === 0 : j === 0 || j > n - 1)) break;
+      for (let i = 1; i <= 16; i++) {
+        const p = segmentAt(nodes, j, step < 0 ? 1 - i / 16 : i / 16);
+        far = p;
+        if (Math.hypot(p.x - at.x, p.y - at.y) >= reach) return p;
+      }
+      if (!c.closed && (step < 0 ? j - 1 === 0 : j === n - 1)) break;
+    }
+    return far;
+  };
+  const back = walk(-1);
+  const ahead = walk(1);
+  const inDir = back && unitDir(back, at);
+  const outDir = ahead && unitDir(at, ahead);
+  return inDir && outDir ? [inDir, outDir] : null;
+}
+
 function reducible(c: Contour, nodes: Node[], k: number): boolean {
   const n = nodes.length;
   if (c.closed ? n <= 3 : n <= 2 || k === 0 || k === n - 1) return false;
   const nd = nodes[k];
-  const prev = nodes[(k - 1 + n) % n];
   const next = nodes[(k + 1) % n];
-  const inDir = unitDir(nd.handles.length === 2 ? nd.handles[1] : prev.on, nd.on);
-  const outDir = unitDir(nd.on, next.handles.length === 2 ? next.handles[0] : next.on);
-  if (!inDir || !outDir) return false;
+  const dirs = directionsAt(c, nodes, k, REACH);
+  if (!dirs) return false;
+  const [inDir, outDir] = dirs;
   const turn = (Math.acos(Math.max(-1, Math.min(1, inDir.x * outDir.x + inDir.y * outDir.y))) * 180) / Math.PI;
   if (turn > CORNER_DEG) return false;
   const curved = nd.handles.length === 2 || next.handles.length === 2;

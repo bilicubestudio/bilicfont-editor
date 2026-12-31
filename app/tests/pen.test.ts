@@ -41,3 +41,22 @@ test("Alt-dragging a new corner point keeps its incoming segment straight", () =
   const n = penAdd(d.contours, d.pen, 200, 0);
   assert.equal(n.contours[0].points.at(-1)!.type, "curve");
 });
+
+test("dragging while closing rounds the first point instead of leaving a sharp corner", async () => {
+  const { penClose, penCloseDrag } = await import("../src/editor/geometry.ts");
+  let r = penAdd([], NO_PEN, 0, 0);
+  r = penAdd(r.contours, r.pen, 100, 0);
+  r = penAdd(r.contours, r.pen, 100, 100);
+  const closed = penClose(r.contours, r.pen).contours;
+  const c = penCloseDrag(closed, 0, 30, -30)[0];
+  const p0 = c.points[0];
+  assert.equal(p0.type, "curve");
+  assert.equal(p0.smooth, true);
+  assert.deepEqual(c.points.at(-1), { x: -30, y: 30 }); // incoming handle, mirrored
+  assert.deepEqual(c.points[1], { x: 30, y: -30 }); // outgoing handle on the first segment
+  assert.equal(c.points.filter((p) => p.type).length, 3); // no extra points
+  // Alt: only the incoming handle, the first segment stays straight.
+  const alt = penCloseDrag(closed, 0, 30, -30, true)[0];
+  assert.equal(alt.points[1].type, "line");
+  assert.equal(alt.points[0].smooth, false);
+});
