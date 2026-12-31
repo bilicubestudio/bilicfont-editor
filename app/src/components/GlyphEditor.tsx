@@ -721,7 +721,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
     });
   });
 

@@ -129,3 +129,13 @@ export function hitTransformBox(box: Box, screen: (p: Pt) => Pt, sx: number, sy:
 export function handleCursor(h: BoxHandle): string {
   return h === "n" || h === "s" ? "ns-resize" : h === "e" || h === "w" ? "ew-resize" : h === "ne" || h === "sw" ? "nesw-resize" : "nwse-resize";
 }
+
+/** The text beside the cursor while scaling (W and H in percent, one figure when they match) or rotating (degrees). */
+export function transformReadout(op: "scale" | "rotate", m: [number, number, number, number]): string {
+  if (op === "rotate") {
+    const deg = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+    return `${Math.round(deg * 10) / 10}°`;
+  }
+  const [w, h] = [Math.round(m[0] * 1000) / 10, Math.round(m[3] * 1000) / 10];
+  return w === h ? `${w}%` : `W ${w}%  H ${h}%`;
+}

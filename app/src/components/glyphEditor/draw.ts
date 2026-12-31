@@ -8,7 +8,7 @@ import {
   ellipseContour, isOn, key, lineCrossings, outlineBounds, rectangleContour, selectedContours, selectionBounds, shapeBox,
   fillOriented, traceContour, type PenState, type PointKey,
 } from "../../editor/geometry";
-import { BOX_HANDLES, boxCenter, handlePoint } from "../../editor/transform";
+import { BOX_HANDLES, boxCenter, handlePoint, transformReadout } from "../../editor/transform";
 import { WIDTH_HANDLE_HALF, widthHandleAt } from "../../editor/widthHandle";
 import { CORNER_WIDGET_OFFSET, cornerWidgets, widgetAnchor } from "../../editor/corners";
 import { widthMarks } from "../../editor/widthStroke";
@@ -56,6 +56,8 @@ export interface DrawState {
   selAnchor: number | null;
   otherLayerContours: Contour[];
   measure: { a: Pt; b: Pt } | null;
+  /** The linear part of the transform being dragged, for the readout beside the cursor. */
+  liveTransform: [number, number, number, number] | null;
   hover: { sx: number; sy: number } | null;
   /** Direct Selection: the contour under the pointer, whose points show as on a picked one (-1: none). */
   hoverContour: number;
@@ -86,7 +88,7 @@ export interface DrawState {
 
 export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) {
   const {
-    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong, boxOn
+    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong, boxOn, liveTransform
   } = s;
   if (!canvas || !view || !size.w) return;
   const dpr = window.devicePixelRatio || 1;
@@ -509,6 +511,22 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     }
   }
 
+  // While scaling or rotating, the amount so far beside the cursor: percentages, or the angle.
+  if (drag?.kind === "transform" && drag.moved && liveTransform && hover && (drag.op === "scale" || drag.op === "rotate")) {
+    const label = transformReadout(drag.op, liveTransform);
+    ctx.save();
+    ctx.font = "11px system-ui, sans-serif";
+    const w = ctx.measureText(label).width;
+    const [lx, ly] = [hover.sx + 14, hover.sy + 22];
+    ctx.fillStyle = c.select;
+    ctx.beginPath();
+    ctx.roundRect(lx - 4, ly - 12, w + 8, 16, 3);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(label, lx, ly);
+    ctx.restore();
+  }
+
   // Corner widgets (Direct Selection): drag one into its corner to round the selected corners.
   if (tool === "direct" && (!drag || drag.kind === "cornerRadius")) {
     if (drag?.kind === "cornerRadius") {
@@ -798,3 +816,4 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.setLineDash([]);
   }
 }
+
