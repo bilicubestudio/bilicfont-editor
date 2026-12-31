@@ -1,6 +1,7 @@
 // Paints the glyph editor's canvas: background image, grid, metrics, guides, outlines, points and handles,
 // tool feedback, snapping hints and rulers. A pure function of the editor's state, called after every render.
 import type { Contour, GlyphBackground, GlyphData, Guide, GuideScope } from "../../engine";
+import type { MasterOutline } from "../../masterOverlay";
 import type { OpenDoc } from "../../store";
 import { curvatureComb, cubicSegments, tunniLine } from "../../editor/curves";
 import {
@@ -55,6 +56,8 @@ export interface DrawState {
   selComp: number | null;
   selAnchor: number | null;
   otherLayerContours: Contour[];
+  /** Other masters of the family, drawn thin behind the outline, with lines to the points that interpolate. */
+  masterOutlines: MasterOutline[];
   measure: { a: Pt; b: Pt } | null;
   /** The linear part of the transform being dragged, for the readout beside the cursor. */
   liveTransform: [number, number, number, number] | null;
@@ -88,7 +91,7 @@ export interface DrawState {
 
 export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) {
   const {
-    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong, boxOn, liveTransform
+    size, view, tool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove, tunniOn, combOn, combScale, refPoint, guides, regionAt, regionsAlong, boxOn, liveTransform
   } = s;
   if (!canvas || !view || !size.w) return;
   const dpr = window.devicePixelRatio || 1;
@@ -243,6 +246,31 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.strokeStyle = c.ref;
     ctx.stroke();
   }
+  // Other masters: dashed, in the reference colour when they interpolate with this outline, orange when they do not;
+  // a faint line from each point to where it sits in that master.
+  masterOutlines.forEach((m) => {
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    m.contours.forEach((ct) => traceContour(ctx, ct, tx));
+    ctx.strokeStyle = m.links ? c.ref : "#c26a00";
+    ctx.stroke();
+    ctx.restore();
+    if (m.links) {
+      ctx.beginPath();
+      m.links.forEach(([a, b]) => {
+        const [ax, ay] = tx(a.x, a.y);
+        const [bx, by] = tx(b.x, b.y);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+      });
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = c.ref;
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
   // Components, each on its own so one can be selected and dragged.
   (data?.componentParts ?? []).forEach((part, pi) => {
     const moving = drag?.kind === "component" && drag.index === pi && shift;

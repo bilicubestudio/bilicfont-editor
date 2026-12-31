@@ -605,6 +605,8 @@ export const engine = {
   familyRemoveMaster: (familyId: string, fontId: string) => call<Family | { id: string; removed: true }>("family.removeMaster", { familyId, fontId }),
   familyCheck: (familyId: string) => call<CompatReport>("family.checkCompatibility", { familyId }),
   familyFix: (familyId: string, glyphs?: string[]) => call<CompatReport>("family.fixCompatibility", { familyId, glyphs }),
+  familyCopyGlyph: (familyId: string, fromFontId: string, glyph: string, toFontIds?: string[]) =>
+    call<{ glyph: string; copiedTo: string[] }>("family.copyGlyph", { familyId, fromFontId, glyph, toFontIds }),
   familySave: (familyId: string, path?: string) => call<Family>("family.save", { familyId, path }),
   familyOpen: (path: string) => call<Family & { fonts: (FontSummary & { alreadyOpen?: boolean })[]; alreadyOpen?: boolean }>("family.open", { path }),
   kernGroups: (fontId: string) => call<KernGroups>("kerning.groups", { fontId }),

@@ -270,3 +270,47 @@ def family_fix(session: Session, familyId: str, glyphs: list | None = None) -> d
         _commit(session, entry, "Match masters", list(changes), apply(before), apply(after))
         fixed[m.name] = sorted(changes)
     return {**check(session, fam), "fixed": fixed}
+
+
+@command(
+    "family.copyGlyph",
+    "Copy a glyph's outline and width from one master to other masters (all others by default), as a start to draw "
+    "it heavier or lighter. A glyph a master lacks is created. One undo step per master",
+    familyId=Param(str), fromFontId=Param(str), glyph=Param(str), toFontIds=Param(list, False), mutates=True,
+)
+def family_copy_glyph(session: Session, familyId: str, fromFontId: str, glyph: str, toFontIds: list | None = None) -> dict[str, Any]:
+    fam = get_family(session, familyId)
+    source = session.get(fromFontId).font
+    if glyph not in source:
+        raise EngineError(f"glyph '{glyph}' not found", "unknown_glyph", {"glyph": glyph})
+    src = source[glyph]
+    contours = [contour_to_dict(c) for c in src.foreground]
+    targets = [(m, e) for m, e in master_entries(session, fam) if e.id != fromFontId and (toFontIds is None or e.id in toFontIds)]
+    if not targets:
+        raise EngineError("no other open master to copy to", "invalid_params")
+    copied = []
+    for m, entry in targets:
+        font = entry.font
+        created = glyph not in font
+        if created:
+            font.createChar(src.unicode if src.unicode >= 0 else -1, glyph)
+        before = None if created else _snapshot(font[glyph], "Fore")
+        after = {"layer": "Fore", "contours": contours, "width": src.width}
+
+        def undo(entry=entry, before=before, created=created):
+            if created:
+                entry.font.removeGlyph(glyph)
+            else:
+                _restore(session, entry, glyph, before)
+
+        def redo(entry=entry, after=after, created=created):
+            if created and glyph not in entry.font:
+                entry.font.createChar(src.unicode if src.unicode >= 0 else -1, glyph)
+            _restore(session, entry, glyph, after)
+
+        redo()
+        _commit(session, entry, f"Copy {glyph} from master", [glyph], undo, redo)
+        if created:
+            session.emit("font.changed", fontId=entry.id, dirty=True, glyphs=[glyph], reload=True)
+        copied.append(m.name)
+    return {"glyph": glyph, "copiedTo": copied}

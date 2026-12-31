@@ -67,3 +67,22 @@ def test_check_and_fix(session, avfont, tmp_path):
     assert (a[0]["points"][0]["x"], a[0]["points"][0]["y"]) == (0, 0) and len(a[1]["points"]) == 4
     call(session, "font.undo", fontId=bold)
     assert any(i["glyph"] == "A" for i in call(session, "family.checkCompatibility", familyId=fam["id"])["masters"][0]["issues"])
+
+
+def test_copy_glyph(session, avfont, tmp_path):
+    call(session, "font.save", fontId=avfont, path=str(tmp_path / "R.sfd"))
+    fam = call(session, "family.create", fontId=avfont, axes=WGHT)
+    bold = call(session, "family.addMaster", familyId=fam["id"], fromFontId=avfont, name="Bold", location={"Weight": 700},
+                path=str(tmp_path / "B.sfd"))["font"]["id"]
+    call(session, "glyph.setOutline", fontId=avfont, name="A", contours=[square(0, 0, 100), square(300, 0, 100)], width=480)
+    call(session, "glyph.create", fontId=avfont, name="B", unicode=0x42)
+    call(session, "glyph.setOutline", fontId=avfont, name="B", contours=[square(0, 0, 50)], width=300)
+    assert call(session, "family.copyGlyph", familyId=fam["id"], fromFontId=avfont, glyph="A")["copiedTo"] == ["Bold"]
+    bf = session.get(bold).font
+    assert len(outline(bf["A"])) == 2 and round(bf["A"].width) == 480
+    call(session, "family.copyGlyph", familyId=fam["id"], fromFontId=avfont, glyph="B")
+    assert "B" in bf and bf["B"].unicode == 0x42
+    call(session, "font.undo", fontId=bold)
+    assert "B" not in bf
+    call(session, "font.undo", fontId=bold)
+    assert round(bf["A"].width) == 520
