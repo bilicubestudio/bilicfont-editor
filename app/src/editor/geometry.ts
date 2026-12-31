@@ -661,6 +661,21 @@ export function bendSegment(contours: Contour[], ci: number, node: number, t: nu
   return next;
 }
 
+/** Point indices of the segment ending at `node`: its two end points and the handles between them. */
+export function segmentPoints(c: Contour, node: number): number[] {
+  const nodes = toNodes(c);
+  if (!nodes.length) return [];
+  const from = nodes[(node - 1 + nodes.length) % nodes.length].index;
+  const to = nodes[node].index;
+  const n = c.points.length;
+  const out = [from];
+  for (let i = from; i !== to; ) {
+    i = (i + 1) % n;
+    out.push(i);
+  }
+  return out;
+}
+
 /** Add an on-curve point on the segment ending at `node`, at parameter t, without changing the shape. */
 export function addAnchor(contours: Contour[], ci: number, node: number, t: number): { contours: Contour[]; point: number } {
   const next = clone(contours);

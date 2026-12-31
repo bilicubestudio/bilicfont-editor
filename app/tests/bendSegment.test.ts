@@ -37,3 +37,10 @@ test("bending leaves the other contours and segments alone", () => {
   assert.deepEqual(out[0].points[0], base[0].points[0]);
   assert.deepEqual(out[0].points.at(-1), base[0].points.at(-1));
 });
+
+test("a segment's points are its two ends and the handles between them", async () => {
+  const { segmentPoints } = await import("../src/editor/geometry.ts");
+  const bent = bendSegment(square(), 0, 2, 0.5, 0, 60)[0];
+  assert.deepEqual(segmentPoints(bent, 2), [1, 2, 3, 4], "the bent top side: corner, two handles, corner");
+  assert.deepEqual(segmentPoints(square()[0], 0), [3, 0], "the closing side runs from the last point back to the first");
+});

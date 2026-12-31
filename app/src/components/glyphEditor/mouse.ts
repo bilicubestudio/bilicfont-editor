@@ -7,7 +7,7 @@ import { constrainMove } from "../../editor/snap";
 import { continueStroke, fitPencil } from "../../editor/pencil";
 import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
-  bendSegment, moveSelection, nearestOnContour, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
+  bendSegment, moveSelection, nearestOnContour, segmentPoints, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
@@ -433,6 +433,34 @@ const onMouseDown = (e: React.MouseEvent) => {
   if (onWidthHandle(sx, sy, view, width, ctx.descent, ctx.unitsPerEm)) {
     setDrag({ kind: "width", base: width });
     return;
+  }
+  // Direct Selection off the points: a click on a segment takes that segment, a click in a shape takes its whole path.
+  if (tool === "direct") {
+    let keys: PointKey[] | null = null;
+    let seg: { ci: number; node: number; dist: number } | null = null;
+    contours.forEach((c, ci) => {
+      const n = nearestOnContour(c, f.x, f.y);
+      if (n && n.dist * view.scale <= HIT && (!seg || n.dist < seg.dist)) seg = { ci, node: n.node, dist: n.dist };
+    });
+    if (seg) {
+      const s = seg as { ci: number; node: number };
+      keys = segmentPoints(contours[s.ci], s.node).map((pi) => key(s.ci, pi));
+    } else {
+      const ci = hitContour(sx, sy);
+      if (ci !== null) keys = [...contourKeys(contours, new Set([ci]))];
+    }
+    if (keys) {
+      const picked = keys;
+      const all = picked.every((k) => sel.has(k));
+      let next: globalThis.Set<PointKey>;
+      if (e.shiftKey) {
+        next = new Set(sel);
+        picked.forEach((k) => (all ? next.delete(k) : next.add(k)));
+      } else next = all ? new Set(sel) : new Set(picked);
+      setSel(next);
+      if (!e.shiftKey || !all) setDrag({ kind: "move", sx, sy, base: contours, moved: false });
+      return;
+    }
   }
   if (!e.shiftKey) setSel(new Set());
   setDrag({ kind: "marquee", sx, sy, ex: sx, ey: sy, additive: e.shiftKey });
