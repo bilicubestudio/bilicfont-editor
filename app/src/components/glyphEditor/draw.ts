@@ -96,7 +96,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const c = {
     canvas: css("--canvas"), ink: css("--ink"), muted: css("--muted"), faint: css("--faint"),
-    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), zone: css("--zone"), chrome: css("--chrome"),
+    hair: css("--hair"), rule: css("--rule"), select: css("--select"), fill: css("--glyph-fill"), guide: css("--guideline"), metric: css("--metric"), baseline: css("--baseline"), advance: css("--advance"), zone: css("--zone"), chrome: css("--chrome"),
     ref: css("--reference"), danger: css("--error-ink"),
   };
   const { scale, ox, oy } = view;
@@ -205,7 +205,7 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   // Advance width.
   for (const x of [0, width]) {
     const sx = Math.round(X(x)) + 0.5;
-    ctx.strokeStyle = drag?.kind === "width" && x === width ? c.select : c.rule;
+    ctx.strokeStyle = drag?.kind === "width" && x === width ? c.select : c.advance;
     ctx.beginPath();
     ctx.moveTo(sx, Y(ascent + unitsPerEm * 0.1));
     ctx.lineTo(sx, Y(-descent - unitsPerEm * 0.1));

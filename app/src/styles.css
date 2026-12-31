@@ -13,6 +13,7 @@
   --hair: #dedede;         /* grid lines inside the canvas */
   --metric: #b5b5b5;       /* vertical metric lines */
   --baseline: #7d7d7d;     /* the baseline, strongest of them */
+  --advance: #cccccc;      /* the advance width lines */
   --zone: rgba(0, 0, 0, 0.045); /* overshoot zones beside the metric lines */
   --panel-head: #dadada;
   --caption: #f0f0f0;
@@ -56,8 +57,9 @@
   --faint: #7a7a7a;
   --rule: #1c1c1c;
   --hair: #383838;
-  --metric: #6b6b6b;       /* clearly above the grid (#383838) */
-  --baseline: #8c8c8c;
+  --metric: #555555;       /* grey, above the grid (#383838) without standing out */
+  --baseline: #6e6e6e;
+  --advance: #555555;
   --zone: rgba(255, 255, 255, 0.028);
   --panel-head: #3c3c3c;
   --caption: #2e2e2e;
