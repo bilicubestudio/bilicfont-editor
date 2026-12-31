@@ -63,6 +63,7 @@ user's own bindings override it and are kept in local storage under `bilic.keyma
 | Actual size (1 unit = 1 pixel) | `Ctrl+1` | M8 ✅ |
 | Join two end points | `Ctrl+J` | M8 ✅ |
 | Average points (both; Point › Average points also has one row or one column) | `Ctrl+Alt+J` | M13 ✅ |
+| Repeat transform: the last move, rotate, scale or reflect again; after an Alt-drag copy it copies again (step and repeat) | `Ctrl+D` (in the glyph editor) | M13 ✅ |
 | Transform panel: X, Y, W, H, rotate, flip | panel | M8 ✅ |
 | Point panel (one point selected): exact X and Y, Corner or Smooth. An on-curve point takes its handles along; a handle keeps a smooth point smooth | panel | M9 ✅ |
 | Pathfinder: Unite, Minus Front, Intersect, Exclude | panel | M8 ✅ |

@@ -177,6 +177,7 @@ function useMenus(): Menu[] {
             { label: "Rotate…", shortcut: label("transform.rotate"), run: act("transform.rotate"), disabled: !editing },
             { label: "Scale…", shortcut: label("transform.scale"), run: act("transform.scale"), disabled: !editing },
             { label: "Reflect…", shortcut: label("transform.reflect"), run: act("transform.reflect"), disabled: !editing },
+            { label: "Repeat transform", shortcut: label("edit.repeatTransform"), run: act("edit.repeatTransform"), disabled: !editing },
             "sep",
             { label: "Transform panel", run: panel("transform"), disabled: !hasDoc },
           ],

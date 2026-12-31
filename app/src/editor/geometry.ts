@@ -1108,6 +1108,51 @@ export function reverseContour(c: Contour): Contour {
   return { ...c, ...fromNodes(c.closed, out) };
 }
 
+/** The last move or transform, kept so Repeat transform (Ctrl+D) can do it again. */
+export interface RepeatTransform {
+  /** Linear part, applied around (ox, oy); then the selection moves by (dx, dy). */
+  m: Mat;
+  ox: number;
+  oy: number;
+  dx: number;
+  dy: number;
+  /** The transform made copies of the picked contours: repeating copies the copies again (step and repeat). */
+  copy: boolean;
+}
+
+export const IDENTITY: Mat = [1, 0, 0, 1];
+
+/**
+ * Do the transform again on the selection. A copying transform duplicates the picked contours first and transforms
+ * the duplicates, which become the new selection. Returns null with nothing picked.
+ */
+export function repeatTransform(contours: Contour[], sel: Set<PointKey>, t: RepeatTransform): { contours: Contour[]; sel: Set<PointKey> } | null {
+  if (!sel.size) return null;
+  let next = contours;
+  let keys = sel;
+  if (t.copy) {
+    const d = duplicateContours(contours, selectedContours(sel));
+    if (!d.copies.length) return null;
+    next = d.contours;
+    keys = contourKeys(next, d.copies);
+  }
+  const linear = t.m.some((v, i) => v !== IDENTITY[i]);
+  if (linear) next = transformSelection(next, keys, t.m, t.ox, t.oy);
+  if (t.dx || t.dy) next = moveSelection(next, keys, t.dx, t.dy);
+  return { contours: next, sel: keys };
+}
+
+/** How far a move shifted the selection: the offset of its first picked point. */
+export function moveOffset(before: Contour[], after: Contour[], sel: Set<PointKey>): { dx: number; dy: number } {
+  for (const k of sel) {
+    const [ci, pi] = parseKey(k);
+    const a = before[ci]?.points[pi];
+    const b = after[ci]?.points[pi];
+    if (a && b) return { dx: b.x - a.x, dy: b.y - a.y };
+  }
+  return { dx: 0, dy: 0 };
+}
+
 export const rotation = (deg: number): Mat => {
   const r = (deg * Math.PI) / 180;
   return [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r)];

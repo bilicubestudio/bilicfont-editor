@@ -9,6 +9,7 @@ import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
   bendSegment, moveSelection, nearestOnContour, segmentPoints, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
+  IDENTITY, moveOffset, type RepeatTransform,
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
 import { useEditorBus } from "../../editorBus";
@@ -81,6 +82,10 @@ export interface MouseContext {
   transformFor: (d: Extract<Drag, { kind: "transform" }>, f: Pt, e: React.MouseEvent) => Transform | null;
   brushPoints: (base: Contour[], ax: number, ay: number, sx: number, sy: number, picked: globalThis.Set<PointKey>) => globalThis.Set<PointKey>;
   commit: (next: Contour[], label: string) => void;
+  /** Keep a finished move or transform for Repeat transform. */
+  remember: (t: RepeatTransform) => void;
+  /** The transform the current box drag would make, kept for `remember` when it ends. */
+  dragTransform: { current: Transform | null };
   commitWidth: (value: number) => void;
   moveComponent: (i: number, dx: number, dy: number) => void;
   changeAnchor: (i: number, a: GlyphAnchor) => void;
@@ -92,7 +97,7 @@ export interface MouseContext {
 
 export function createMouseHandlers(ctx: MouseContext) {
   const {
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
   } = ctx;
 
   // The reference point snaps to the selection box's corners, edge middles and centre, and to the outline's anchors.
@@ -541,6 +546,7 @@ const onMouseMove = (e: React.MouseEvent) => {
       if (!drag.moved && Math.hypot(f.x - drag.from.x, f.y - drag.from.y) * view.scale < 3) break;
       const tr = transformFor(drag, f, e);
       if (tr) setContours(transformSelection(drag.base, sel, tr.m, tr.ox, tr.oy));
+      dragTransform.current = tr;
       if (!drag.moved) setDrag({ ...drag, moved: true });
       break;
     }
@@ -652,6 +658,7 @@ const onMouseUp = (e: React.MouseEvent) => {
   } else if ((drag.kind === "move" || drag.kind === "handle") && drag.moved) {
     const label = drag.kind === "handle" ? "Move handle" : drag.revert ? "Duplicate contours" : tool === "selection" ? "Move contours" : "Move points";
     commit(contours, label);
+    if (drag.kind === "move") remember({ m: IDENTITY, ox: 0, oy: 0, ...moveOffset(drag.base, contours, sel), copy: !!drag.revert });
   } else if ((drag.kind === "component" || drag.kind === "glyphAnchor") && drag.moved && shift && data) {
     if (drag.kind === "component") {
       moveComponent(drag.index, shift.dx, shift.dy);
@@ -669,6 +676,9 @@ const onMouseUp = (e: React.MouseEvent) => {
     else commit(retractHandles(drag.base, drag.ci, drag.pi), "Convert to corner point");
   } else if (drag.kind === "transform" && drag.moved) {
     commit(contours, TRANSFORM_LABELS[drag.op]);
+    const tr = dragTransform.current;
+    if (tr) remember({ ...tr, dx: 0, dy: 0, copy: false });
+    dragTransform.current = null;
   } else if (drag.kind === "transform" && (tool === "rotate" || tool === "reflect" || tool === "scale")) {
     setRefPoint(refSnap(drag.from));
   } else if (drag.kind === "shape") {

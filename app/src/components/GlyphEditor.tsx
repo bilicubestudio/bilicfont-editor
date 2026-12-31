@@ -21,7 +21,7 @@ import { drawGlyphCanvas } from "./glyphEditor/draw";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
-import { averagePoints, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { averagePoints, IDENTITY, repeatTransform, type RepeatTransform, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp } from "../engine";
@@ -60,6 +60,12 @@ const PEN_TOOLS = new Set<Tool>(["pen", "addAnchor", "deleteAnchor", "anchorPoin
 
 /** The Layer list's last entry: copies the outline to the background layer instead of switching to it. */
 const COPY_TO_BACK = "\u0000copy";
+
+/** The last move or transform in any glyph, for Repeat transform (Ctrl+D); kept across glyphs, as in Illustrator. */
+let lastTransform: RepeatTransform | null = null;
+const remember = (t: RepeatTransform) => {
+  lastTransform = t;
+};
 
 export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphName: string }) {
   const fontId = doc.summary.id;
@@ -163,6 +169,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   // Shape Builder: the regions of the shapes it works on, fetched from the engine while the tool is active.
   const [builder, setBuilder] = useState<{ picked: number[]; regions: Contour[][] } | null>(null);
   const builderRemove = useRef(false); // Alt held when the Shape Builder drag started
+  const dragTransform = useRef<{ m: [number, number, number, number]; ox: number; oy: number } | null>(null);
   const [measure, setMeasure] = useState<{ a: Pt; b: Pt } | null>(null);
   const snapOn = useEditorBus((s) => s.snap);
   const gridOn = useEditorBus((s) => s.grid);
@@ -531,7 +538,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (arrows[e.key] && sel.size) {
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
-      commit(moveSelection(contours, sel, arrows[e.key][0] * step, arrows[e.key][1] * step), "Nudge points");
+      const [dx, dy] = [arrows[e.key][0] * step, arrows[e.key][1] * step];
+      commit(moveSelection(contours, sel, dx, dy), "Nudge points");
+      remember({ m: IDENTITY, ox: 0, oy: 0, dx, dy, copy: false });
       return;
     }
     if ((e.key === "Delete" || e.key === "Backspace") && !sel.size && data && (selComp !== null || selAnchor !== null)) {
@@ -639,6 +648,15 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         const ci = [...selectedContours(sel)].find((i) => next[i] !== contours[i]);
         if (ci !== undefined) setSel(new Set([key(ci, 0)]));
         return commit(next, "Make first");
+      }
+      case "edit.repeatTransform": {
+        const done = lastTransform && repeatTransform(contours, sel, lastTransform);
+        if (!done) {
+          useApp.setState({ error: lastTransform ? "Select points or contours to repeat the last transform on." : "Nothing to repeat yet: move, rotate, scale or reflect something first." });
+          return;
+        }
+        setSel(done.sel);
+        return commit(done.contours, lastTransform!.copy ? "Repeat transform (copy)" : "Repeat transform");
       }
       case "path.average":
       case "path.averageH":
@@ -1223,6 +1241,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const applyNumeric = (m: [number, number, number, number], copy: boolean) => {
     if (!numeric) return;
     const { op, origin } = numeric;
+    remember({ m, ox: origin.x, oy: origin.y, dx: 0, dy: 0, copy });
     if (!copy) return commit(transformSelection(contours, sel, m, origin.x, origin.y), numericLabel(op, false));
     const d = duplicateContours(contours, selectedContours(sel));
     const keys = contourKeys(d.contours, d.copies);
@@ -1236,13 +1255,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   };
 
   // -- Transform panel: exact numbers for the selection -------------------------------
-  const transformBy = (m: [number, number, number, number], ox: number, oy: number, label: string) =>
+  const transformBy = (m: [number, number, number, number], ox: number, oy: number, label: string) => {
+    remember({ m, ox, oy, dx: 0, dy: 0, copy: false });
     commit(transformSelection(contours, sel, m, ox, oy), label);
+  };
   const setBoxField = (field: "x" | "y" | "w" | "h", value: number) => {
     if (!selBox) return;
     const [x0, y0, x1, y1] = selBox;
-    if (field === "x") return commit(moveSelection(contours, sel, Math.round(value - x0), 0), "Move");
-    if (field === "y") return commit(moveSelection(contours, sel, 0, Math.round(value - y0)), "Move");
+    if (field === "x" || field === "y") {
+      const [dx, dy] = field === "x" ? [Math.round(value - x0), 0] : [0, Math.round(value - y0)];
+      remember({ m: IDENTITY, ox: 0, oy: 0, dx, dy, copy: false });
+      return commit(moveSelection(contours, sel, dx, dy), "Move");
+    }
     const size = field === "w" ? x1 - x0 : y1 - y0;
     if (value <= 0 || size === 0) return;
     const k = value / size;
@@ -1396,7 +1420,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);
