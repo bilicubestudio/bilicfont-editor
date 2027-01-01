@@ -22,7 +22,9 @@ function codepoint(u: number | null) {
 
 interface CellProps {
   cell: GlyphCell;
-  grid: Grid;
+  /** The font's ascent and descent: numbers, not the grid, so a cell draws again only when it changes. */
+  ascent: number;
+  descent: number;
   selected: boolean;
   primary: boolean;
   incompatible: boolean;
@@ -36,9 +38,9 @@ interface CellProps {
   onMenu: (name: string, e: React.MouseEvent) => void;
 }
 
-const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, parts, layerOf, onPress, onEnter, onOpen, onMenu }: CellProps) {
+const Cell = memo(function Cell({ cell, ascent, descent, selected, primary, incompatible, parts, layerOf, onPress, onEnter, onOpen, onMenu }: CellProps) {
   // Square viewBox one em tall, centred on the advance width, y flipped (font units are y-up).
-  const em = grid.ascent + grid.descent;
+  const em = ascent + descent;
   const x0 = cell.width / 2 - em / 2;
   return (
     <button
@@ -57,10 +59,10 @@ const Cell = memo(function Cell({ cell, grid, selected, primary, incompatible, p
         <span className="char">{printable(cell) ?? ""}</span>
         {printable(cell) === cell.name ? null : <span className="name">{cell.name}</span>}
       </span>
-      <svg viewBox={`${x0} ${-grid.ascent} ${em} ${em}`} aria-hidden="true">
+      <svg viewBox={`${x0} ${-ascent} ${em} ${em}`} aria-hidden="true">
         <line className="baseline" x1={x0} x2={x0 + em} y1={0} y2={0} />
-        <line className="advance" x1={0} x2={0} y1={-grid.ascent} y2={grid.descent} />
-        <line className="advance" x1={cell.width} x2={cell.width} y1={-grid.ascent} y2={grid.descent} />
+        <line className="advance" x1={0} x2={0} y1={-ascent} y2={descent} />
+        <line className="advance" x1={cell.width} x2={cell.width} y1={-ascent} y2={descent} />
         {parts?.length ? (
           <ColorGlyph parts={parts} />
         ) : cell.svgPath ? (
@@ -272,7 +274,8 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
             <Cell
               key={cell.name}
               cell={cell}
-              grid={grid}
+              ascent={grid.ascent}
+              descent={grid.descent}
               selected={selected.has(cell.name)}
               primary={cell.name === primary && selection.length > 1}
               incompatible={incompatible.has(cell.name)}

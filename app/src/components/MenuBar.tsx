@@ -226,7 +226,7 @@ export function useMenus(): Menu[] {
           label: "Style",
           disabled: !hasDoc,
           sub: STYLES.flatMap((s, i): Item[] => [
-            ...(s.makes && !STYLES[i - 1]?.makes ? ["sep" as const] : []),
+            ...(i > 0 && s.group !== STYLES[i - 1].group ? ["sep" as const] : []),
             { label: s.menu, run: () => useStyleDialog.getState().show(s.kind), disabled: !hasDoc },
           ]),
         },

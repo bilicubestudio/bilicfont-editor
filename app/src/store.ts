@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { prune, type GridSelection } from "./gridSelection";
+import { keepUnchanged, mergeGrid, outlinesToFetch } from "./gridMerge";
 import { closeTab, openTab } from "./glyphTabs";
 import { engine, EngineError, type FontSummary, type GlyphGrid, type History } from "./engine";
 
@@ -39,7 +40,11 @@ interface AppState {
 
   setEngine: (status: AppState["engineStatus"], message?: string | null, version?: string | null) => void;
   addDoc: (summary: FontSummary) => Promise<void>;
-  refreshDoc: (fontId: string, withGrid?: boolean) => Promise<void>;
+  /**
+   * Read the font summary again, and with withGrid its glyph grid. `changed` names the glyphs a change added, removed,
+   * renamed or redrew: then only their outlines are fetched and the rest are kept. Without it the whole grid is.
+   */
+  refreshDoc: (fontId: string, withGrid?: boolean, changed?: string[]) => Promise<void>;
   removeDoc: (fontId: string) => void;
   setActive: (fontId: string) => void;
   selectGlyph: (name: string | null) => void;
@@ -80,6 +85,19 @@ interface AppState {
 }
 
 export const revisionKey = (fontId: string, glyph: string) => `${fontId}/${glyph}`;
+
+/**
+ * The glyph grid after a change. With the changed glyphs named, the glyph list comes without outlines (a few
+ * milliseconds even for thousands of glyphs) and only the named and new glyphs' outlines are fetched.
+ */
+async function fetchGrid(fontId: string, old: GlyphGrid | null, changed?: string[]): Promise<GlyphGrid> {
+  if (!old || !changed?.length) return engine.glyphs(fontId);
+  const list = await engine.glyphs(fontId, undefined, false);
+  const need = outlinesToFetch(old, list, changed);
+  if (need === null) return engine.glyphs(fontId);
+  const fetched = need.length ? (await engine.glyphs(fontId, need)).glyphs : [];
+  return mergeGrid(old, list, fetched);
+}
 
 export const useApp = create<AppState>((set, get) => ({
   engineStatus: "starting",
@@ -128,16 +146,19 @@ export const useApp = create<AppState>((set, get) => ({
     await get().refreshDoc(summary.id, true);
   },
 
-  refreshDoc: async (fontId, withGrid = false) => {
-    const [summary, grid] = await Promise.all([
+  refreshDoc: async (fontId, withGrid = false, changed) => {
+    const [summary, fetched] = await Promise.all([
       engine.fontInfo(fontId),
-      withGrid ? engine.glyphs(fontId) : Promise.resolve(null),
+      withGrid ? fetchGrid(fontId, get().docs[fontId]?.grid ?? null, changed) : Promise.resolve(null),
     ]);
     set((s) => {
       const current = s.docs[fontId];
       if (!current) return s;
+      // Cells that did not change stay the same objects, so the grid draws only the new and changed ones.
+      const grid = fetched ? keepUnchanged(current.grid, fetched) : null;
+      const names = grid ? new Set(grid.glyphs.map((g) => g.name)) : null;
       // A glyph renamed or deleted (also by undo or an AI app) is no longer open or selected.
-      const has = (n: string | null) => !grid || !n || grid.glyphs.some((g) => g.name === n);
+      const has = (n: string | null) => !names || !n || names.has(n);
       const editing = has(current.editing) ? current.editing : null;
       const tabs = current.tabs.filter((n) => has(n));
       const picked =
@@ -231,8 +252,8 @@ export const useApp = create<AppState>((set, get) => ({
     const fresh = await engine.glyphs(fontId, names);
     const known = new Set(doc.grid.glyphs.map((g) => g.name));
     if (fresh.glyphs.length !== names.length || names.some((n) => !known.has(n))) {
-      // Glyphs were added or removed: reload the whole grid to keep the font's order.
-      await get().refreshDoc(fontId, true);
+      // Glyphs were added or removed: read the glyph list again to keep the font's order.
+      await get().refreshDoc(fontId, true, names);
       return;
     }
     const byName = new Map(fresh.glyphs.map((g) => [g.name, g]));

@@ -76,7 +76,9 @@ function useEngineConnection() {
         if (e.type === "mcp.status") app.setAiRunning(e.running);
         if (e.type === "family.changed") useFamily.getState().refreshAll();
         if ((e.type === "font.changed" || e.type === "font.saved") && docs[e.fontId]) {
-          refreshDoc(e.fontId, e.type === "font.changed" && !!e.reload);
+          // A reload that names its glyphs fetches only their outlines (and the new glyphs'); the rest stay.
+          const reload = e.type === "font.changed" && !!e.reload;
+          refreshDoc(e.fontId, reload, reload ? e.glyphs : undefined);
         }
         if (e.type === "font.changed" && docs[e.fontId]) {
           // Converting, flattening and subfonts swap the font's glyph set: its CID state is read again.
@@ -84,7 +86,8 @@ function useEngineConnection() {
           if (e.history) app.setHistory(e.fontId, e.history);
           app.noteChange(e.fontId);
           if (e.glyphs?.length) {
-            updateCells(e.fontId, e.glyphs);
+            // A reload already fetches the named glyphs' cells.
+            if (!e.reload) updateCells(e.fontId, e.glyphs);
             // The app's own edits are already on screen; an AI app's edits reload open glyph editors.
             if (fromAi) app.bumpRevisions(e.fontId, e.glyphs);
           }

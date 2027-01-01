@@ -619,7 +619,9 @@ export const engine = {
   newFont: (familyName?: string) => call<FontSummary>("font.new", { familyName }),
   open: (path: string) => call<FontSummary>("font.open", { path }),
   fontInfo: (fontId: string) => call<FontSummary>("font.info", { fontId }),
-  glyphs: (fontId: string, names?: string[]) => call<GlyphGrid>("font.glyphs", { fontId, names }),
+  /** The grid cells; without outlines (no svgPath) the whole list takes a few milliseconds even for large fonts. */
+  glyphs: (fontId: string, names?: string[], outlines = true) =>
+    call<GlyphGrid>("font.glyphs", { fontId, names, ...(outlines ? {} : { outlines: false }) }),
   layers: (fontId: string) => call<LayerInfo[]>("font.layers", { fontId }),
   glyph: (fontId: string, name: string, layer?: string) => call<GlyphData>("glyph.get", { fontId, name, layer }),
   setOutline: (fontId: string, name: string, contours: Contour[], opts: { layer?: string; width?: number; label?: string } = {}) =>

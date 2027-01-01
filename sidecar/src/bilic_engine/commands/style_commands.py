@@ -16,7 +16,9 @@ import math
 from typing import Any
 
 from .component_commands import _apply as _apply_state, _set_refs, _state as _outline_state
-from .glyph_commands import DEFAULT_LAYER, _commit, _glyph
+from ..model import contour_to_dict, contours_to_layer
+from .glyph_commands import (DEFAULT_LAYER, _area, _builder_shapes, _clean_outline, _commit, _finish, _glyph,
+                             _safe_minus, _solid, _write)
 from .glyph_manage_commands import _rebuild, _whole
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
@@ -549,3 +551,152 @@ def sub_super(session: Session, fontId: str, names: list | None = None, kind: st
         return {"skipped": skipped}
 
     return _derive(session, entry, SUBSUPER[kind], sources, make, suffix)
+
+
+# -- effects: outline, inline, shadow ---------------------------------------------------------------------------------
+# FontForge has these in its C code only. They are rebuilt here on Offset path (glyph.offset): a shape shrunk by a
+# distance is the same shape with every edge moved inward, corners kept sharp (miter).
+
+def _closed(contours: list) -> list:
+    return [c for c in contours if c.get("closed") and len(c["points"]) > 2]
+
+
+def _offset(ff, contours: list, distance: float) -> list:
+    """Closed contours grown (distance > 0) or shrunk, as contour dicts; parts that shrink away disappear."""
+    picked = list(range(len(contours)))
+    result: list = []
+    for s in _builder_shapes(contours, picked):
+        shape = contours_to_layer(ff, s, False)
+        shape.correctDirection()
+        ring = shape.dup()
+        ring.stroke("circular", abs(distance) * 2, "butt", "miter")
+        ring.correctDirection()
+        if distance > 0:
+            out = shape.dup()
+            out += ring
+            result += _clean_outline(out, False)
+        else:
+            ring.removeOverlap()
+            result += _clean_outline(_safe_minus(shape, ring), False)
+    return result
+
+
+def _nested(ff, contours: list) -> list:
+    """Contours lying inside each other, filled and empty by turns from the outside in."""
+    out = contours_to_layer(ff, contours, False)
+    return [c for c in _finish(out) if _solid(c)]
+
+
+def _effect(session: Session, entry: OpenFont, label: str, names: list | None, make) -> dict[str, Any]:
+    """Replace each glyph's outline with make(contours, width) -> (contours, width); no contours when it cannot."""
+    ff = session.fontforge
+
+    def change(g) -> None:
+        quadratic = bool(g.layers[DEFAULT_LAYER].is_quadratic)
+        current = _closed([contour_to_dict(c) for c in g.layers[DEFAULT_LAYER]])
+        if not current:
+            raise ValueError("no closed contours")
+        result, width = make(current, g.width)
+        if not result:
+            raise ValueError("nothing left")
+        _write(session, entry, g.glyphname, DEFAULT_LAYER, result)
+        glyph = entry.font[g.glyphname]
+        glyph.width = width
+        if quadratic:
+            glyph.layers[DEFAULT_LAYER].is_quadratic = True
+
+    return _run(session, entry, label, _targets(entry, names), change, hint=False)
+
+
+@command(
+    "style.outline",
+    "Outline effect: each glyph becomes hollow, an outline of the given thickness along its edges (counters get "
+    "the same wall). Glyphs too thin for it are skipped. One undo step",
+    mutates=True,
+    fontId=Param(str), names=Param(list, required=False, description=NAMES_DOC),
+    width=Param(float, description="Thickness of the outline in font units"),
+)
+def outline_effect(session: Session, fontId: str, width: float, names: list | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    w = _number(width, "width", 1, entry.font.em / 4)
+    ff = session.fontforge
+
+    def make(cur: list, width: float) -> tuple[list, float]:
+        inner = _offset(ff, cur, -w)
+        return (_nested(ff, cur + inner) if inner else []), width
+
+    return _effect(session, entry, "Outline", names, make)
+
+
+@command(
+    "style.inline",
+    "Inline effect: an outline of the given thickness, then a gap, then a smaller filled glyph inside, like an "
+    "engraved letter. Glyphs too thin for it are skipped. One undo step",
+    mutates=True,
+    fontId=Param(str), names=Param(list, required=False, description=NAMES_DOC),
+    width=Param(float, description="Thickness of the outline in font units"),
+    gap=Param(float, description="Space between the outline and the glyph inside, font units"),
+)
+def inline_effect(session: Session, fontId: str, width: float, gap: float, names: list | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    w = _number(width, "width", 1, entry.font.em / 4)
+    gp = _number(gap, "gap", 1, entry.font.em / 4)
+    ff = session.fontforge
+
+    def make(cur: list, width: float) -> tuple[list, float]:
+        ring = _offset(ff, cur, -w)
+        core = _offset(ff, cur, -(w + gp))
+        return (_nested(ff, cur + ring + core) if ring and core else []), width
+
+    return _effect(session, entry, "Inline", names, make)
+
+
+@command(
+    "style.shadow",
+    "Shadow effect: each glyph is extended in one direction like a solid block, and its face stays visible as an "
+    "outline of faceWidth on top (0: one solid silhouette). angle: the shadow's direction in degrees, counter-"
+    "clockwise from the right (-45 is down and to the right). The advance width grows by the shadow's sideways "
+    "part. One undo step",
+    mutates=True,
+    fontId=Param(str), names=Param(list, required=False, description=NAMES_DOC),
+    length=Param(float, description="How far the shadow reaches, font units"),
+    angle=Param(float, required=False, description="Direction in degrees, default -45"),
+    faceWidth=Param(float, required=False, description="Outline of the face in font units; 0 for none, default "
+                    "2% of the em"),
+)
+def shadow_effect(session: Session, fontId: str, length: float, names: list | None = None, angle: float | None = None,
+                  faceWidth: float | None = None) -> dict[str, Any]:
+    import psMat  # noqa: PLC0415 - FontForge's module, loaded with fontforge
+
+    entry = session.get(fontId)
+    em = entry.font.em
+    ln = _number(length, "length", 1, em)
+    ang = -45.0 if angle is None else _number(angle, "angle", -360, 360)
+    fw = round(em * 0.02) if faceWidth is None else _number(faceWidth, "faceWidth", 0, em / 4)
+    ff = session.fontforge
+    dx, dy = ln * math.cos(math.radians(ang)), ln * math.sin(math.radians(ang))
+
+    def make(cur: list, width: float) -> tuple[list, float]:
+        # The glyph swept along the shadow is the glyph plus its edges stroked with a thin pen as long as the
+        # shadow, held along it and moved by half its length (the pen is centred on the edge).
+        layer = contours_to_layer(ff, cur, False)
+        layer.correctDirection()
+        sweep = layer.dup()
+        sweep.stroke("calligraphic", ln, 1, math.radians(ang), "butt", "miter")
+        sweep.transform(psMat.translate(dx / 2, dy / 2))
+        sweep.correctDirection()
+        whole = layer.dup()
+        whole += sweep
+        whole.removeOverlap()
+        if fw:
+            face = _offset(ff, cur, -fw)
+            if face:
+                whole = _safe_minus(whole, contours_to_layer(ff, face, False))
+        result = [c for c in _clean_outline(whole, False) if _solid(c)]
+        if dx < 0:
+            for c in result:
+                for p in c["points"]:
+                    p["x"] -= dx
+        return result, width + round(abs(dx))
+
+    return _effect(session, entry, "Shadow", names, make)

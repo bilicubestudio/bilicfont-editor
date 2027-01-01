@@ -37,3 +37,12 @@ test("sub/superscript fields left empty follow Font info", () => {
   assert.equal(problem, null);
   assert.deepEqual(params, { kind: "subs", offset: -120 });
 });
+
+test("effects start in parts of the em and the menu groups them", () => {
+  assert.deepEqual(defaults("shadow", 500, 2048), { length: "164", angle: "-45", faceWidth: "41" });
+  assert.equal(defaults("outline", 500, 1000).width, "30");
+  const groups = STYLES.map((s) => s.group);
+  assert.deepEqual([...new Set(groups)], ["change", "make", "effect"]);
+  // Each group sits together, so the menu needs only one separator between groups.
+  assert.equal(groups.filter((g, i) => i > 0 && g !== groups[i - 1]).length, 2);
+});

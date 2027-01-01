@@ -202,3 +202,78 @@ def test_subscript_moves_down(session, font):
 def test_subsuper_rejects_bad_values(session, font, args):
     with pytest.raises(EngineError):
         call(session, "style.subSuper", fontId=font, names=["n"], **args)
+
+
+# -- effects: outline, inline, shadow -----------------------------------------------------------------------------
+
+def filled(session, fid, name, x, y):
+    """Whether (x, y) is inside the glyph (nonzero winding over the on-curve points: the test shapes are straight)."""
+    wind = 0
+    for c in call(session, "glyph.get", fontId=fid, name=name)["contours"]:
+        pts = [(p["x"], p["y"]) for p in c["points"] if p.get("type")]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+            if (y0 <= y < y1) or (y1 <= y < y0):
+                if x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+                    wind += 1 if y1 > y0 else -1
+    return wind != 0
+
+
+def test_outline_makes_the_glyph_hollow(session, font):
+    call(session, "style.outline", fontId=font, names=["H", "o"], width=20)
+    # H's left stem runs from x 50 to 130 (the bar joins it at y 320-400): walls of 20, empty between.
+    assert filled(session, font, "H", 60, 200) and filled(session, font, "H", 120, 200)
+    assert not filled(session, font, "H", 90, 200)
+    # o keeps its counter and gets a wall inside it too.
+    assert not filled(session, font, "o", 250, 250)
+    assert filled(session, font, "o", 125, 250) and not filled(session, font, "o", 90, 250)
+    assert call(session, "font.history", fontId=font)["undoLabel"] == "Outline"
+    call(session, "font.undo", fontId=font)
+    assert filled(session, font, "H", 90, 200)
+
+
+def test_inline_has_an_outline_a_gap_and_a_core(session, font):
+    call(session, "style.inline", fontId=font, names=["H"], width=10, gap=10)
+    assert filled(session, font, "H", 55, 200)       # outline
+    assert not filled(session, font, "H", 65, 200)   # gap
+    assert filled(session, font, "H", 90, 200)       # core
+    assert not filled(session, font, "H", 115, 200)  # gap
+    assert filled(session, font, "H", 125, 200)      # outline
+
+
+def test_too_thin_for_the_effect_is_skipped(session, font):
+    r = call(session, "style.outline", fontId=font, names=["H", "period"], width=60)
+    # A wall of 60 on each side does not fit in the 80-wide stem... nor in the 100-wide period: both skipped or kept.
+    assert "period" in r["skipped"] or "period" not in r["glyphs"]
+
+
+def test_shadow_extends_the_glyph_and_widens_it(session, font):
+    call(session, "style.shadow", fontId=font, names=["H"], length=50, angle=-45, faceWidth=0)
+    f = session.get(font).font
+    assert f["H"].width == 500 + 35
+    assert filled(session, font, "H", 150, 200)  # right of the stem, inside its shadow
+    assert filled(session, font, "H", 90, 200)   # solid face
+    x0, y0, x1, y1 = f["H"].boundingBox()
+    assert (x0, y0, x1, y1) == pytest.approx((50, -35, 485, 700), abs=1)
+    call(session, "font.undo", fontId=font)
+    assert f["H"].width == 500 and f["H"].boundingBox() == pytest.approx((50, 0, 450, 700))
+
+
+def test_shadow_keeps_the_face_as_an_outline(session, font):
+    call(session, "style.shadow", fontId=font, names=["H", "o"], length=40, faceWidth=10)
+    assert not filled(session, font, "H", 90, 200)  # inside the face
+    assert filled(session, font, "H", 55, 200)       # the face's outline
+    assert filled(session, font, "H", 150, 200)      # the shadow
+
+
+def test_shadow_to_the_left_moves_the_glyph_right(session, font):
+    call(session, "style.shadow", fontId=font, names=["H"], length=40, angle=180, faceWidth=0)
+    f = session.get(font).font
+    assert f["H"].width == 540
+    assert f["H"].boundingBox()[0] == pytest.approx(50, abs=1)
+
+
+@pytest.mark.parametrize("cmd,args", [("style.outline", {"width": 0}), ("style.inline", {"width": 10, "gap": 0}),
+                                      ("style.shadow", {"length": 0})])
+def test_effects_reject_bad_values(session, font, cmd, args):
+    with pytest.raises(EngineError):
+        call(session, cmd, fontId=font, names=["H"], **args)

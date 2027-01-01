@@ -1,7 +1,7 @@
 // Element → Style (M17.1): the fields of each Style dialog and turning them into the engine's parameters.
 // Kept free of React so it can be tested.
 
-export type StyleKind = "weight" | "italic" | "oblique" | "condense" | "xheight" | "glyph" | "smallcaps" | "subsuper";
+export type StyleKind = "weight" | "italic" | "oblique" | "condense" | "xheight" | "glyph" | "smallcaps" | "subsuper" | "outline" | "inline" | "shadow";
 
 export interface StyleField {
   key: string;
@@ -23,8 +23,10 @@ export interface StyleSpec {
   command: string;
   note: string;
   apply: string;
-  /** Makes new glyphs from the chosen ones instead of changing them; listed apart in the menu. */
+  /** Makes new glyphs from the chosen ones instead of changing them. */
   makes?: boolean;
+  /** The menu puts a separator between groups. */
+  group: "change" | "make" | "effect";
   fields: StyleField[];
 }
 
@@ -33,6 +35,7 @@ const SET_ANGLE: StyleField = { key: "setItalicAngle", label: "Set the font's it
 export const STYLES: StyleSpec[] = [
   {
     kind: "weight",
+    group: "change",
     title: "Change weight",
     menu: "Change weight…",
     command: "style.changeWeight",
@@ -52,6 +55,7 @@ export const STYLES: StyleSpec[] = [
   },
   {
     kind: "italic",
+    group: "change",
     title: "Italic",
     menu: "Italic…",
     command: "style.italic",
@@ -75,6 +79,7 @@ export const STYLES: StyleSpec[] = [
   },
   {
     kind: "oblique",
+    group: "change",
     title: "Oblique",
     menu: "Oblique…",
     command: "style.oblique",
@@ -87,6 +92,7 @@ export const STYLES: StyleSpec[] = [
   },
   {
     kind: "condense",
+    group: "change",
     title: "Condense or extend",
     menu: "Condense/Extend…",
     command: "style.condenseExtend",
@@ -102,6 +108,7 @@ export const STYLES: StyleSpec[] = [
   },
   {
     kind: "xheight",
+    group: "change",
     title: "Change x-height",
     menu: "Change x-height…",
     command: "style.changeXHeight",
@@ -114,6 +121,7 @@ export const STYLES: StyleSpec[] = [
   },
   {
     kind: "glyph",
+    group: "change",
     title: "Change glyph",
     menu: "Change glyph…",
     command: "style.changeGlyph",
@@ -130,6 +138,7 @@ export const STYLES: StyleSpec[] = [
   },
   {
     kind: "smallcaps",
+    group: "make",
     title: "Small capitals",
     menu: "Small capitals…",
     command: "style.smallCaps",
@@ -142,6 +151,7 @@ export const STYLES: StyleSpec[] = [
   },
   {
     kind: "subsuper",
+    group: "make",
     title: "Superscripts and subscripts",
     menu: "Superscripts and subscripts…",
     command: "style.subSuper",
@@ -161,12 +171,49 @@ export const STYLES: StyleSpec[] = [
       { key: "stems", label: "Stems", kind: "number", unit: "%", min: 10, max: 200, optional: "automatic", title: "Stem thickness compared with the original; left empty, a little heavier than the size" },
     ],
   },
+  {
+    kind: "outline",
+    group: "effect",
+    title: "Outline",
+    menu: "Outline…",
+    command: "style.outline",
+    note: "Each glyph becomes hollow: a line of this thickness along its edges. Glyphs too thin for it are left as they are.",
+    apply: "Outline",
+    fields: [{ key: "width", label: "Thickness", kind: "number", unit: "units", min: 1, max: 1000 }],
+  },
+  {
+    kind: "inline",
+    group: "effect",
+    title: "Inline",
+    menu: "Inline…",
+    command: "style.inline",
+    note: "An outline, a gap, then a smaller filled glyph inside, like an engraved letter.",
+    apply: "Inline",
+    fields: [
+      { key: "width", label: "Outline thickness", kind: "number", unit: "units", min: 1, max: 1000 },
+      { key: "gap", label: "Gap", kind: "number", unit: "units", min: 1, max: 1000 },
+    ],
+  },
+  {
+    kind: "shadow",
+    group: "effect",
+    title: "Shadow",
+    menu: "Shadow…",
+    command: "style.shadow",
+    note: "Each glyph is extended like a solid block, with its face kept as an outline on top. The advance width grows by the shadow's sideways part.",
+    apply: "Add shadow",
+    fields: [
+      { key: "length", label: "Length", kind: "number", unit: "units", min: 1, max: 4000 },
+      { key: "angle", label: "Direction", kind: "number", unit: "degrees", min: -360, max: 360, title: "Counter-clockwise from the right: -45 is down and to the right" },
+      { key: "faceWidth", label: "Face outline", kind: "number", unit: "units", min: 0, max: 1000, title: "0 makes one solid silhouette" },
+    ],
+  },
 ];
 
 export type StyleValues = Record<string, string | boolean>;
 
-/** The form's starting values; the x-height dialog starts 5% above the font's x-height. */
-export function defaults(kind: StyleKind, xHeight: number): StyleValues {
+/** The form's starting values; the x-height dialog starts 5% above the font's x-height, effects in parts of the em. */
+export function defaults(kind: StyleKind, xHeight: number, unitsPerEm = 1000): StyleValues {
   switch (kind) {
     case "weight":
       return { amount: "20", counters: "auto", removeOverlap: true };
@@ -184,6 +231,12 @@ export function defaults(kind: StyleKind, xHeight: number): StyleValues {
       return { height: "" };
     case "subsuper":
       return { kind: "sups", size: "", offset: "", stems: "" };
+    case "outline":
+      return { width: String(Math.max(1, Math.round(unitsPerEm * 0.03))) };
+    case "inline":
+      return { width: String(Math.max(1, Math.round(unitsPerEm * 0.02))), gap: String(Math.max(1, Math.round(unitsPerEm * 0.02))) };
+    case "shadow":
+      return { length: String(Math.round(unitsPerEm * 0.08)), angle: "-45", faceWidth: String(Math.round(unitsPerEm * 0.02)) };
   }
 }
 

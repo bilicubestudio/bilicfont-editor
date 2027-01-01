@@ -33,6 +33,9 @@ DESIGN = READ + [
     "style.changeGlyph",
     "style.smallCaps",
     "style.subSuper",
+    "style.outline",
+    "style.inline",
+    "style.shadow",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

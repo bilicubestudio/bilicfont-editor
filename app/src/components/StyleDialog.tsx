@@ -17,6 +17,7 @@ export default function StyleDialog() {
   const show = useStyleDialog((s) => s.show);
   const fontId = useApp((s) => s.activeId);
   const xHeight = useApp((s) => (s.activeId ? (s.docs[s.activeId]?.summary.xHeight ?? 0) : 0));
+  const unitsPerEm = useApp((s) => (s.activeId ? (s.docs[s.activeId]?.summary.unitsPerEm ?? 1000) : 1000));
   const run = useApp((s) => s.run);
   const ref = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<StyleValues>({});
@@ -28,13 +29,13 @@ export default function StyleDialog() {
     const d = ref.current;
     if (!d) return;
     if (kind && !d.open) {
-      setValues(defaults(kind, xHeight));
+      setValues(defaults(kind, xHeight, unitsPerEm));
       setScope(hintScope());
       setNote(null);
       d.showModal();
     }
     if (!kind && d.open) d.close();
-  }, [kind, xHeight]);
+  }, [kind, xHeight, unitsPerEm]);
 
   const close = () => show(null);
   const { params, problem } = spec ? toParams(spec, values) : { params: {}, problem: null };
