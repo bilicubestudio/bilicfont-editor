@@ -1054,6 +1054,27 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 /* The right-click menu on the canvas and the glyph grid: a menu bar menu at the pointer. */
 .context-menu { position: fixed; top: 0; left: 0; z-index: 60; border-radius: 3px; }
 .menubar-sub.to-left { left: auto; right: 100%; }
+/* Objects panel (M21.2): groups and shapes, front first, as Illustrator's Layers panel */
+.obj-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.obj-list .member .obj-row { padding-left: 18px; }
+.obj-row {
+  display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 0; border-radius: 2px;
+  border-top: 1px solid transparent; cursor: default; user-select: none;
+}
+.obj-row:hover { background: var(--hover, rgba(0, 0, 0, 0.04)); }
+.obj-row.on { background: var(--select-bg, rgba(40, 110, 230, 0.12)); }
+.obj-row.drop, .obj-end.drop { border-top-color: var(--select); }
+.obj-end { height: 8px; border-top: 1px solid transparent; }
+.obj-fold { flex: 0 0 16px; width: 16px; height: 16px; padding: 0; border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.obj-fold svg { width: 12px; height: 12px; }
+.obj-thumb { flex: 0 0 18px; width: 18px; height: 18px; border: 1px solid var(--rule); border-radius: 2px; background: var(--canvas); }
+.obj-thumb path { fill: var(--ink); fill-rule: nonzero; }
+.obj-thumb path.line { fill: none; stroke: var(--ink); stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
+.obj-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.obj-name.faint { color: var(--muted); }
+.obj-name-edit { flex: 1 1 auto; min-width: 0; height: 20px; padding: 0 4px; font: inherit; }
+.obj-count { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.obj-badge { color: var(--select); font-size: 10px; }
 .comp-list { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; }
 .comp-list button { width: 100%; text-align: left; border-color: transparent; background: none; padding: 2px 4px; }
 .comp-list button.on { background: var(--select-bg, rgba(40, 110, 230, 0.12)); }

@@ -6,7 +6,7 @@
 import {
   Anchor,
   AlignStartVertical,
-  Baseline, BetweenHorizontalStart, Layers2,
+  Baseline, BetweenHorizontalStart, Layers, Layers2,
   CaseSensitive,
   ChevronDown,
   ChevronRight,
@@ -44,6 +44,7 @@ export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   transform: Scaling,
   align: AlignStartVertical,
   pathfinder: SquaresUnite,
+  objects: Layers,
   offset: SquareDashed,
   corners: SquareRoundCorner,
   path: Spline,

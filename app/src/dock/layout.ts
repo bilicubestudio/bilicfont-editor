@@ -12,6 +12,7 @@ export type PanelId =
   | "transform"
   | "align"
   | "pathfinder"
+  | "objects"
   | "offset"
   | "corners"
   | "path"
@@ -24,6 +25,7 @@ export const EDITOR_PANELS: ReadonlySet<PanelId> = new Set([
   "transform",
   "align",
   "pathfinder",
+  "objects",
   "offset",
   "corners",
   "path",
@@ -42,6 +44,7 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   transform: "Transform",
   align: "Align",
   pathfinder: "Pathfinder",
+  objects: "Objects",
   offset: "Offset",
   corners: "Corners",
   path: "Path",
@@ -75,6 +78,7 @@ export interface FloatGroup {
 export const DEFAULT_LAYOUT: DockLayout = {
   groups: [
     ["transform", "align", "pathfinder"],
+    ["objects"],
     ["path", "offset", "corners"],
     ["components", "anchors"],
     ["background"],
@@ -279,7 +283,7 @@ export const BUILTIN_WORKSPACES: Workspace[] = [
     name: "Drawing",
     layout: {
       ...DEFAULT_LAYOUT,
-      groups: [["transform", "align", "pathfinder"], ["path", "offset", "corners"], ["glyph"], ["components", "anchors", "background"], ["font", "metrics"]],
+      groups: [["transform", "align", "pathfinder"], ["objects"], ["path", "offset", "corners"], ["glyph"], ["components", "anchors", "background"], ["font", "metrics"]],
       hidden: ["components", "anchors", "background", "font", "metrics"],
     },
   },

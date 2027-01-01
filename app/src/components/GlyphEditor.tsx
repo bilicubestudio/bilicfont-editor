@@ -27,6 +27,8 @@ import { MasterSwitch, stepMaster, useMasterOutlines } from "./glyphEditor/maste
 import { useColorStack } from "./glyphEditor/colorStack";
 import { useColorView } from "../colorView";
 import { createMouseHandlers } from "./glyphEditor/mouse";
+import { ObjectsPanel } from "./glyphEditor/ObjectsPanel";
+import { moveObject, renameObject } from "../editor/objects";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
 import { canonicalOrder, canonicalStart, remapSelection, reorder, setDirection, type Order } from "../editor/contourOrder";
@@ -2088,6 +2090,36 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               ),
               align: <AlignPanel hasSelection={!!selBox} alignCount={alignCount} alignTo={alignTo} distribute={distribute} />,
               pathfinder: <PathfinderPanel canPathfind={canPathfind} runPathOp={runPathOp} />,
+              objects: (
+                <ObjectsPanel
+                  contours={contours}
+                  picked={new Set(pickedContours)}
+                  isolated={isolated}
+                  select={(indices, add) => {
+                    if (isolated && !indices.every((i) => contours[i]?.group === isolated)) setIsolated(null);
+                    setSel(contourKeys(contours, add ? [...new Set([...pickedContours, ...indices])] : indices));
+                  }}
+                  pickMember={(group, indices) => {
+                    setIsolated(group);
+                    setSel(contourKeys(contours, indices));
+                  }}
+                  rename={(obj, text) => {
+                    const r = renameObject(contours, obj, text);
+                    if (typeof r === "string") return void useApp.setState({ error: r });
+                    if (r.every((c, i) => c === contours[i])) return;
+                    if (obj.kind === "group" && isolated === obj.name) setIsolated(text.trim());
+                    commit(r, obj.kind === "group" ? "Rename group" : "Rename shape");
+                  }}
+                  move={(moving, before) => {
+                    const next = moveObject(contours, moving, before);
+                    if (!next) return;
+                    // The moved object stays picked, at its new place.
+                    const moved = new Set(moving.map((i) => contours[i]));
+                    setSel(contourKeys(next, next.flatMap((c, i) => (moved.has(c) ? [i] : []))));
+                    commit(next, "Change order");
+                  }}
+                />
+              ),
               offset: (
                 <OffsetPanel
                   hasContours={contours.length > 0}

@@ -76,7 +76,7 @@ test("normalize: floating groups are kept, and a panel lives in one place only",
   assert.deepEqual(l.floats, [{ panels: ["align"], x: 13, y: 0 }]);
   assert.deepEqual(l.groups[0].slice(0, 1), ["transform"]);
   assert.ok(!l.groups.flat().includes("align"));
-  assert.equal(new Set([...l.groups.flat(), ...l.floats.flatMap((f) => f.panels)]).size, 15);
+  assert.equal(new Set([...l.groups.flat(), ...l.floats.flatMap((f) => f.panels)]).size, 16);
 });
 
 test("visible floats and raising one to the top", () => {
@@ -91,7 +91,7 @@ test("workspaces: built-in names are reserved, names unique, layouts made safe",
   assert.deepEqual(ws.map((w) => w.name), ["Mine"]);
   assert.equal(ws[0].layout.icons, true);
   assert.deepEqual(normalizeWorkspaces("junk"), []);
-  assert.ok(BUILTIN_WORKSPACES.every((w) => normalize(w.layout).groups.flat().length === 15));
+  assert.ok(BUILTIN_WORKSPACES.every((w) => normalize(w.layout).groups.flat().length === 16));
 });
 
 test("place: a tab joins a floating group, and leaving one empty removes it", () => {
