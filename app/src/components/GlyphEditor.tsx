@@ -39,6 +39,8 @@ import { TOOLS } from "./glyphEditor/tools";
 import { ToolRail } from "./glyphEditor/ToolRail";
 import TransformDialog from "./glyphEditor/TransformDialog";
 import NameDialog from "./glyphEditor/NameDialog";
+import InsertPointDialog from "./glyphEditor/InsertPointDialog";
+import { centerBetweenHandles, hvCurve, insertPointAt, makeArc, makeLine, openContourKeys, pickedSegments, stepPoint, tangent } from "../editor/pointOps";
 import { useFindReplace } from "../findReplace";
 import { nameContour, namePoint, onePickedContour, onePickedPoint } from "../editor/names";
 import { numericLabel, type NumericOp } from "../editor/numericTransform";
@@ -527,6 +529,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   // The dialog Alt+click opens with Rotate, Reflect or Scale: exact values around the reference point.
   const [numeric, setNumeric] = useState<{ op: NumericOp; origin: Pt } | null>(null);
   const [naming, setNaming] = useState<{ point: boolean; ci: number; pi: number; value: string } | null>(null);
+  const [inserting, setInserting] = useState(0);
 
   const transformFor = (d: Extract<Drag, { kind: "transform" }>, f: Pt, e: React.MouseEvent): Transform | null => {
     switch (d.op) {
@@ -702,6 +705,52 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         const ci = [...selectedContours(sel)].find((i) => next[i] !== contours[i]);
         if (ci !== undefined) setSel(new Set([key(ci, 0)]));
         return commit(next, "Make first");
+      }
+      case "path.hvCurve":
+      case "path.tangent":
+      case "path.centerHandles": {
+        const next = (action === "path.hvCurve" ? hvCurve : action === "path.tangent" ? tangent : centerBetweenHandles)(contours, sel);
+        if (!next) {
+          useApp.setState({
+            error:
+              action === "path.tangent"
+                ? "Tangent works on a point between a straight segment and a curve: select one (Direct Selection, A)."
+                : action === "path.hvCurve"
+                  ? "Select points with handles to make their handles level or upright (Direct Selection, A)."
+                  : "Select points with a handle on each side to put them halfway between (Direct Selection, A).",
+          });
+          return;
+        }
+        return commit(next, action === "path.hvCurve" ? "HV curve" : action === "path.tangent" ? "Tangent" : "Center between control points");
+      }
+      case "path.makeLine":
+      case "path.makeArc": {
+        const next = (action === "path.makeLine" ? makeLine : makeArc)(contours, sel);
+        if (!next) {
+          useApp.setState({ error: `Select the two end points of a segment to make it ${action === "path.makeLine" ? "straight" : "an arc"} (Direct Selection, A).` });
+          return;
+        }
+        setSel(new Set());
+        return commit(next, action === "path.makeLine" ? "Make line" : "Make arc");
+      }
+      case "path.insertPoint": {
+        const n = pickedSegments(contours, sel).length;
+        if (!n) {
+          useApp.setState({ error: "Select the two end points of a segment to insert a point on it (Direct Selection, A)." });
+          return;
+        }
+        return setInserting(n);
+      }
+      case "edit.nextPoint":
+      case "edit.prevPoint": {
+        const k = stepPoint(contours, sel, action === "edit.nextPoint" ? 1 : -1);
+        if (k) setSel(new Set([k]));
+        return;
+      }
+      case "edit.selectOpen": {
+        const keys = openContourKeys(contours);
+        if (!keys.size) useApp.setState({ error: "This glyph has no open contours." });
+        return setSel(keys);
       }
       case "path.orderFirst":
       case "path.orderEarlier":
@@ -1557,6 +1606,21 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     <section className="editor">
       {numeric ? (
         <TransformDialog op={numeric.op} origin={numeric.origin} canCopy={wholeContours()} onApply={applyNumeric} onClose={() => setNumeric(null)} />
+      ) : null}
+      {inserting ? (
+        <InsertPointDialog
+          segments={inserting}
+          onClose={() => setInserting(0)}
+          onApply={(where) => {
+            const r = insertPointAt(contours, sel, where);
+            if (!r) {
+              useApp.setState({ error: "The picked segments don't reach that place." });
+              return;
+            }
+            setSel(new Set(r.added));
+            commit(r.contours, "Insert point");
+          }}
+        />
       ) : null}
       {naming ? (
         <NameDialog

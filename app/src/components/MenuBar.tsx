@@ -189,6 +189,7 @@ export function useMenus(): Menu[] {
                 { label: "Deselect", shortcut: label("edit.deselect"), run: act("edit.deselect"), disabled: !editorOpen },
                 { label: "Invert", shortcut: label("edit.invert"), run: act("edit.invert"), disabled: !editing },
                 { label: "Whole contour", shortcut: label("edit.selectContour"), run: act("edit.selectContour"), disabled: !editing },
+                { label: "Open contours", shortcut: label("edit.selectOpen"), run: act("edit.selectOpen"), disabled: !editing },
               ]
             : [
                 { label: "All glyphs", shortcut: "Ctrl+A", run: selectAllGlyphs },
@@ -224,6 +225,16 @@ export function useMenus(): Menu[] {
         { label: "Convert to smooth", shortcut: label("path.toSmooth"), run: act("path.toSmooth"), disabled: !editing },
         { label: "Balance handles", shortcut: label("path.balance"), run: act("path.balance"), disabled: !editing },
         { label: "Harmonize", shortcut: label("path.harmonize"), run: act("path.harmonize"), disabled: !editing },
+        { label: "HV curve", shortcut: label("path.hvCurve"), run: act("path.hvCurve"), disabled: !editing },
+        { label: "Tangent", shortcut: label("path.tangent"), run: act("path.tangent"), disabled: !editing },
+        { label: "Center between control points", shortcut: label("path.centerHandles"), run: act("path.centerHandles"), disabled: !editing },
+        "sep",
+        { label: "Make line", shortcut: label("path.makeLine"), run: act("path.makeLine"), disabled: !editing },
+        { label: "Make arc", shortcut: label("path.makeArc"), run: act("path.makeArc"), disabled: !editing },
+        { label: "Insert point at…", shortcut: label("path.insertPoint"), run: act("path.insertPoint"), disabled: !editing },
+        "sep",
+        { label: "Next point", shortcut: label("edit.nextPoint"), run: act("edit.nextPoint"), disabled: !editing },
+        { label: "Previous point", shortcut: label("edit.prevPoint"), run: act("edit.prevPoint"), disabled: !editing },
         "sep",
         { label: "Make first", shortcut: label("path.makeFirst"), run: act("path.makeFirst"), disabled: !editing },
         {

@@ -54,6 +54,15 @@ export type ActionId =
   | "path.removeAnchors"
   | "path.cutAtAnchors"
   | "path.makeFirst"
+  | "path.hvCurve"
+  | "path.tangent"
+  | "path.makeLine"
+  | "path.makeArc"
+  | "path.centerHandles"
+  | "path.insertPoint"
+  | "edit.nextPoint"
+  | "edit.prevPoint"
+  | "edit.selectOpen"
   | "path.orderFirst"
   | "path.orderEarlier"
   | "path.orderLater"
@@ -133,6 +142,15 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "path.cutAtAnchors": [],
   "view.handles": [],
   "path.makeFirst": [],
+  "path.hvCurve": [],
+  "path.tangent": [],
+  "path.makeLine": [],
+  "path.makeArc": [],
+  "path.centerHandles": [],
+  "path.insertPoint": [],
+  "edit.nextPoint": ["."],
+  "edit.prevPoint": [","],
+  "edit.selectOpen": [],
   "path.orderFirst": [],
   "path.orderEarlier": [],
   "path.orderLater": [],
