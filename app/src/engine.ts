@@ -40,6 +40,9 @@ export interface GlyphCell {
   svgPath?: string;
 }
 
+/** Edit → Select by: mark colour, name pattern, or what the glyph holds (see glyph.select). */
+export type SelectKind = "color" | "name" | "empty" | "changed" | "components" | "outlines" | "both" | "defined" | "unhinted";
+
 export interface GlyphGrid {
   fontId: string;
   unitsPerEm: number;
@@ -710,6 +713,9 @@ export const engine = {
   /** Edit → Find / Replace: the shape swapped for the replacement ([] deletes it) everywhere; one undo step. */
   replaceShapes: (fontId: string, contours: Contour[], replacement: Contour[], opts: ShapeMatch) =>
     call<{ glyphs: string[]; replaced: number; history: History }>("glyph.replaceShapes", { fontId, contours, replacement, ...opts }),
+  /** Edit → Select: the glyphs that match, in font order; `within` limits the search to those glyphs. */
+  selectGlyphs: (fontId: string, kind: SelectKind, value?: string, within?: string[]) =>
+    call<{ glyphs: string[] }>("glyph.select", { fontId, kind, ...(value != null ? { value } : {}), ...(within ? { within } : {}) }),
   /** Element → Replace with reference: outline copies of these glyphs become components of them. */
   replaceWithReference: (fontId: string, names?: string[]) =>
     call<{ glyphs: string[]; history: History }>("glyph.replaceWithReference", names ? { fontId, names } : { fontId }),

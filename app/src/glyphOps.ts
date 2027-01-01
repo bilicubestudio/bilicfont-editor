@@ -9,6 +9,8 @@ import { useApp, type OpenDoc } from "./store";
 
 import { formatUnicode } from "./glyphNames";
 import { renameTab, replaceTab } from "./glyphTabs";
+import { stepTo } from "./gridSelection";
+import { useGridReveal } from "./gridReveal";
 
 export { formatUnicode, nameProblem, parseUnicode } from "./glyphNames";
 
@@ -37,12 +39,19 @@ export function targetGlyphs(): string[] {
  * View → Next / Prev glyph: in the editor opens the glyph after (or before) the open one in the grid's order,
  * wrapping round; in the grid moves the selection the same way.
  */
-export function stepGlyph(by: 1 | -1) {
+export function stepGlyph(by: 1 | -1, definedOnly = false) {
   const doc = activeDoc();
-  const names = doc?.grid?.glyphs.map((g) => g.name) ?? [];
-  if (!doc || !names.length) return;
-  const at = names.indexOf(doc.editing ?? useApp.getState().selectedGlyph ?? "");
-  const next = names[at < 0 ? (by > 0 ? 0 : names.length - 1) : (at + by + names.length) % names.length];
+  const glyphs = doc?.grid?.glyphs ?? [];
+  if (!doc || !glyphs.length) return;
+  // View → Next / Previous defined glyph skips the empty ones: something to draw is an outline or components.
+  const defined = new Set(glyphs.filter((g) => !definedOnly || g.svgPath || g.hasComponents).map((g) => g.name));
+  const next = stepTo(glyphs.map((g) => g.name), doc.editing ?? useApp.getState().selectedGlyph, by, (n) => defined.has(n));
+  if (next) showGlyph(doc, next);
+}
+
+/** Show a glyph where the user is: in the editor's active tab, or selected (and scrolled to) in the grid. */
+export function showGlyph(doc: OpenDoc, next: string) {
+  useGridReveal.getState().reveal(next);
   if (doc.editing) {
     // Quick switching shows the glyph in the active tab instead of opening a tab for each one.
     useApp.setState((s) => ({

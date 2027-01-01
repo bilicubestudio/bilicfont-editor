@@ -20,6 +20,7 @@ import { useAbout } from "../about";
 import { revertFont, revertGlyphs } from "../revert";
 import { openGoto } from "../goto";
 import { replaceWithReference, useFindReplace } from "../findReplace";
+import { deselectGlyphs, formerGlyph, goToFormerGlyph, invertGlyphs, selectAllGlyphs, selectBy, SELECT_KINDS, useSelectByName } from "../selectBy";
 import { useFontInfoDialog } from "./FontInfoDialog";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
@@ -103,6 +104,7 @@ export function useMenus(): Menu[] {
   const hasDoc = !!doc;
   const family = useFontFamily(activeId ?? "");
   const hasGlyphs = !!doc?.grid?.glyphs.length;
+  const former = formerGlyph();
   // Hints commands act on the open glyph or the selected ones; with nothing selected, on every glyph, which the menu says.
   const hintAll = doc && !doc.editing && !selection.length ? " (all glyphs)" : "";
   const act = (id: ActionId) => () => sendEditorCommand({ kind: "action", id });
@@ -169,13 +171,33 @@ export function useMenus(): Menu[] {
         "sep",
         {
           label: "Select",
-          disabled: !editorOpen,
-          sub: [
-            { label: "All", shortcut: label("edit.selectAll"), run: act("edit.selectAll"), disabled: !editorOpen },
-            { label: "Deselect", shortcut: label("edit.deselect"), run: act("edit.deselect"), disabled: !editorOpen },
-            { label: "Invert", shortcut: label("edit.invert"), run: act("edit.invert"), disabled: !editing },
-            { label: "Whole contour", shortcut: label("edit.selectContour"), run: act("edit.selectContour"), disabled: !editing },
-          ],
+          disabled: !editorOpen && !(inGrid && hasGlyphs),
+          // Points and contours in the editor; glyphs in the grid.
+          sub: editorOpen
+            ? [
+                { label: "All", shortcut: label("edit.selectAll"), run: act("edit.selectAll"), disabled: !editorOpen },
+                { label: "Deselect", shortcut: label("edit.deselect"), run: act("edit.deselect"), disabled: !editorOpen },
+                { label: "Invert", shortcut: label("edit.invert"), run: act("edit.invert"), disabled: !editing },
+                { label: "Whole contour", shortcut: label("edit.selectContour"), run: act("edit.selectContour"), disabled: !editing },
+              ]
+            : [
+                { label: "All glyphs", shortcut: "Ctrl+A", run: selectAllGlyphs },
+                { label: "Deselect", shortcut: "Esc", run: deselectGlyphs, disabled: !selection.length },
+                { label: "Invert", run: invertGlyphs },
+                "sep",
+                {
+                  label: "By mark color",
+                  sub: [
+                    ...MARK_COLORS.map((c): Item => ({ label: c.name, run: () => selectBy("color", c.value) })),
+                    "sep",
+                    { label: "Any color", run: () => selectBy("color", "any") },
+                    { label: "No color", run: () => selectBy("color", "none") },
+                  ],
+                },
+                { label: "By name…", run: () => useSelectByName.getState().show(true) },
+                "sep",
+                ...SELECT_KINDS.map((k): Item => ({ label: k.label, run: () => selectBy(k.kind) })),
+              ],
         },
         { label: "Find / replace…", run: editorOpen ? act("edit.findReplace") : () => useFindReplace.getState().show(null), disabled: !hasGlyphs },
         {
@@ -332,6 +354,9 @@ export function useMenus(): Menu[] {
         "sep",
         { label: "Next glyph", shortcut: "Ctrl+]", run: () => stepGlyph(1), disabled: !hasGlyphs },
         { label: "Previous glyph", shortcut: "Ctrl+[", run: () => stepGlyph(-1), disabled: !hasGlyphs },
+        { label: "Next defined glyph", run: () => stepGlyph(1, true), disabled: !hasGlyphs },
+        { label: "Previous defined glyph", run: () => stepGlyph(-1, true), disabled: !hasGlyphs },
+        { label: former ? `Former glyph (${former})` : "Former glyph", run: goToFormerGlyph, disabled: !former },
         { label: "Go to glyph…", shortcut: "Ctrl+Shift+G", run: openGoto, disabled: !hasGlyphs },
         "sep",
         {

@@ -245,6 +245,17 @@ def _fmt(v: float) -> str:
     return str(_num(v))
 
 
+def save_copy(font, path: str) -> None:
+    """Save `font` to `path` as a copy, not as a save: FontForge clears every glyph's "changed" mark when it saves,
+    which Select > Changed glyphs reads, so the marks are put back."""
+    changed = [g for g in font.glyphs() if g.changed]
+    try:
+        font.save(path)
+    finally:
+        for g in changed:
+            g.changed = True
+
+
 def mark_color(glyph) -> str | None:
     """The glyph's mark colour as #rrggbb, or None (FontForge keeps a negative value for "no colour")."""
     c = glyph.color

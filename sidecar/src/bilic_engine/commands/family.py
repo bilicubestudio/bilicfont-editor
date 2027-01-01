@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..model import save_copy
 from .registry import EngineError, Param, command
 from .session import Session
 
@@ -256,7 +257,7 @@ def family_add_master(session: Session, familyId: str, fromFontId: str, name: st
     # FontForge links a font to the file it saved last, and opening that file hands back the same font. So the copy
     # goes through a temporary file, which the source is linked to afterwards; the new path is then a new font.
     tmp = os.path.join(tempfile.mkdtemp(prefix="bilic-master-"), "copy.sfd")
-    source.font.save(tmp)
+    save_copy(source.font, tmp)
     shutil.copyfile(tmp, path)
     font = session.fontforge.open(path)
     _name_font(font, fam.family_name, name, fam, loc)

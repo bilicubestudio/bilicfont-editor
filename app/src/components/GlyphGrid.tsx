@@ -11,6 +11,7 @@ import { sampleText } from "../glyphNames";
 import { colorParts, layerOwner, type ColorPart } from "../colorLayers";
 import { useColorInfo, useColorView } from "../colorView";
 import ColorGlyph from "./ColorGlyph";
+import { useGridReveal } from "../gridReveal";
 
 function printable(cell: GlyphCell) {
   return sampleText(cell.unicode);
@@ -236,6 +237,14 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
     window.addEventListener("pointerdown", down);
     return () => window.removeEventListener("pointerdown", down);
   }, []);
+
+  // Go to glyph, Next glyph and Edit → Select by … scroll their glyph into view.
+  const reveal = useGridReveal((s) => s.n);
+  useEffect(() => {
+    const name = useGridReveal.getState().name;
+    if (!reveal || !name) return;
+    document.querySelector(`.glyph-cell[data-glyph="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [reveal]);
 
   if (!grid) return <div className="grid-empty">Loading glyphs…</div>;
 

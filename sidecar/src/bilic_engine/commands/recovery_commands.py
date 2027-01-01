@@ -10,6 +10,7 @@ import time
 from typing import Any
 
 from .font_commands import _summary
+from ..model import save_copy
 from .registry import EngineError, Param, command
 from .session import Session
 
@@ -34,7 +35,7 @@ def recovery_save(session: Session, fontId: str, folder: str, key: str) -> dict[
     # Write beside the final name first, so a crash mid-write leaves the last good copy in place.
     tmp = os.path.join(folder, f"{key}.part.sfd")
     try:
-        entry.font.save(tmp)
+        save_copy(entry.font, tmp)  # a copy, not a save: the glyphs stay marked as changed
         os.replace(tmp, sfd)
         stray = tmp + "~"
         if os.path.exists(stray):

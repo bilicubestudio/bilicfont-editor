@@ -21,6 +21,7 @@ import shutil
 import tempfile
 from typing import Any
 
+from ..model import save_copy
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -164,7 +165,7 @@ def font_copy(session: Session, font):
     back the same font (closing the "copy" would close the font itself), so the copy opens a second file."""
     with tempfile.TemporaryDirectory(prefix="bilic-copy-") as d:
         saved, copy = os.path.join(d, "font.sfd"), os.path.join(d, "copy.sfd")
-        font.save(saved)
+        save_copy(font, saved)
         shutil.copyfile(saved, copy)
         return session.fontforge.open(copy)
 

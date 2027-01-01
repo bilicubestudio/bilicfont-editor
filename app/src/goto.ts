@@ -1,6 +1,7 @@
 // View → Go to glyph: find a glyph by name, character or code point, and open or select it.
 
 import { create } from "zustand";
+import { useGridReveal } from "./gridReveal";
 import { useApp } from "./store";
 
 export { findGlyph, suggestGlyphs } from "./gotoMatch";
@@ -24,5 +25,6 @@ export function goToGlyph(name: string) {
   else {
     if (doc.view !== "glyphs") setView("glyphs");
     selectGlyph(name);
+    useGridReveal.getState().reveal(name);
   }
 }
