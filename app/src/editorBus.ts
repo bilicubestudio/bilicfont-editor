@@ -1,5 +1,6 @@
 // Lets the menu bar drive the open glyph editor, and shows the menu what the editor can do right now.
 import { create } from "zustand";
+import { readQa, type QaFlags, type QaKey } from "./editor/qa";
 import type { PathOp, PathOpOptions } from "./engine";
 import type { ActionId, ToolId } from "./editor/keymap";
 
@@ -87,7 +88,11 @@ interface EditorBus {
   /** Preview cards with a picture of the tool at work when the pointer rests on a tool in the rail; kept across sessions. */
   toolPreviews: boolean;
   toggleToolPreviews: () => void;
+  /** QA marks in the editor (View → Show, M19.5); kept across sessions. */
+  qa: QaFlags;
+  toggleQa: (k: QaKey) => void;
 }
+
 
 const SNAP_KEY = "bilic.snap";
 const TUNNI_KEY = "bilic.tunni";
@@ -99,6 +104,7 @@ const GRID_KEY = "bilic.grid";
 const BOX_KEY = "bilic.boundingBox";
 const TOOL_PREVIEWS_KEY = "bilic.toolPreviews";
 const GRID_STEP_KEY = "bilic.gridStep";
+const QA_KEY = "bilic.qaMarks";
 
 export const useEditorBus = create<EditorBus>((set, get) => ({
   handler: null,
@@ -148,6 +154,12 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
     const strokeMode = !get().strokeMode;
     localStorage.setItem(STROKE_MODE_KEY, strokeMode ? "on" : "off");
     set({ strokeMode });
+  },
+  qa: readQa(localStorage.getItem(QA_KEY)),
+  toggleQa: (k) => {
+    const qa = { ...get().qa, [k]: !get().qa[k] };
+    localStorage.setItem(QA_KEY, JSON.stringify(qa));
+    set({ qa });
   },
   toggleComb: () => {
     const comb = !get().comb;

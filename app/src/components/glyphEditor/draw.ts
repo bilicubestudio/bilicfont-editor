@@ -16,6 +16,7 @@ import { WIDTH_HANDLE_HALF, widthHandleAt } from "../../editor/widthHandle";
 import { CORNER_WIDGET_OFFSET, cornerWidgets, widgetAnchor } from "../../editor/corners";
 import { widthMarks } from "../../editor/widthStroke";
 import { fills, isPlain, isSkeleton } from "../../editor/stroke";
+import { almostLevel, inflections, missingExtrema, pointInfo, pointNumbers, pointsAtExtrema, type QaFlags } from "../../editor/qa";
 
 /**
  * On-canvas point markers, in CSS pixels: anchors one size (selected ones a little bigger), handles smaller; points
@@ -91,6 +92,8 @@ export interface DrawState {
   combScale: number;
   /** Hints → Show hints: the glyph's stem hints as bands. */
   hintsOn: boolean;
+  /** View → Show: the QA marks (M19.5). */
+  qa?: QaFlags;
   /** Preview: the glyph solid in ink, metrics faint, no points, handles or other editing marks. */
   preview: boolean;
   refPoint: Pt | null;
@@ -350,6 +353,19 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       ctx.fillStyle = layerFill(l);
       ctx.fill("nonzero");
     });
+    ctx.restore();
+  }
+
+  // View → Show → Outline before dragging: the outline as it was when the drag started, thin and dashed.
+  const dragBase = drag && "base" in drag && Array.isArray(drag.base) && ("moved" in drag ? drag.moved : true) ? drag.base : null;
+  if (s.qa?.dragOutline && dragBase && !s.preview) {
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = c.muted;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    dragBase.forEach((ct) => traceContour(ctx, ct, tx));
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -622,6 +638,8 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       ctx.fill();
     }
   });
+
+  if (s.qa && !s.preview) drawQa(ctx, s, s.qa, X, Y);
 
   // Names (Path → Name point / Name contour): a point's name beside it wherever its points show; a contour's name
   // by its first point always, so a named part can be found at a glance.
@@ -983,3 +1001,143 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   }
 }
 
+/** The QA marks (View → Show, M19.5), over the outline and its points. */
+function drawQa(ctx: CanvasRenderingContext2D, s: DrawState, qa: QaFlags, X: (x: number) => number, Y: (y: number) => number) {
+  const { contours, data, sel, hover } = s;
+  const warn = css("--qa-warn");
+  const good = css("--qa-extrema");
+  const bend = css("--qa-inflection");
+  const muted = css("--muted");
+  const canvas = css("--canvas");
+  const ink = css("--ink");
+  ctx.save();
+  ctx.lineWidth = 1;
+  // Lines and handles a little off level or upright: a wide translucent band over them.
+  if (qa.almostLevel) {
+    ctx.strokeStyle = warn;
+    ctx.globalAlpha = 0.45;
+    for (const m of almostLevel(contours)) {
+      ctx.lineWidth = m.handle ? 3 : 5;
+      ctx.beginPath();
+      ctx.moveTo(X(m.a.x), Y(m.a.y));
+      ctx.lineTo(X(m.b.x), Y(m.b.y));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
+  }
+  if (qa.extrema) {
+    // points at an extremum: a ring around them
+    ctx.strokeStyle = good;
+    ctx.lineWidth = 1.5;
+    for (const { ci, pi } of pointsAtExtrema(contours)) {
+      const p = contours[ci].points[pi];
+      ctx.beginPath();
+      ctx.arc(X(p.x), Y(p.y), 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // where a curve turns level or upright with no point there: a hollow diamond
+    ctx.strokeStyle = warn;
+    ctx.fillStyle = canvas;
+    for (const m of missingExtrema(contours)) {
+      const [x, y] = [X(m.x), Y(m.y)];
+      ctx.beginPath();
+      ctx.moveTo(x, y - 5);
+      ctx.lineTo(x + 5, y);
+      ctx.lineTo(x, y + 5);
+      ctx.lineTo(x - 5, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+  if (qa.inflections) {
+    ctx.strokeStyle = bend;
+    ctx.lineWidth = 1.5;
+    for (const m of inflections(contours)) {
+      const [x, y] = [X(m.x), Y(m.y)];
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y - 4);
+      ctx.lineTo(x + 4, y + 4);
+      ctx.moveTo(x + 4, y - 4);
+      ctx.lineTo(x - 4, y + 4);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  }
+  ctx.font = "10px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  if (qa.pointNumbers) {
+    // every number would crowd a zoomed-out glyph: skip those that would sit on the last one drawn
+    ctx.textAlign = "right";
+    let last = { x: Infinity, y: Infinity };
+    // handles' numbers only where the handles are drawn: with the selection tools, on picked contours
+    const pickTool = s.tool === "selection" || s.tool === "direct";
+    const shows = (ci: number) =>
+      s.handlesShown && (!pickTool || ci === s.hoverContour || contours[ci].points.some((_, pi) => sel.has(`${ci}:${pi}`)));
+    for (const p of pointNumbers(contours)) {
+      if (!p.on && !shows(p.ci)) continue;
+      const [x, y] = [X(p.x) - 6, Y(p.y) + 9];
+      if (Math.hypot(x - last.x, y - last.y) < 12) continue;
+      last = { x, y };
+      ctx.fillStyle = p.on ? ink : muted;
+      ctx.fillText(String(p.n), x, y);
+    }
+  }
+  if (qa.componentNames && data) {
+    ctx.textAlign = "left";
+    data.componentParts.forEach((part, i) => {
+      const name = data.components[i]?.glyph;
+      if (!name) return;
+      let [x0, y1] = [Infinity, -Infinity];
+      for (const ct of part) for (const p of ct.points) [x0, y1] = [Math.min(x0, p.x), Math.max(y1, p.y)];
+      if (!Number.isFinite(x0)) {
+        const t = data.components[i].transform;
+        [x0, y1] = [t[4] ?? 0, t[5] ?? 0];
+      }
+      ctx.fillStyle = muted;
+      ctx.fillText(name, Math.round(X(x0)), Math.round(Y(y1)) - 10);
+    });
+  }
+  if (qa.pointInfo) {
+    // the one selected point, else the point under the pointer
+    let target: { ci: number; pi: number } | null = null;
+    if (sel.size === 1) {
+      const [k] = [...sel];
+      const [ci, pi] = k.split(":").map(Number);
+      if (contours[ci]?.points[pi]) target = { ci, pi };
+    }
+    if (!target && hover) {
+      let best = 9;
+      contours.forEach((ct, ci) =>
+        ct.points.forEach((p, pi) => {
+          const d = Math.hypot(X(p.x) - hover.sx, Y(p.y) - hover.sy);
+          if (d < best) [best, target] = [d, { ci, pi }];
+        }),
+      );
+    }
+    if (target) {
+      const { ci, pi } = target as { ci: number; pi: number };
+      const lines = pointInfo(contours, ci, pi);
+      const p = contours[ci].points[pi];
+      const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12;
+      const h = lines.length * 14 + 6;
+      let [bx, by] = [X(p.x) + 14, Y(p.y) + 12];
+      if (bx + w > s.size.w - 4) bx = X(p.x) - 14 - w;
+      if (by + h > s.size.h - 4) by = Y(p.y) - 12 - h;
+      ctx.fillStyle = canvas;
+      ctx.strokeStyle = css("--rule");
+      ctx.globalAlpha = 0.94;
+      ctx.fillRect(bx, by, w, h);
+      ctx.globalAlpha = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
+      ctx.textAlign = "left";
+      lines.forEach((l, i) => {
+        ctx.fillStyle = i ? muted : ink;
+        ctx.fillText(l, bx + 6, by + 10 + i * 14);
+      });
+    }
+  }
+  ctx.restore();
+}

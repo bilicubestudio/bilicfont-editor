@@ -109,6 +109,13 @@ or press the right arrow key for a flyout with all of them and their keys. A too
 | Non-linear transform (Element > Transformations): every point of the selected glyphs moves by x and y formulas (+ − * / ^, brackets, sin cos tan log exp sqrt abs floor ceil rint), with Slant, Wave, Narrow top and Arch to start from and a before/after preview. Curves are refitted; components become outlines (undo brings them back). A formula that can't be read, or that gives no number or flattens a glyph, changes nothing. One undo step | menu | M19 ✅ |
 | Perspective (Element > Transformations): the selected glyphs tilt back and turn as seen from a viewer at a distance (nearer is stronger), around each glyph's centre or its middle on the baseline, with a before/after preview. Components become outlines. One undo step | menu | M19 ✅ |
 | Insert text outlines (Element): text set in an installed font or another open font becomes outlines in the glyph: size, tracking, start and baseline, the font's kerning, line breaks; add to the outline or replace it, and keep the width or fit it to the text. Characters the font lacks are left out and listed. One undo step | menu | M19 ✅ |
+| Extrema (View > Show): points at an extremum get a teal ring; where a curve turns level or upright with no point there, an orange diamond shows where one belongs | menu | M19 ✅ |
+| Inflections (View > Show): a violet cross where a curve changes the way it bends (cubic curves; quadratic ones cannot) | menu | M19 ✅ |
+| Almost level lines and handles (View > Show): lines and curve handles that lean up to 3° off horizontal or vertical are marked orange | menu | M19 ✅ |
+| Point numbers (View > Show): every point numbered through the glyph, contour after contour, handles included (TrueType's order); handles' numbers where their handles show | menu | M19 ✅ |
+| Component names (View > Show): each component's glyph name above it | menu | M19 ✅ |
+| Point info (View > Show): beside the selected point, or the one under the pointer: its position, and its handles' length and angle (for a handle, its length and angle from its point) | menu | M19 ✅ |
+| Outline before dragging (View > Show, on at first): while points, handles or a transform are dragged, the outline as it was shows dashed | menu | M19 ✅ |
 
 Ctrl+K opens the command palette: type part of a command's name to find it in any menu, or a tool's name in the glyph editor, and press Enter. Letters typed apart match the starts of words, so `rov` finds Remove overlap. Start with `>` to jump to a glyph by its character (`>á`) or with `/` by its name (`/aacute`). Ctrl+/ (or Help › Keyboard shortcuts) shows every shortcut, read from the keys in use, so it always matches.
 

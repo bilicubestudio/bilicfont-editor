@@ -45,6 +45,9 @@
   --ok: #2e9d4f;
   --glyph-fill: rgba(28, 28, 28, 0.08);
   --guideline: #c2185b;     /* guidelines: magenta, so they never read as a selection */
+  --qa-warn: #d9480f;       /* QA marks (M19.5): a missing extremum, an almost level line */
+  --qa-extrema: #0f8a7a;    /* a point that sits at an extremum */
+  --qa-inflection: #7b3fc4; /* where a curve changes the way it bends */
   --reference: rgba(28, 28, 28, 0.22);
   --cell: 88px;
 
@@ -101,6 +104,9 @@
   --ok: #4fbf6f;
   --glyph-fill: rgba(255, 255, 255, 0.16); /* translucent white, so colour layers behind it show true */
   --guideline: #e0609a;
+  --qa-warn: #ff7a45;
+  --qa-extrema: #3cc7b3;
+  --qa-inflection: #b48cf0;
   --reference: rgba(230, 230, 230, 0.25);
   color-scheme: dark;
 }

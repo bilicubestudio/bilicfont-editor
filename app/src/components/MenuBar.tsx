@@ -86,6 +86,8 @@ export function useMenus(): Menu[] {
   const comb = useEditorBus((s) => s.comb);
   const toggleComb = useEditorBus((s) => s.toggleComb);
   const hintsOn = useEditorBus((s) => s.hints);
+  const qa = useEditorBus((s) => s.qa);
+  const toggleQa = useEditorBus((s) => s.toggleQa);
   const toggleHints = useEditorBus((s) => s.toggleHints);
   const cid = useCidInfo((s) => (activeId ? s.byFont[activeId] : undefined));
   const isCid = !!cid?.isCid;
@@ -490,6 +492,14 @@ export function useMenus(): Menu[] {
             { label: "Sample letter", shortcut: label("view.sample"), run: toggleSample, checked: sample },
             { label: "Bounding box", shortcut: label("view.boundingBox"), run: toggleBoundingBox, checked: boundingBox },
             { label: "Glyph preview", shortcut: label("view.preview"), run: toggleGlyphPreview, checked: glyphPreview, disabled: !editorOpen },
+            "sep",
+            { label: "Extrema", run: () => toggleQa("extrema"), checked: qa.extrema },
+            { label: "Inflections", run: () => toggleQa("inflections"), checked: qa.inflections },
+            { label: "Almost level lines and handles", run: () => toggleQa("almostLevel"), checked: qa.almostLevel },
+            { label: "Point numbers", run: () => toggleQa("pointNumbers"), checked: qa.pointNumbers },
+            { label: "Component names", run: () => toggleQa("componentNames"), checked: qa.componentNames },
+            { label: "Point info", run: () => toggleQa("pointInfo"), checked: qa.pointInfo },
+            { label: "Outline before dragging", run: () => toggleQa("dragOutline"), checked: qa.dragOutline },
             "sep",
             { label: "Tool previews", run: toggleToolPreviews, checked: toolPreviews },
           ],

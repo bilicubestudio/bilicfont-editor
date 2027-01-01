@@ -211,6 +211,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const tunniOn = useEditorBus((s) => s.tunni);
   const combOn = useEditorBus((s) => s.comb);
   const hintsOn = useEditorBus((s) => s.hints);
+  const qaMarks = useEditorBus((s) => s.qa);
   const sampleOn = useEditorBus((s) => s.sample);
   const sampleChar = useMemo(() => sampleText(doc.grid?.glyphs.find((g) => g.name === glyphName)?.unicode), [doc.grid, glyphName]);
   const preview = useEditorBus((s) => s.preview);
@@ -901,7 +902,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, hintsOn, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, hintsOn, qa: qaMarks, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
     });
   });
 
