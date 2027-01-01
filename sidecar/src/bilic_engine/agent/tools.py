@@ -23,6 +23,7 @@ READ = [
     "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate", "font.problemChecks", "font.exportCheck", "glyph.dependents", "glyphs.compareLayers", "font.compare",
     "color.info", "fontInfo.get", "glyph.find", "glyph.select", "font.anchorPairs", "font.ligatures",
     "hints.get", "hints.private", "instr.get", "instr.tables", "hints.gridFit", "hints.hintedWidths", "hints.histogram",
+    "math.get", "base.get", "jstf.get",
 ]
 DESIGN = READ + [
     "designkit.start", "designkit.setSpec", "designkit.setRecipe", "designkit.removeRecipe",
@@ -43,6 +44,7 @@ DESIGN = READ + [
     "glyph.massRename", "glyph.applyNamelist", "glyph.detachUnicode",
     "font.addLayer", "font.removeLayer", "font.removeLookups", "font.merge", "font.interpolate",
     "hints.auto", "hints.set", "hints.clear", "hints.setManual", "instr.set", "instr.setTables", "instr.removeTables",
+    "math.set", "base.set", "jstf.set",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

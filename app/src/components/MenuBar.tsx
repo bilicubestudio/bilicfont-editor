@@ -39,6 +39,7 @@ import { buildDuplicates, copiedHere, copyReference, pasteAsComponent, sameGlyph
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearHintsOf, clearInstructions, hintTargets, removeInstructionTables, toggleDontAutohint, useHintReview, useHintsDialog, useOpenHints } from "../hints";
+import { useOtherTables } from "./OtherTablesDialog";
 import { useInstructions } from "./InstructionsDialog";
 import { useGridFit } from "./GridFitDialog";
 import { useHistogram } from "./HistogramDialog";
@@ -307,6 +308,7 @@ export function useMenus(): Menu[] {
       items: [
         { label: "Font info…", shortcut: "Ctrl+Shift+F", run: () => useFontInfoDialog.getState().show(true), disabled: !hasDoc },
         { label: "Glyph info…", shortcut: "Ctrl+I", run: () => openGlyphInfo(), disabled: !glyphTarget },
+        { label: "Other tables…", run: () => useOtherTables.getState().show(true, glyphTarget), disabled: !hasDoc },
         { label: "Find problems…", run: () => useApp.getState().setView("validation"), disabled: !hasDoc },
         { label: `Compare layers${layerScope}…`, run: () => useLayerTools.getState().open("compare", layerGlyphs), disabled: !hasGlyphs },
         "sep",

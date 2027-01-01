@@ -1593,6 +1593,38 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 
 /* Instructions (M20.2): a code box for one glyph, or the font's tables beside a list of them. */
 .dialog.instructions { width: 560px; }
+.dialog.other-tables { width: 700px; }
+.ot-body { display: flex; height: 440px; border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; }
+.ot-body .fi-tabs { flex: 0 0 132px; }
+.ot-page { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 12px; }
+.ot-section { display: flex; flex-direction: column; gap: 8px; }
+.ot-head { display: flex; align-items: center; gap: 8px; }
+.ot-head h3 { margin: 0; font-size: 12px; font-weight: 600; flex: 1 1 auto; }
+.ot-head input { width: 160px; }
+.ot-note { margin: 0; color: var(--muted); }
+.ot-constants { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr) 60px); gap: 4px 10px; }
+.ot-constants label, .ot-glyph label, .ot-jstf > label, .ot-prio label { display: contents; }
+.ot-constants span { align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-glyph, .ot-jstf { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+.ot-glyph .num { width: 72px; }
+.ot-glyph .ot-check, .ot-jstf .ot-check { display: flex; grid-column: 2; align-items: center; gap: 6px; }
+.ot-parts textarea { height: 52px; resize: vertical; font-family: "Cascadia Mono", Consolas, monospace; user-select: text; }
+.ot-wide.ot-note { grid-column: 1 / -1; }
+.ot-tags { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.ot-tags .ot-check { display: flex; align-items: center; gap: 5px; }
+.ot-table { border-collapse: collapse; width: auto; }
+.ot-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 0 6px 4px 0; }
+.ot-table td { padding: 0 6px 4px 0; }
+.ot-table .num { width: 60px; }
+input.tag { width: 56px; }
+.ot-x { border: none; background: none; padding: 0 4px; color: var(--muted); }
+.ot-x:hover:not(:disabled) { color: inherit; background: none; }
+.ot-add { align-self: flex-start; }
+.ot-jstf .ot-add { grid-column: 1 / -1; justify-self: start; }
+.ot-row { display: flex; gap: 6px; }
+.ot-prio { grid-column: 1 / -1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; align-items: center;
+  margin: 0; padding: 4px 8px 8px; border: 1px solid var(--rule); border-radius: 2px; }
+.ot-prio legend { padding: 0 4px; display: flex; align-items: center; gap: 4px; }
 .instr-body { display: flex; height: 340px; border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; }
 .instr-tables .fi-tabs { flex: 0 0 168px; }
 .instr-page { flex: 1 1 auto; display: flex; min-width: 0; }

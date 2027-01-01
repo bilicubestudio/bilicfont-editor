@@ -386,6 +386,26 @@ export interface HintedWidths {
 export interface Histogram { kind: string; glyphs: number; hintedForCount: number; values: [number, number][]; most: number | null }
 
 /** TrueType instruction tables (M20.2): fpgm and prep as instruction text, null when the font has none. */
+export interface MathGlyph {
+  name: string;
+  italicCorrection: number | null;
+  topAccent: number | null;
+  extendedShape: boolean;
+  verticalVariants: string[];
+  horizontalVariants: string[];
+  verticalParts: { glyph: string; extender: boolean; start: number; end: number; advance: number }[];
+  horizontalParts: { glyph: string; extender: boolean; start: number; end: number; advance: number }[];
+  verticalPartsItalic: number;
+  horizontalPartsItalic: number;
+  kern: Partial<Record<"topRight" | "topLeft" | "bottomRight" | "bottomLeft", [number, number][]>>;
+}
+export interface MathInfo { exists: boolean; constants: Record<string, number>; percent: string[]; glyphs: MathGlyph[] }
+export interface BaselineAxis { tags: string[]; scripts: { script: string; default: string; positions: Record<string, number> }[] }
+export interface Baselines { horizontal: BaselineAxis | null; vertical: BaselineAxis | null; knownTags: string[] }
+export type JstfLists = Record<"enableShrink" | "disableShrink" | "maxShrink" | "enableExtend" | "disableExtend" | "maxExtend", string[]>;
+export interface JstfScript { script: string; extenders: string[]; langs: { lang: string; priorities: JstfLists[] }[] }
+export interface Justification { scripts: JstfScript[]; lookups: string[] }
+
 export interface InstrTables {
   fpgm: string | null;
   prep: string | null;
@@ -926,6 +946,15 @@ export const engine = {
     call<HintedWidths>("hints.hintedWidths", { fontId, names, mode }),
   histogram: (fontId: string, kind: "hstem" | "vstem" | "blues", names?: string[]) =>
     call<Histogram>("hints.histogram", names ? { fontId, kind, names } : { fontId, kind }),
+  mathInfo: (fontId: string) => call<MathInfo>("math.get", { fontId }),
+  setMathInfo: (fontId: string, change: { constants?: Record<string, number>; glyphs?: (Partial<MathGlyph> & { name: string })[] }) =>
+    call<MathInfo & { history: History }>("math.set", { fontId, ...change }),
+  baselines: (fontId: string) => call<Baselines>("base.get", { fontId }),
+  setBaselines: (fontId: string, change: { horizontal?: BaselineAxis; vertical?: BaselineAxis; remove?: ("horizontal" | "vertical")[] }) =>
+    call<Baselines & { history: History }>("base.set", { fontId, ...change }),
+  justification: (fontId: string) => call<Justification>("jstf.get", { fontId }),
+  setJustification: (fontId: string, scripts: JstfScript[]) =>
+    call<Justification & { history: History }>("jstf.set", { fontId, scripts }),
   removeInstrTables: (fontId: string) =>
     call<InstrTables & { changed: string[]; history: History }>("instr.removeTables", { fontId }),
   clearInstructions: (fontId: string, names?: string[]) =>

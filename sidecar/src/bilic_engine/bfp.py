@@ -45,6 +45,9 @@ def write(font: Any, path: str, project: dict[str, Any], app_version: str) -> No
     try:
         sfd = os.path.join(folder, FONT)
         font.save(sfd)
+        if "jstf" in project:  # justification settings go where FontForge reads them (see jstf.py)
+            from . import jstf
+            jstf.put(sfd, project["jstf"])
         meta = {"format": FORMAT, "version": VERSION, "app": app_version, "savedAt": round(time.time(), 3), "project": project}
         with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(zipfile.ZipInfo(MARKER), "")  # first and uncompressed, so the file says what it is up front

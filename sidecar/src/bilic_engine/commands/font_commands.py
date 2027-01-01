@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 from typing import Any
 
-from .. import __version__, bfp
-from ..model import font_to_dict, glyph_summary, is_skeleton
+from .. import __version__, bfp, jstf
+from ..model import font_to_dict, glyph_summary, is_skeleton, save_copy
 from ..nesting import ring_inside
 from . import export_options
 from .color_export import COLOR_FORMATS, COLR_VERSIONS, add_color_tables
@@ -194,6 +195,8 @@ def font_save(session: Session, fontId: str, path: str | None = None) -> dict[st
             bfp.write(entry.font, target, entry.project, __version__)
         else:
             entry.font.save(target)
+            if "jstf" in entry.project:
+                jstf.put(target, entry.project["jstf"])
     except OSError as exc:
         raise EngineError(f"could not save {target}: {exc}", "save_failed", {"path": target}) from exc
     entry.save_path = target
@@ -258,10 +261,28 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
         if name in instrs:
             font[name].ttinstrs = instrs[name]
     try:
-        if namelist and ext not in (".ufo", ".svg"):
-            font.generate(path, flags=flags, namelist=namelist)
-        else:
-            font.generate(path, flags=flags)
+        source, scratch = font, None
+        if "jstf" in entry.project and ext not in (".ufo", ".svg"):
+            # Justification set here reaches FontForge through a .sfd copy of the font (see jstf.py).
+            scratch = tempfile.mkdtemp(prefix="bilic-export-")
+            sfd = os.path.join(scratch, "font.sfd")
+            save_copy(font, sfd)
+            # Saving names the open font after the file, and FontForge's open hands back a font already open under
+            # that name, so the copy is opened under another one.
+            justified = os.path.join(scratch, "justified.sfd")
+            os.replace(sfd, justified)
+            jstf.put(justified, entry.project["jstf"])
+            source = session.fontforge.open(justified)
+        try:
+            if namelist and ext not in (".ufo", ".svg"):
+                source.generate(path, flags=flags, namelist=namelist)
+            else:
+                source.generate(path, flags=flags)
+        finally:
+            if scratch:
+                if source is not font:
+                    source.close()
+                shutil.rmtree(scratch, ignore_errors=True)
     except OSError as exc:
         raise EngineError(f"could not export {path}: {exc}", "export_failed", {"path": path}) from exc
     finally:

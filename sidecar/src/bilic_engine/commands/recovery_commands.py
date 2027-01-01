@@ -36,6 +36,9 @@ def recovery_save(session: Session, fontId: str, folder: str, key: str) -> dict[
     tmp = os.path.join(folder, f"{key}.part.sfd")
     try:
         save_copy(entry.font, tmp)  # a copy, not a save: the glyphs stay marked as changed
+        if "jstf" in entry.project:  # justification set here lives in the .sfd (see jstf.py)
+            from .. import jstf
+            jstf.put(tmp, entry.project["jstf"])
         os.replace(tmp, sfd)
         stray = tmp + "~"
         if os.path.exists(stray):
