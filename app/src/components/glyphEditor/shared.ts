@@ -19,7 +19,9 @@ export type Drag =
   | { kind: "handle"; ci: number; pi: number; base: Contour[]; moved: boolean; independent?: boolean }
   | { kind: "anchor"; ci: number; pi: number; base: Contour[]; moved: boolean }
   | { kind: "bend"; ci: number; node: number; t: number; at: { x: number; y: number }; base: Contour[]; moved: boolean }
-  | { kind: "transform"; op: TransformOp; handle: BoxHandle | null; box: Box; origin: Pt; from: Pt; base: Contour[]; moved: boolean }
+  // `copy`: Alt is held while rotating or reflecting, so copies turn and the originals stay; `copies` are their keys.
+  // `dialog`: Alt was held at the press, so a click without a drag opens the exact-values dialog there.
+  | { kind: "transform"; op: TransformOp; handle: BoxHandle | null; box: Box; origin: Pt; from: Pt; base: Contour[]; moved: boolean; copy?: boolean; copies?: PointKey[]; dialog?: Pt }
   // The reference point of Rotate, Reflect or Scale, dragged to a new place.
   | { kind: "refPoint" }
   | { kind: "marquee"; sx: number; sy: number; ex: number; ey: number; additive: boolean }
@@ -49,6 +51,8 @@ export type Drag =
 export type Pt = { x: number; y: number };
 export type TransformOp = "scale" | "skew" | "rotate" | "reflect" | "scaleTool";
 export const TRANSFORM_LABELS: Record<TransformOp, string> = { scale: "Scale", skew: "Skew", rotate: "Rotate", reflect: "Reflect", scaleTool: "Scale" };
+/** Transforms that Alt turns into copies while dragging, as in drawing apps. */
+export const COPYING_OPS = new Set<TransformOp>(["rotate", "reflect"]);
 export const TRANSFORM_TOOLS = new Set<ToolId>(["freeTransform", "rotate", "reflect", "scale"]);
 /** Tools that pick whole contours, as the Selection tool does. */
 export const picksContours = (t: ToolId) => t === "selection" || TRANSFORM_TOOLS.has(t);

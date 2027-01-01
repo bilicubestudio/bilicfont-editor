@@ -10,7 +10,7 @@ import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
   bendSegment, moveSelection, nearestOnContour, segmentPoints, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
-  IDENTITY, moveOffset, scissorsAt, type RepeatTransform,
+  IDENTITY, moveOffset, repeatTransform, scissorsAt, type RepeatTransform,
 } from "../../editor/geometry";
 import { onWidthHandle } from "../../editor/widthHandle";
 import { smoothPoints } from "../../editor/smooth";
@@ -18,7 +18,7 @@ import { useEditorBus } from "../../editorBus";
 import { CORNER_WIDGET_OFFSET, cornerSelection, cornerWidgets, prepareCorners, roundCornersToRadius, widgetAnchor } from "../../editor/corners";
 import { boxCenter, hitTransformBox, snapReference, type Box, type Transform } from "../../editor/transform";
 import {
-  HIT, NO_PEN, RULER, TRANSFORM_LABELS, TRANSFORM_TOOLS, guideThrough, picksContours,
+  COPYING_OPS, HIT, NO_PEN, RULER, TRANSFORM_LABELS, TRANSFORM_TOOLS, guideThrough, picksContours,
   type Drag, type Pt, type Tool, type TransformOp, type View,
 } from "./shared";
 
@@ -320,11 +320,17 @@ const onMouseDown = (e: React.MouseEvent) => {
         return;
       }
     } else {
-      // Alt+click puts the reference point there and opens the dialog for exact values.
+      const op: TransformOp = tool === "scale" ? "scaleTool" : tool === "rotate" ? "rotate" : "reflect";
+      // Alt+click puts the reference point there and opens the dialog for exact values. Rotate and Reflect wait for
+      // the release: Alt+drag turns copies around the reference point instead.
       if (e.altKey) {
         const origin = refSnap(f);
+        if (COPYING_OPS.has(op)) {
+          setDrag({ kind: "transform", op, handle: null, box: selBox, origin: refPoint ?? boxCenter(selBox), from: f, base: contours, moved: false, dialog: origin });
+          return;
+        }
         setRefPoint(origin);
-        setNumeric({ op: tool === "rotate" ? "rotate" : tool === "reflect" ? "reflect" : "scale", origin });
+        setNumeric({ op: "scale", origin });
         return;
       }
       // The marker drags to a new place; a click elsewhere (no drag) puts it there, a drag transforms around it.
@@ -334,7 +340,6 @@ const onMouseDown = (e: React.MouseEvent) => {
         setDrag({ kind: "refPoint" });
         return;
       }
-      const op: TransformOp = tool === "scale" ? "scaleTool" : tool === "rotate" ? "rotate" : "reflect";
       setDrag({ kind: "transform", op, handle: null, box: selBox, origin: refPoint ?? boxCenter(selBox), from: f, base: contours, moved: false });
       return;
     }
@@ -555,9 +560,18 @@ const onMouseMove = (e: React.MouseEvent) => {
       // A few pixels of slack, so a click without a drag puts the reference point instead.
       if (!drag.moved && Math.hypot(f.x - drag.from.x, f.y - drag.from.y) * view.scale < 3) break;
       const tr = transformFor(drag, f, e);
-      if (tr) setContours(transformSelection(drag.base, sel, tr.m, tr.ox, tr.oy));
+      // Alt held at the press, or pressed during the drag, turns copies and leaves the originals where they were.
+      const copy = COPYING_OPS.has(drag.op) && (e.altKey || !!drag.dialog);
+      let copies: PointKey[] | undefined;
+      if (tr && copy) {
+        const r = repeatTransform(drag.base, sel, { ...tr, dx: 0, dy: 0, copy: true });
+        if (r) {
+          setContours(r.contours);
+          copies = [...r.sel];
+        }
+      } else if (tr) setContours(transformSelection(drag.base, sel, tr.m, tr.ox, tr.oy));
       dragTransform.current = tr;
-      if (!drag.moved) setDrag({ ...drag, moved: true });
+      if (!drag.moved || copy !== !!drag.copy || copies?.length !== drag.copies?.length) setDrag({ ...drag, moved: true, copy, copies });
       break;
     }
     case "guide":
@@ -688,10 +702,15 @@ const onMouseUp = (e: React.MouseEvent) => {
     if (drag.moved) commit(contours, "Convert to smooth point");
     else commit(retractHandles(drag.base, drag.ci, drag.pi), "Convert to corner point");
   } else if (drag.kind === "transform" && drag.moved) {
-    commit(contours, TRANSFORM_LABELS[drag.op]);
+    const copy = !!drag.copy && !!drag.copies?.length;
+    commit(contours, copy ? `${TRANSFORM_LABELS[drag.op]} copy` : TRANSFORM_LABELS[drag.op]);
+    if (copy) setSel(new Set(drag.copies));
     const tr = dragTransform.current;
-    if (tr) remember({ ...tr, dx: 0, dy: 0, copy: false });
+    if (tr) remember({ ...tr, dx: 0, dy: 0, copy });
     dragTransform.current = null;
+  } else if (drag.kind === "transform" && drag.dialog) {
+    setRefPoint(drag.dialog);
+    setNumeric({ op: drag.op === "rotate" ? "rotate" : "reflect", origin: drag.dialog });
   } else if (drag.kind === "transform" && (tool === "rotate" || tool === "reflect" || tool === "scale")) {
     setRefPoint(refSnap(drag.from));
   } else if (drag.kind === "shape") {
