@@ -39,6 +39,8 @@ import { buildDuplicates, copiedHere, copyReference, pasteAsComponent, sameGlyph
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
+import { GRID_LABELS, GRID_LINES, useGridView } from "../gridView";
+import { useCombinations } from "./CombinationsDialog";
 import { addSubfont, flattenCid, insertFont, removeSubfont, selectSubfont, useCidDialog, useCidInfo } from "../cid";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
@@ -99,6 +101,8 @@ export function useMenus(): Menu[] {
   const toggleToolPreviews = useEditorBus((s) => s.toggleToolPreviews);
   const sample = useEditorBus((s) => s.sample);
   const colorOn = useColorView((s) => s.on);
+  const gridLabel = useGridView((s) => s.label);
+  const gridLines = useGridView((s) => s.lines);
   const colorPalette = useColorView((s) => s.palette);
   const paletteCount = useColorInfo((s) => (activeId ? s.byFont[activeId]?.palettes.length ?? 0 : 0));
   const toggleSample = useEditorBus((s) => s.toggleSample);
@@ -502,6 +506,22 @@ export function useMenus(): Menu[] {
             { label: "Outline before dragging", run: () => toggleQa("dragOutline"), checked: qa.dragOutline },
             "sep",
             { label: "Tool previews", run: toggleToolPreviews, checked: toolPreviews },
+          ],
+        },
+        {
+          label: "Glyph grid",
+          sub: [
+            ...GRID_LABELS.map(([id, name]): Item => ({ label: name, run: () => useGridView.getState().setLabel(id), checked: gridLabel === id })),
+            "sep",
+            ...GRID_LINES.map(([id, name]): Item => ({ label: name, run: () => useGridView.getState().toggleLine(id), checked: gridLines[id] })),
+          ],
+        },
+        {
+          label: "Combinations",
+          sub: [
+            { label: "Kerning pairs", run: () => useApp.getState().setView("metrics"), disabled: !hasDoc },
+            { label: "Anchored pairs…", run: () => useCombinations.getState().open("anchors"), disabled: !hasDoc },
+            { label: "Ligatures…", run: () => useCombinations.getState().open("ligatures"), disabled: !hasDoc },
           ],
         },
         {

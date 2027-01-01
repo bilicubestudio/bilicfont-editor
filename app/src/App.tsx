@@ -58,6 +58,7 @@ import BetweenFontsDialog from "./components/BetweenFontsDialog";
 import ImportOutlinesDialog from "./components/ImportOutlinesDialog";
 import { ProofDialog, TtcDialog, useProofDialog } from "./components/OutputDialogs";
 import DependentsDialog from "./components/DependentsDialog";
+import CombinationsDialog from "./components/CombinationsDialog";
 import { openGoto } from "./goto";
 import { label } from "./editor/keymap";
 
@@ -786,6 +787,7 @@ export default function App() {
       <ProofDialog />
       <TtcDialog />
       <DependentsDialog />
+      <CombinationsDialog />
       <StyleDialog />
       <CidDialog />
       <GotoDialog />

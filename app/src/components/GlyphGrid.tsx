@@ -12,20 +12,28 @@ import { colorParts, layerOwner, type ColorPart } from "../colorLayers";
 import { useColorInfo, useColorView } from "../colorView";
 import ColorGlyph from "./ColorGlyph";
 import { useGridReveal } from "../gridReveal";
+import { codepoint, gridCaption, useGridView } from "../gridView";
 
 function printable(cell: GlyphCell) {
   return sampleText(cell.unicode);
 }
 
-function codepoint(u: number | null) {
-  return u == null ? "" : "U+" + u.toString(16).toUpperCase().padStart(4, "0");
-}
 
 interface CellProps {
   cell: GlyphCell;
   /** The font's ascent and descent: numbers, not the grid, so a cell draws again only when it changes. */
   ascent: number;
   descent: number;
+  /** Caption text, left and right (see gridView). */
+  left: string;
+  right: string;
+  /** The left caption is the character itself, drawn in ink. */
+  charLabel: boolean;
+  baseline: boolean;
+  advance: boolean;
+  /** Heights of the x-height and cap-height lines to draw, or null. */
+  xLine: number | null;
+  capLine: number | null;
   selected: boolean;
   primary: boolean;
   incompatible: boolean;
@@ -39,7 +47,7 @@ interface CellProps {
   onMenu: (name: string, e: React.MouseEvent) => void;
 }
 
-const Cell = memo(function Cell({ cell, ascent, descent, selected, primary, incompatible, parts, layerOf, onPress, onEnter, onOpen, onMenu }: CellProps) {
+const Cell = memo(function Cell({ cell, ascent, descent, left, right, charLabel, baseline, advance, xLine, capLine, selected, primary, incompatible, parts, layerOf, onPress, onEnter, onOpen, onMenu }: CellProps) {
   // Square viewBox one em tall, centred on the advance width, y flipped (font units are y-up).
   const em = ascent + descent;
   const x0 = cell.width / 2 - em / 2;
@@ -57,13 +65,19 @@ const Cell = memo(function Cell({ cell, ascent, descent, selected, primary, inco
       title={`${cell.name} ${codepoint(cell.unicode)}, width ${cell.width}${layerOf ? `\nA colour layer of ${layerOf}` : ""}${incompatible ? "\nDoes not match every master (see Masters)" : ""}`}
     >
       <span className="glyph-caption">
-        <span className="char">{printable(cell) ?? ""}</span>
-        {printable(cell) === cell.name ? null : <span className="name">{cell.name}</span>}
+        <span className={charLabel ? "char" : "name"}>{left}</span>
+        {right ? <span className="name">{right}</span> : null}
       </span>
       <svg viewBox={`${x0} ${-ascent} ${em} ${em}`} aria-hidden="true">
-        <line className="baseline" x1={x0} x2={x0 + em} y1={0} y2={0} />
-        <line className="advance" x1={0} x2={0} y1={-ascent} y2={descent} />
-        <line className="advance" x1={cell.width} x2={cell.width} y1={-ascent} y2={descent} />
+        {baseline ? <line className="baseline" x1={x0} x2={x0 + em} y1={0} y2={0} /> : null}
+        {xLine != null ? <line className="height" x1={x0} x2={x0 + em} y1={-xLine} y2={-xLine} /> : null}
+        {capLine != null ? <line className="height" x1={x0} x2={x0 + em} y1={-capLine} y2={-capLine} /> : null}
+        {advance ? (
+          <>
+            <line className="advance" x1={0} x2={0} y1={-ascent} y2={descent} />
+            <line className="advance" x1={cell.width} x2={cell.width} y1={-ascent} y2={descent} />
+          </>
+        ) : null}
         {parts?.length ? (
           <ColorGlyph parts={parts} />
         ) : cell.svgPath ? (
@@ -128,6 +142,12 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
   const palette = useColorView((s) => s.palette);
   const info = useColorInfo((s) => (grid ? s.byFont[grid.fontId] : undefined));
   const changes = useApp((s) => (grid ? s.docs[grid.fontId]?.changes ?? 0 : 0));
+  const xHeight = useApp((s) => (grid ? s.docs[grid.fontId]?.summary.xHeight ?? null : null));
+  const capHeight = useApp((s) => (grid ? s.docs[grid.fontId]?.summary.capHeight ?? null : null));
+  const label = useGridView((s) => s.label);
+  const lines = useGridView((s) => s.lines);
+  // The glyph index is the glyph's place in the font, whatever the search shows.
+  const indexOf = useMemo(() => new Map((grid?.glyphs ?? []).map((g, i) => [g.name, i])), [grid]);
   useEffect(() => {
     if (grid) useColorInfo.getState().load(grid.fontId);
   }, [grid?.fontId, changes]);
@@ -279,12 +299,21 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
         <StarterSets />
       ) : (
         <div className="glyph-grid" onKeyDown={onGridKey} aria-multiselectable="true">
-          {cells.map((cell) => (
+          {cells.map((cell) => {
+            const [left, right] = gridCaption(label, cell, printable(cell), indexOf.get(cell.name) ?? 0);
+            return (
             <Cell
               key={cell.name}
               cell={cell}
               ascent={grid.ascent}
               descent={grid.descent}
+              left={left}
+              right={lines.width ? String(cell.width) : right}
+              charLabel={label === "character" && left !== "" && left !== cell.name}
+              baseline={lines.baseline}
+              advance={lines.advance}
+              xLine={lines.xHeight && xHeight ? xHeight : null}
+              capLine={lines.capHeight && capHeight ? capHeight : null}
               selected={selected.has(cell.name)}
               primary={cell.name === primary && selection.length > 1}
               incompatible={incompatible.has(cell.name)}
@@ -295,7 +324,8 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
               onOpen={onOpen}
               onMenu={onMenu}
             />
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

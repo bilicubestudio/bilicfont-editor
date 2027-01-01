@@ -279,6 +279,7 @@ input {
 .glyph-cell.selected .placeholder { fill: var(--placeholder-picked); }
 .glyph-cell line { stroke: var(--guide); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .glyph-cell .advance { stroke-dasharray: 2 2; }
+.glyph-cell .height { stroke-dasharray: 4 2; }
 .glyph-cell.selected, .glyph-cell.selected:hover:not(:disabled) { background: var(--select-soft); border-color: var(--select); }
 .glyph-cell.selected .glyph-caption { background: var(--select); color: var(--select-ink); border-top-color: var(--select); }
 .glyph-cell.selected .glyph-caption .char { color: var(--select-ink); }
@@ -1451,6 +1452,28 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .gt-options { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
 /* Show dependents (M18.1): components and substitutions side by side, each glyph a link that opens it. */
 .dialog.deps-dialog { width: 460px; }
+.dialog.combos-dialog { width: 640px; }
+.combos-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--hair); }
+.combos-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 4px 10px; color: var(--muted); }
+.combos-tabs button.on { color: var(--ink); border-bottom-color: var(--select); }
+.combos-bar { display: flex; gap: 12px; margin-bottom: 10px; }
+.combos-bar .field { flex: 1; }
+.combos-count { align-self: end; padding-bottom: 6px; }
+.combos-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: min-content; gap: 6px; height: 340px; overflow: auto; }
+.combo-tile { display: grid; grid-template-rows: 88px 18px; padding: 0; border: 1px solid var(--cell-border); border-radius: 4px; background: var(--canvas); overflow: hidden; }
+.combo-tile:hover { border-color: var(--cell-border-hover); }
+.combo-tile svg { width: 100%; height: 100%; padding: 2px; }
+.combo-lig svg { width: 100%; height: 100%; padding: 8%; }
+.combo-tile path, .combo-lig path { fill: var(--ink); }
+.combo-tile path.mark { fill: var(--select); }
+.combo-tile line { stroke: var(--guide); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.combo-name { font-size: 10.5px; color: var(--muted); background: var(--caption); border-top: 1px solid var(--hair); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 5px; line-height: 18px; }
+/* The same height as the pairs' tiles, under the same bar, so switching tabs does not resize the dialog. */
+.combos-ligatures { list-style: none; margin: 0; padding: 0; height: 340px; overflow: auto; }
+.combo-lig { display: grid; grid-template-columns: 44px 1fr auto auto; align-items: center; gap: 10px; width: 100%; padding: 2px 6px; border: 0; border-radius: 4px; background: none; text-align: left; }
+.combo-lig:hover { background: var(--cell-hover); }
+.combo-lig svg { height: 44px; padding: 4px; }
+.combo-result { color: var(--muted); }
 .deps-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
 .deps-lists h3 { margin: 0 0 4px; font-size: inherit; font-weight: 600; color: var(--muted); }
 .deps-lists ul { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }

@@ -51,6 +51,27 @@ export interface RenamedPair {
 /** Edit → Select by: mark colour, name pattern, or what the glyph holds (see glyph.select). */
 export type SelectKind = "color" | "name" | "empty" | "changed" | "components" | "outlines" | "both" | "defined" | "unhinted";
 
+/** M19.6: an anchor position in one glyph. */
+export interface AnchorSpot {
+  glyph: string;
+  x: number;
+  y: number;
+  kind?: "base" | "basemark" | "ligature";
+}
+
+export interface AnchorClassPairs {
+  anchorClass: string;
+  bases: AnchorSpot[];
+  marks: AnchorSpot[];
+}
+
+export interface LigatureEntry {
+  glyph: string;
+  components: string[];
+  lookup: string;
+  features: string[];
+}
+
 export interface GlyphGrid {
   fontId: string;
   unitsPerEm: number;
@@ -914,6 +935,9 @@ export const engine = {
     call<{ pasted: { glyph: string; component: string }[]; history: History }>("glyph.pasteReference", { fontId, sources, targets, replace }),
   sameAs: (fontId: string, source: string, targets: string[]) =>
     call<{ source: string; removed: string[]; unicodes: number[]; history: History }>("glyph.sameAs", { fontId, source, targets }),
+  anchorPairs: (fontId: string, anchorClass?: string) =>
+    call<{ classes: AnchorClassPairs[]; pairs: number }>("font.anchorPairs", { fontId, ...(anchorClass ? { anchorClass } : {}) }),
+  ligatures: (fontId: string) => call<{ ligatures: LigatureEntry[] }>("font.ligatures", { fontId }),
   dependents: (fontId: string, name: string) =>
     call<{ name: string; components: { glyph: string; via: string | null }[]; substitutions: { glyph: string; how: string; subtable?: string }[] }>("glyph.dependents", { fontId, name }),
   buildDuplicates: (fontId: string, names?: string[]) =>
