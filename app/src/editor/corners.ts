@@ -163,7 +163,8 @@ function cutCorner(m: Nodes, k: number, reach: number, how: Kind): CornerCut | n
   // Ink traps go into inner corners only: the path turns left there, with the filled side on its right.
   if (cross2(tA, tC) <= 0) return null;
   const bis = unit({ x: tA.x - tC.x, y: tA.y - tC.y }); // away from the opening, into the material
-  const deep = { x: P.x + bis.x * how.depth, y: P.y + bis.y * how.depth };
+  // The mark keeps it a live ink trap: its size and depth can be changed later.
+  const deep: OutlinePoint = { x: P.x + bis.x * how.depth, y: P.y + bis.y * how.depth, trap: [Math.round(reach), Math.round(how.depth)] };
   return { a, c, nodes: [{ ...a.at }, deep, { ...c.at }], between: [[], []] };
 }
 
@@ -556,4 +557,143 @@ export function setCornerRadius(contours: Contour[], sel: Set<PointKey>, radius:
   const { base, keys, targets } = prepareCorners(contours, sel);
   const next = radius > 0 ? roundCornersToRadius(base, keys, radius).contours : base;
   return { contours: next, sel: cornerSelection(next, targets), changed: targets.length };
+}
+
+// -- Live ink traps: an ink trap stays one you can re-cut ------------------------------------------------------
+//
+// The deepest point of an ink trap carries a mark with its size and depth (`trap`, kept in the font). It sits between two straight
+// lines that come from the ends cut into the sides; where the sides run on past those ends they meet at the old
+// corner, which gives the trap's size (how far along the sides it opens) and depth (how far in it goes).
+
+/** An ink trap: the side ends `a` and `c`, its deepest point `d` (point indices), the old corner, size and depth. */
+export interface LiveTrap {
+  ci: number;
+  a: number;
+  d: number;
+  c: number;
+  at: Pt;
+  size: number;
+  depth: number;
+}
+
+/** The ink trap whose deepest point is node j, if it still has the shape of one. */
+function trapAt(m: Nodes, j: number): Omit<LiveTrap, "ci" | "a" | "d" | "c"> | null {
+  const n = m.nodes.length;
+  const D = m.nodes[j];
+  if (!D.trap || n < 5 || (!m.closed && (j < 2 || j > n - 3))) return null;
+  const ia = (j - 1 + n) % n;
+  const ic = (j + 1) % n;
+  if (m.ctrl[ia]?.length || m.ctrl[j]?.length) return null; // both sides of the notch are straight
+  const A = m.nodes[ia];
+  const C = m.nodes[ic];
+  const ip = (ia - 1 + n) % n;
+  const before = m.ctrl[ip].length ? m.ctrl[ip][m.ctrl[ip].length - 1] : m.nodes[ip];
+  const after = m.ctrl[ic].length ? m.ctrl[ic][0] : m.nodes[(ic + 1) % n];
+  const tIn = unit(sub(A, before));
+  const tOut = unit(sub(after, C));
+  if (!len(tIn) || !len(tOut)) return null;
+  const meet = tangentMeet(A, tIn, C, tOut);
+  if (!meet) return null;
+  const at = { x: A.x + tIn.x * meet[0], y: A.y + tIn.y * meet[0] };
+  // The notch goes into the shape: the deepest point lies beyond the old corner, on the material's side.
+  const depth = len(sub(D, at));
+  if (depth < 0.5 || cross2(tIn, tOut) <= 0) return null;
+  const into = unit(sub(tIn, tOut)); // along the bisector, into the material
+  if (dot2(sub(D, at), into) < 0.7 * depth) return null; // moved off (or out of the shape): an ordinary point now
+  // Points sit on whole units, so measuring gives back the size and depth only roughly: while they still fit, the
+  // ones the trap was cut with are the answer; a trap edited by hand shows what it measures now.
+  const size = (meet[0] + meet[1]) / 2;
+  const [s0, d0] = D.trap;
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(2, 0.1 * b);
+  return near(size, s0) && near(depth, d0) ? { at, size: s0, depth: d0 } : { at, size: Math.round(size), depth: Math.round(depth) };
+}
+
+/** The ink traps in the contours; with `sel`, only those with a point selected. */
+export function liveTraps(contours: Contour[], sel?: Set<PointKey>): LiveTrap[] {
+  const out: LiveTrap[] = [];
+  contours.forEach((c, ci) => {
+    if (c.points.some((p) => p.type === "qcurve")) return;
+    const m = toNodes(c);
+    if (!m) return;
+    const n = m.nodes.length;
+    m.nodes.forEach((node, j) => {
+      if (!node.trap) return;
+      const t = trapAt(m, j);
+      if (!t) return;
+      const [a, d, cc] = [m.index[(j - 1 + n) % n], m.index[j], m.index[(j + 1) % n]];
+      if (sel && ![a, d, cc].some((pi) => sel.has(`${ci}:${pi}` as PointKey))) return;
+      out.push({ ci, a, d, c: cc, ...t });
+    });
+  });
+  return out;
+}
+
+/** Put the corner back: the trap's three points become one corner point where the sides meet. */
+function untrap(c: Contour, at: Pt): Contour | null {
+  const m = toNodes(c);
+  if (!m) return null;
+  const n = m.nodes.length;
+  let j = -1;
+  let best = Infinity;
+  m.nodes.forEach((node, i) => {
+    const t = node.trap ? trapAt(m, i) : null;
+    const dist = t ? len(sub(t.at, at)) : Infinity;
+    if (dist < best && dist <= 3) [j, best] = [i, dist];
+  });
+  if (j < 0) return null;
+  const t = trapAt(m, j)!;
+  const ia = (j - 1 + n) % n;
+  const ic = (j + 1) % n;
+  const V: OutlinePoint = { x: t.at.x, y: t.at.y, type: "line", smooth: false };
+  const nodes: OutlinePoint[] = [];
+  const ctrl: Pt[][] = [];
+  for (let i = 0; i < n; i++) {
+    if (i === ia || i === ic) continue;
+    if (i === j) {
+      nodes.push(V);
+      if (ic < m.ctrl.length) ctrl.push(m.ctrl[ic]); // the side after the trap now leaves from the corner
+      continue;
+    }
+    nodes.push(m.nodes[i]);
+    if (i < m.ctrl.length) ctrl.push(m.ctrl[i]); // the side before the trap's end now runs to the corner
+  }
+  // With node 0 inside the trap, the contour starts somewhere new; toNodes/fromNodes only need a consistent order.
+  return { ...c, ...fromNodes({ nodes, ctrl, closed: m.closed, index: [] }) };
+}
+
+/**
+ * Cut (or re-cut) ink traps at the selected corners: selected ink traps are put back to their corner first and cut
+ * again at `size` and `depth`. Returns the contours, the selection that keeps the traps picked, and how many changed.
+ */
+export function setInkTraps(contours: Contour[], sel: Set<PointKey>, size: number, depth: number) {
+  const targets: Target[] = [];
+  const live = liveTraps(contours, sel);
+  const inTrap = new Set(live.flatMap((t) => [t.a, t.d, t.c].map((pi) => `${t.ci}:${pi}`)));
+  const base = contours.slice();
+  for (const t of live) {
+    const back = untrap(base[t.ci], t.at);
+    if (!back) continue;
+    base[t.ci] = back;
+    targets.push({ ci: t.ci, x: Math.round(t.at.x), y: Math.round(t.at.y) });
+  }
+  for (const k of sel) {
+    if (inTrap.has(k)) continue;
+    const [ci, pi] = parseKey(k);
+    const p = contours[ci]?.points[pi];
+    if (p && isOn(p) && !p.smooth) targets.push({ ci, x: p.x, y: p.y });
+  }
+  const keys = new Set<PointKey>();
+  for (const t of targets) {
+    const pi = base[t.ci].points.findIndex((p) => isOn(p) && !p.smooth && Math.abs(p.x - t.x) <= 1 && Math.abs(p.y - t.y) <= 1);
+    if (pi >= 0) keys.add(`${t.ci}:${pi}` as PointKey);
+  }
+  const r = inkTraps(base, keys, size, depth);
+  // Keep the new traps picked, so their size and depth show and can be changed again.
+  const out = new Set<PointKey>();
+  const traps = liveTraps(r.contours);
+  for (const t of targets) {
+    const hit = traps.find((x) => x.ci === t.ci && len(sub(x.at, t)) <= 3);
+    if (hit) for (const pi of [hit.a, hit.d, hit.c]) out.add(`${hit.ci}:${pi}` as PointKey);
+  }
+  return { contours: r.changed ? r.contours : contours, sel: out, changed: r.changed, recut: live.length };
 }

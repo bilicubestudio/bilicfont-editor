@@ -8,7 +8,7 @@ import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
 import { pathTargets, snapPoint, snapTargets, snapToGrid, snapToOutline, type PathTargets, type PointSnap } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { onWidthHandle } from "../editor/widthHandle";
-import { cornerWidgets, inkTraps, liveCorners, roundCorners, setCornerRadius as reroundCorners } from "../editor/corners";
+import { cornerWidgets, liveCorners, liveTraps, roundCorners, setCornerRadius as reroundCorners, setInkTraps } from "../editor/corners";
 import { fitPencil } from "../editor/pencil";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { inkMask, traceMask } from "../editor/trace";
@@ -1186,19 +1186,35 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   };
 
   /** Round corners or cut ink traps at the selected corner points. */
-  const runCorners = (trap: boolean) => {
-    const r = trap ? inkTraps(contours, sel, cornerSize, trapDepth) : roundCorners(contours, sel, cornerSize);
+  // Ink traps stay live: selected ones are cut again at the new size and depth, and stay selected.
+  const runCorners = (trap: boolean, size = cornerSize, depth = trapDepth) => {
+    if (trap) {
+      const r = setInkTraps(contours, sel, size, depth);
+      if (!r.changed) {
+        useApp.setState({ error: "Select inner corner points (where the outline turns into the shape) to cut ink traps." });
+        return;
+      }
+      setSel(r.sel);
+      commit(r.contours, r.recut && r.recut === r.changed ? "Change ink trap" : "Ink trap");
+      return;
+    }
+    const r = roundCorners(contours, sel, size);
     if (!r.changed) {
-      useApp.setState({
-        error: trap
-          ? "Select inner corner points (where the outline turns into the shape) to cut ink traps."
-          : "Select corner points to round. Smooth points are left as they are.",
-      });
+      useApp.setState({ error: "Select corner points to round. Smooth points are left as they are." });
       return;
     }
     setSel(new Set());
-    commit(r.contours, trap ? "Ink trap" : "Round corners");
+    commit(r.contours, "Round corners");
   };
+  // Picking ink traps shows their size and depth in the Corners panel, when they share them.
+  const pickedTraps = useMemo(() => (sel.size ? liveTraps(contours, sel) : []), [contours, sel]);
+  useEffect(() => {
+    if (!pickedTraps.length) return;
+    const sizes = new Set(pickedTraps.map((t) => t.size));
+    const depths = new Set(pickedTraps.map((t) => t.depth));
+    if (sizes.size === 1) setCornerSize([...sizes][0]);
+    if (depths.size === 1) setTrapDepth([...depths][0]);
+  }, [pickedTraps]);
 
   /** The Corners field in the editor bar: round the selected corners to a radius in font units. */
   // The Corners field shows the radius of the rounded corners picked, when they share one.
@@ -2019,10 +2035,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
               corners: (
                 <CornersPanel
                   hasSelection={sel.size > 0}
+                  traps={pickedTraps.length}
                   size={cornerSize}
-                  setSize={setCornerSize}
+                  setSize={(v) => {
+                    setCornerSize(v);
+                    if (pickedTraps.length) runCorners(true, v, trapDepth);
+                  }}
                   depth={trapDepth}
-                  setDepth={setTrapDepth}
+                  setDepth={(v) => {
+                    setTrapDepth(v);
+                    if (pickedTraps.length) runCorners(true, cornerSize, v);
+                  }}
                   runCorners={runCorners}
                 />
               ),

@@ -176,13 +176,15 @@ export function OffsetPanel(props: {
 
 export function CornersPanel(props: {
   hasSelection: boolean;
+  /** How many live ink traps are picked: changing Size or Depth then cuts them again at once. */
+  traps: number;
   size: number;
   setSize: (v: number) => void;
   depth: number;
   setDepth: (v: number) => void;
   runCorners: (trap: boolean) => void;
 }) {
-  const { hasSelection, size, setSize, depth, setDepth, runCorners } = props;
+  const { hasSelection, traps, size, setSize, depth, setDepth, runCorners } = props;
   if (!hasSelection) return <p className="dock-hint">Select corner points to round them or cut an ink trap.</p>;
   return (
     <>
@@ -191,23 +193,24 @@ export function CornersPanel(props: {
           label="Size"
           value={size}
           onCommit={(v) => setSize(Math.max(1, Math.min(500, Math.round(v))))}
-          title="Font units along each side of the corner: the radius of a rounded corner, the opening of an ink trap"
+          title={traps ? "How far the picked ink traps open along each side, in font units (changes them at once)" : "Font units along each side of the corner: the radius of a rounded corner, the opening of an ink trap"}
         />
         <NumberField
           label="Depth"
           value={depth}
           onCommit={(v) => setDepth(Math.max(1, Math.min(500, Math.round(v))))}
-          title="How far an ink trap cuts into the shape, in font units"
+          title={traps ? "How far the picked ink traps cut into the shape, in font units (changes them at once)" : "How far an ink trap cuts into the shape, in font units"}
         />
       </div>
       <div className="panel-actions">
         <button onClick={() => runCorners(false)} title="Round the selected corner points">
           Round corners
         </button>
-        <button onClick={() => runCorners(true)} title="Cut a notch into the selected inner corners">
+        <button onClick={() => runCorners(true)} title="Cut a notch into the selected inner corners; picked ink traps are cut again">
           Ink trap
         </button>
       </div>
+      {traps ? <p className="dock-hint">{traps === 1 ? "An ink trap is picked" : `${traps} ink traps are picked`}: change Size or Depth to change {traps === 1 ? "it" : "them"}.</p> : null}
     </>
   );
 }

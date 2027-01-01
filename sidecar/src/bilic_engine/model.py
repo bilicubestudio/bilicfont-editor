@@ -77,6 +77,9 @@ def contour_to_dict(contour) -> dict[str, Any]:
                 entry["cornerJoin"] = True
             if ROUND_START in _name_tags(p):
                 entry["roundStart"] = True
+            trap = _trap_of(p)
+            if trap:
+                entry["trap"] = trap
         out.append(entry)
     result: dict[str, Any] = {"closed": closed, "points": out}
     if getattr(contour, "name", None):
@@ -92,18 +95,20 @@ def contour_to_dict(contour) -> dict[str, Any]:
 WIDTH_PREFIX = "w:"  # Width tool: the stroke width at this point ("w:40")
 CORNER_JOIN = "cj"  # Round corners: two rounded corners meet here, and both stay re-editable
 ROUND_START = "rc"  # Round corners: a rounded corner's curve starts here, so it stays re-editable
+TRAP_PREFIX = "it:"  # Ink trap: the trap's deepest point with its size and depth ("it:20,15"), so it stays re-editable
 SKELETON = "sk"  # On the first on-curve point of a closed contour: it is a stroke skeleton, not an outline
 PLAIN = "pl"  # On the first on-curve point of an open path: a plain path (drawn in Shape mode), not stroked
 
 
 _TAGS = {CORNER_JOIN, ROUND_START, SKELETON, PLAIN}
+_PREFIXES = (WIDTH_PREFIX, TRAP_PREFIX)
 NAME_MAX = 63
 
 
 def point_name(p) -> str | None:
     """The user's name for a point (Path > Name point): the one tag in its name that is not editor data."""
     for tag in _name_tags(p):
-        if tag not in _TAGS and not tag.startswith(WIDTH_PREFIX):
+        if tag not in _TAGS and not tag.startswith(_PREFIXES):
             return tag
     return None
 
@@ -115,7 +120,7 @@ def check_name(value: Any, what: str, point: bool = False) -> str | None:
     if not isinstance(value, str) or len(value) > NAME_MAX or not value.isprintable() or any(
             ch.isspace() or ch in "\"" for ch in value):
         raise OutlineError(f"{what}: a name is one word of up to {NAME_MAX} characters, without spaces or quotes")
-    if point and (value in _TAGS or value.startswith(WIDTH_PREFIX)):
+    if point and (value in _TAGS or value.startswith(_PREFIXES)):
         raise OutlineError(f"{what}: '{value}' is kept for the editor's own data; pick another name")
     return value
 
@@ -127,6 +132,18 @@ def is_skeleton(contour) -> bool:
 
 def _name_tags(p) -> list[str]:
     return (getattr(p, "name", None) or "").split()
+
+
+def _trap_of(p) -> list[float] | None:
+    """The size and depth of the ink trap whose deepest point this is, or None."""
+    for tag in _name_tags(p):
+        if tag.startswith(TRAP_PREFIX):
+            try:
+                size, depth = (float(v) for v in tag[len(TRAP_PREFIX):].split(","))
+            except ValueError:
+                return None
+            return [_num(size), _num(depth)] if size > 0 and depth > 0 else None
+    return None
 
 
 def _width_of(p) -> float | None:
@@ -432,6 +449,10 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
                 tags.append(CORNER_JOIN)
             if p.get("roundStart") is True:
                 tags.append(ROUND_START)
+            trap = p.get("trap")
+            if (isinstance(trap, list) and len(trap) == 2
+                    and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in trap)):
+                tags.append(f"{TRAP_PREFIX}{_num(round(float(trap[0]), 2))},{_num(round(float(trap[1]), 2))}")
         if tags:
             names.append((p["x"], p["y"], " ".join(tags)))
             if not convert:

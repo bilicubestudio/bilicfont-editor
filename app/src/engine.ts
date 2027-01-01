@@ -92,6 +92,8 @@ export interface OutlinePoint {
   cornerJoin?: boolean;
   /** A rounded corner's curve starts at this on-curve point, so it stays re-editable whatever its sides are. */
   roundStart?: boolean;
+  /** The deepest point of an ink trap: its size and depth, so it stays re-editable. */
+  trap?: [number, number];
   /** Path → Name point: the user's name for the point (one word), kept in the font file. */
   name?: string;
 }

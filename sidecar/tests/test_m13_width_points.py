@@ -62,6 +62,25 @@ def test_round_start_round_trips(session, tmp_path):
     assert marks(g2) == marks(g)
 
 
+def test_trap_deep_round_trips(session, tmp_path):
+    """Ink trap marks its deepest point with its size and depth ("it:20,15"), so its size and depth stay re-editable after reopening."""
+    fid = call(session, "font.new")["id"]
+    call(session, "font.addGlyphs", fontId=fid, unicodes=[76])
+    shape = {"closed": True, "points": [
+        {"x": 0, "y": 0, "type": "line"}, {"x": 0, "y": 700, "type": "line"}, {"x": 100, "y": 700, "type": "line"},
+        {"x": 100, "y": 120, "type": "line"}, {"x": 89, "y": 89, "type": "line", "trap": [20, 15]},
+        {"x": 120, "y": 100, "type": "line"}, {"x": 500, "y": 100, "type": "line"}, {"x": 500, "y": 0, "type": "line"},
+    ]}
+    g = call(session, "glyph.setOutline", fontId=fid, name="L", contours=[shape])
+    deep = lambda glyph: [p.get("trap") for p in glyph["contours"][0]["points"] if "type" in p]
+    assert [t for t in deep(g) if t] == [[20, 15]]
+    path = str(tmp_path / "it.sfd")
+    call(session, "font.save", fontId=fid, path=path)
+    g2 = call(session, "glyph.get", fontId=call(session, "font.open", path=path)["id"], name="L")
+    assert deep(g2) == deep(g)
+    assert all("name" not in p for p in g2["contours"][0]["points"])  # the mark is not shown as a point name
+
+
 
 def test_plain_open_path_round_trips(session, tmp_path):
     """An open path drawn in Shape mode stays plain ("pl"); other open paths stay stroked."""
