@@ -73,6 +73,8 @@ export interface DrawState {
   hover: { sx: number; sy: number } | null;
   /** Direct Selection: the contour under the pointer, whose points show as on a picked one (-1: none). */
   hoverContour: number;
+  /** The contour under the pointer with either selection tool (Tunni lines show on it). */
+  pointerContour: number;
   eraserSize: number;
   brushSize: number;
   reduceSize: number;
@@ -556,12 +558,13 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   }
 
   const st = s;
-  // Tunni lines: handle tip to handle tip, dashed, with a grip at the middle; faint lines to the Tunni point.
-  if (tunniOn && s.handlesShown && (tool === "selection" || tool === "direct")) {
+  // Tunni lines: handle tip to handle tip, dashed, with a grip at the middle; faint lines to the Tunni point. They show
+  // with the handles hidden too: the line itself shows where the handle tips are.
+  if (tunniOn && (tool === "selection" || tool === "direct")) {
     ctx.lineWidth = 1;
     contours.forEach((ct, ci) => {
       // Like the points, only on picked contours (and the one under the pointer).
-      if (ci !== st.hoverContour && !ct.points.some((_, pi) => sel.has(key(ci, pi)))) return;
+      if (ci !== st.pointerContour && !ct.points.some((_, pi) => sel.has(key(ci, pi)))) return;
       for (const s of cubicSegments(ct)) {
         const t = tunniLine(ct, s);
         if (!t) continue;

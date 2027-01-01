@@ -479,12 +479,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     return null;
   };
 
-  /** The Tunni line grip under a screen point. */
-  const tunniAt = (sx: number, sy: number): { ci: number; seg: Cubic } | null => {
+  /** The Tunni line grip under a screen point; `any`: on any contour, else only where the lines show. */
+  const tunniAt = (sx: number, sy: number, any = false): { ci: number; seg: Cubic } | null => {
     if (!view) return null;
     for (let ci = contours.length - 1; ci >= 0; ci--) {
       // Only where the Tunni lines show: picked contours and the one under the pointer.
-      if (ci !== hoverContour && !contours[ci].points.some((_, pi) => sel.has(key(ci, pi)))) continue;
+      if (!any && ci !== pointerContour && !contours[ci].points.some((_, pi) => sel.has(key(ci, pi)))) continue;
       for (const seg of cubicSegments(contours[ci])) {
         const t = tunniLine(contours[ci], seg);
         if (t && Math.hypot(view.ox + t.mid.x * view.scale - sx, view.oy - t.mid.y * view.scale - sy) <= HIT) return { ci, seg };
@@ -918,13 +918,20 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const effTool: Tool =
     drag && dragTool.current ? dragTool.current : ctrlDown && PEN_TOOLS.has(tool) ? "direct" : tool;
   // Direct Selection shows the points of the contour under the pointer, so a hidden point can still be found and picked.
-  const hoverContour = effTool === "direct" && hover && !drag ? (hitContour(hover.sx, hover.sy) ?? -1) : -1;
+  // The contour under the pointer with either selection tool (Tunni lines show on it); Direct Selection also shows
+  // its points.
+  // A Tunni grip lies off the outline: near one, the pointer is still on its contour.
+  const pointerContour =
+    (effTool === "direct" || effTool === "selection") && hover && !drag
+      ? (hitContour(hover.sx, hover.sy) ?? (tunniOn ? tunniAt(hover.sx, hover.sy, true)?.ci : null) ?? -1)
+      : -1;
+  const hoverContour = effTool === "direct" ? pointerContour : -1;
   // The Selection tool shows a bounding box to resize and rotate by, unless View → Bounding box is off (Ctrl+Shift+B).
   const boxShown = effTool === "selection" && boundingBox && !preview && !!selBox && selBox[2] - selBox[0] + (selBox[3] - selBox[1]) > 0;
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, hintsOn, qa: qaMarks, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
+      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, pointerContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, hintsOn, qa: qaMarks, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
     });
   });
 
@@ -1628,7 +1635,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn: tunniOn && handlesShown, unitsPerEm, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn, unitsPerEm, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);
