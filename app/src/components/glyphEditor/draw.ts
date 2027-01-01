@@ -1,5 +1,6 @@
 // Paints the glyph editor's canvas: background image, grid, metrics, guides, outlines, points and handles,
 // tool feedback, snapping hints and rulers. A pure function of the editor's state, called after every render.
+import { sampleRatios, sampleSize } from "./sampleFit";
 import type { Contour, GlyphBackground, GlyphData, Guide, GuideScope } from "../../engine";
 import type { MasterOutline } from "../../masterOverlay";
 import type { StackLayer } from "./colorStack";
@@ -316,11 +317,13 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.lineWidth = 1;
   }
 
-  // Sample letter: the character in a system font, the size the glyph grid shows it, outlined in thin grey with no
-  // fill, so it reads as a guide and never as part of the translucent shape.
+  // Sample letter: the character in a system font, outlined in thin grey with no fill, so it reads as a guide and
+  // never as part of the translucent shape. Sized so its capitals meet the cap height and its lowercase the x-height.
   if (s.sample && !s.preview) {
     ctx.save();
-    ctx.font = `${(ascent + descent) * 0.7 * scale}px system-ui, sans-serif`;
+    const family = "system-ui, sans-serif";
+    const size = sampleSize(s.sample, { ascent, xHeight: s.xHeight, capHeight: s.capHeight }, sampleRatios(ctx, family));
+    ctx.font = `${size * scale}px ${family}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     ctx.lineWidth = 1;
