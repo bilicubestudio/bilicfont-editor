@@ -139,3 +139,21 @@ export function thumbnail(contours: Contour[]): { d: string; viewBox: string } |
   const pad = Math.max(x1 - x0, y1 - y0) * 0.08 || 1;
   return { d, viewBox: [x0 - pad, -y1 - pad, x1 - x0 + 2 * pad || 1, y1 - y0 + 2 * pad || 1].map(f).join(" ") };
 }
+
+/**
+ * The contours with `flag` (hidden or locked) set on or off: on some contours, or on all of them when `indices` is
+ * null (Show all, Unlock all). Returns null when nothing changes.
+ */
+export function setFlag(contours: Contour[], indices: number[] | null, flag: "hidden" | "locked", on: boolean): Contour[] | null {
+  const pick = indices ? new Set(indices) : null;
+  let changed = false;
+  const next = contours.map((c, i) => {
+    if (pick && !pick.has(i)) return c;
+    if (!!c[flag] === on) return c;
+    changed = true;
+    if (on) return { ...c, [flag]: true };
+    const { [flag]: _dropped, ...rest } = c;
+    return rest;
+  });
+  return changed ? next : null;
+}

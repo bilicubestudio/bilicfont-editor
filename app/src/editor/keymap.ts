@@ -49,6 +49,10 @@ export type ActionId =
   | "path.join"
   | "edit.group"
   | "edit.ungroup"
+  | "edit.hide"
+  | "edit.lock"
+  | "edit.showAll"
+  | "edit.unlockAll"
   | "path.balance"
   | "path.harmonize"
   | "path.toCorner"
@@ -144,6 +148,11 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   // As in Illustrator; View > Go to glyph moved to Ctrl+Alt+G for it.
   "edit.group": ["Ctrl+g"],
   "edit.ungroup": ["Ctrl+Shift+g"],
+  // Hide and lock the selection, show and unlock everything, with Illustrator's keys.
+  "edit.hide": ["Ctrl+3"],
+  "edit.lock": ["Ctrl+2"],
+  "edit.showAll": ["Ctrl+Alt+3"],
+  "edit.unlockAll": ["Ctrl+Alt+2"],
   "path.balance": [],
   "path.harmonize": [],
   "path.toCorner": [],

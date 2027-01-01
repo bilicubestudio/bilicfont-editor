@@ -87,6 +87,12 @@ def contour_to_dict(contour) -> dict[str, Any]:
     group = group_of(contour)
     if group:
         result["group"] = group
+    first = next((p for p in contour if p.on_curve), None)
+    if first is not None:
+        if HIDDEN in _name_tags(first):
+            result["hidden"] = True
+        if LOCKED in _name_tags(first):
+            result["locked"] = True
     if closed and is_skeleton(contour):
         result["stroke"] = True
     elif not closed and any(PLAIN in _name_tags(p) for p in contour if p.on_curve):
@@ -102,9 +108,11 @@ TRAP_PREFIX = "it:"  # Ink trap: the trap's deepest point with its size and dept
 SKELETON = "sk"  # On the first on-curve point of a closed contour: it is a stroke skeleton, not an outline
 PLAIN = "pl"  # On the first on-curve point of an open path: a plain path (drawn in Shape mode), not stroked
 GROUP_PREFIX = "g:"  # On the first on-curve point: the contour belongs to this group (Element > Group, "g:Group1")
+HIDDEN = "hd"  # On the first on-curve point: hidden in the editor (Objects panel); still exported
+LOCKED = "lk"  # On the first on-curve point: locked in the editor, seen but not picked (Objects panel)
 
 
-_TAGS = {CORNER_JOIN, ROUND_START, SKELETON, PLAIN}
+_TAGS = {CORNER_JOIN, ROUND_START, SKELETON, PLAIN, HIDDEN, LOCKED}
 _PREFIXES = (WIDTH_PREFIX, TRAP_PREFIX, GROUP_PREFIX)
 NAME_MAX = 63
 
@@ -444,6 +452,7 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
     plain = not closed and cd.get("stroke") is False
     contour_name = check_name(cd.get("name"), f"contour {index}")
     group = check_name(cd.get("group"), f"contour {index} group")
+    first_on = True
     for j, p in enumerate(points):
         pt = ff.point(p["x"], p["y"], "type" in p)
         tags = []
@@ -460,6 +469,12 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
             if group:
                 tags.append(f"{GROUP_PREFIX}{group}")
                 group = None
+            if first_on:
+                if cd.get("hidden") is True:
+                    tags.append(HIDDEN)
+                if cd.get("locked") is True:
+                    tags.append(LOCKED)
+                first_on = False
             w = p.get("w")
             if isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0:
                 tags.append(f"{WIDTH_PREFIX}{_num(round(float(w), 2))}")

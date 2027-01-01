@@ -54,7 +54,7 @@ export function usable(items: Item[]): Item[] {
 const CANVAS_SELECTED: (Path | "sep")[] = [
   ["Edit", "Cut"], ["Edit", "Copy"], ["Edit", "Paste"],
   "sep",
-  ["Element", "Group"], ["Element", "Ungroup"],
+  ["Element", "Group"], ["Element", "Ungroup"], ["Element", "Hide selection"], ["Element", "Lock selection"],
   "sep",
   ["Point", "Convert to corner"], ["Point", "Convert to smooth"], ["Point", "Join"],
   ["Point", "Cut at selected anchors"], ["Point", "Remove selected anchors"], ["Point", "Make first"], ["Point", "Average points"],
@@ -66,6 +66,8 @@ const CANVAS_SELECTED: (Path | "sep")[] = [
 
 const CANVAS_EMPTY: (Path | "sep")[] = [
   ["Edit", "Paste"], ["Edit", "Select"],
+  "sep",
+  ["Element", "Show all"], ["Element", "Unlock all"],
   "sep",
   ["Element", "Overlap", "Remove overlap"], ["Element", "Correct direction"], ["Element", "Add extrema"], ["Element", "Simplify"],
   "sep",

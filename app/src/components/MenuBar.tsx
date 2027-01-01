@@ -321,6 +321,11 @@ export function useMenus(): Menu[] {
         "sep",
         { label: "Group", shortcut: label("edit.group"), run: act("edit.group"), disabled: !editing },
         { label: "Ungroup", shortcut: label("edit.ungroup"), run: act("edit.ungroup"), disabled: !editing },
+        { label: "Hide selection", shortcut: label("edit.hide"), run: act("edit.hide"), disabled: !editing },
+        { label: "Lock selection", shortcut: label("edit.lock"), run: act("edit.lock"), disabled: !editing },
+        { label: "Show all", shortcut: label("edit.showAll"), run: act("edit.showAll"), disabled: !editing },
+        { label: "Unlock all", shortcut: label("edit.unlockAll"), run: act("edit.unlockAll"), disabled: !editing },
+        { label: "Objects panel", run: panel("objects"), disabled: !hasDoc },
         "sep",
         {
           label: "Transformations",

@@ -107,6 +107,10 @@ export interface Contour {
   name?: string;
   /** Element → Group: the group the contour belongs to (one word, e.g. "Group1"); contours sharing it move as one. */
   group?: string;
+  /** Objects panel: hidden in the editor (not drawn, not picked); still exported. */
+  hidden?: boolean;
+  /** Objects panel: locked in the editor (drawn, but not picked or changed). */
+  locked?: boolean;
 }
 
 /** How loosely Find / Replace matches a shape: tolerance in font units; mirrored, rotated, scaled copies too. */

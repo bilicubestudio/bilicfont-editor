@@ -53,3 +53,15 @@ test("a thumbnail fits the object and points up", () => {
   assert.equal(t.viewBox, "-8 -108 116 116");
   assert.match(t.d, /^M0 0/);
 });
+
+test("hide and lock set a flag on the picked shapes, and Show all takes it off everywhere", async () => {
+  const { setFlag } = await import("../src/editor/objects.ts");
+  const cs = [sq(0), sq(200), sq(400)];
+  const hid = setFlag(cs, [0, 2], "hidden", true)!;
+  assert.deepEqual(hid.map((c) => !!c.hidden), [true, false, true]);
+  assert.equal(setFlag(hid, [0], "hidden", true), null); // already hidden: nothing changes
+  const shown = setFlag(hid, null, "hidden", false)!;
+  assert.ok(shown.every((c) => !("hidden" in c)));
+  const locked = setFlag(cs, [1], "locked", true)!;
+  assert.deepEqual(locked.map((c) => !!c.locked), [false, true, false]);
+});

@@ -784,7 +784,7 @@ const onMouseUp = (e: React.MouseEvent) => {
     const [y0, y1] = [Math.min(drag.sy, drag.ey), Math.max(drag.sy, drag.ey)];
     const next = new Set(drag.additive ? sel : []);
     contours.forEach((c, ci) =>
-      c.points.forEach((p, pi) => {
+      !c.hidden && !c.locked && c.points.forEach((p, pi) => {
         const px = view.ox + p.x * view.scale;
         const py = view.oy - p.y * view.scale;
         if (px >= x0 && px <= x1 && py >= y0 && py <= y1) next.add(key(ci, pi));

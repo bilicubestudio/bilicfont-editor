@@ -20,6 +20,8 @@ export interface ExportIssue {
 export interface ExportCheck {
   errors: ExportIssue[];
   warningGlyphs: number;
+  /** Glyphs with shapes hidden in the editor (Objects panel); they are exported all the same. */
+  hiddenGlyphs?: string[];
   fontWarnings: number;
 }
 

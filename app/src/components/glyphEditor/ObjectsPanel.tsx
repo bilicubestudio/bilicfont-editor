@@ -2,7 +2,7 @@
 // select (Shift adds), double-click a name to rename, drag a row to change the stacking order; a group opens to show
 // its shapes, and clicking one isolates the group with that shape picked.
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen } from "lucide-react";
 import type { Contour } from "../../engine";
 import { listObjects, thumbnail, type GlyphObject } from "../../editor/objects";
 
@@ -15,8 +15,10 @@ export function ObjectsPanel(props: {
   pickMember: (group: string, indices: number[]) => void;
   rename: (obj: GlyphObject, text: string) => void;
   move: (moving: number[], before: number[] | null) => void;
+  /** Hide or show, lock or unlock these contours (all of them on when any is off). */
+  toggle: (indices: number[], flag: "hidden" | "locked") => void;
 }) {
-  const { contours, picked, isolated, select, pickMember, rename, move } = props;
+  const { contours, picked, isolated, select, pickMember, rename, move, toggle } = props;
   const objects = listObjects(contours);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
@@ -39,10 +41,32 @@ export function ObjectsPanel(props: {
   const row = (o: GlyphObject, member: string | null) => {
     const t = thumbnail(o.indices.map((i) => contours[i]));
     const isOpen = open.has(o.id);
+    const hidden = o.indices.every((i) => contours[i].hidden);
+    const locked = o.indices.every((i) => contours[i].locked);
+    const flagButton = (flag: "hidden" | "locked") => {
+      const set = flag === "hidden" ? hidden : locked;
+      const Icon = flag === "hidden" ? (set ? EyeOff : Eye) : set ? Lock : LockOpen;
+      const what = flag === "hidden" ? (set ? "Show" : "Hide") : set ? "Unlock" : "Lock";
+      return (
+        <button
+          className={`obj-flag${set ? " set" : ""}`}
+          aria-pressed={set}
+          aria-label={`${what} ${o.name}`}
+          title={flag === "hidden" ? (set ? "Hidden: click to show (still exported)" : "Hide in the editor (still exported)") : set ? "Locked: click to unlock" : "Lock: seen, but can't be picked or changed"}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggle(o.indices, flag);
+          }}
+        >
+          <Icon aria-hidden="true" />
+        </button>
+      );
+    };
     return (
       <li key={o.id} className={member ? "member" : undefined}>
         <div
-          className={`obj-row${on(o) ? " on" : ""}${dropAt === o.id && !member ? " drop" : ""}`}
+          className={`obj-row${on(o) ? " on" : ""}${dropAt === o.id && !member ? " drop" : ""}${hidden ? " hidden" : ""}`}
           draggable={!member && editing !== o.id}
           onDragStart={(e) => {
             setDragging(o);
@@ -63,9 +87,15 @@ export function ObjectsPanel(props: {
             setDropAt(null);
           }}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={(e) => (member ? pickMember(member, o.indices) : select(o.indices, e.shiftKey))}
+          onClick={(e) => {
+            if (hidden || locked) return; // shown and unlocked first, as in Illustrator
+            if (member) pickMember(member, o.indices);
+            else select(o.indices, e.shiftKey);
+          }}
           title={member ? "Pick this shape inside its group" : "Click to select (Shift adds); drag to change the order; double-click the name to rename"}
         >
+          {flagButton("hidden")}
+          {flagButton("locked")}
           {o.kind === "group" ? (
             <button
               className="obj-fold"

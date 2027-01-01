@@ -17,6 +17,7 @@ from typing import Any
 
 from .registry import EngineError, Param, command
 from .session import Session
+from ..model import HIDDEN
 
 GLYPH_NAMES = ("keep", "production")
 PRODUCTION_NAMELIST = "AGL For New Fonts"
@@ -90,4 +91,9 @@ def font_export_check(session: Session, fontId: str, glyphNames: str = "keep") -
         if issue["code"] in FONT_ERRORS or issue.get("level") == "error":
             errors.append({"code": issue["code"], "message": issue["message"], "glyphs": [], "count": 1})
     warned = [g for g in report["glyphs"] if any(p not in ERRORS for p in g["problems"])]
-    return {"errors": errors, "warningGlyphs": len(warned), "fontWarnings": len([i for i in report["font"] if i.get("level") == "warning"])}
+    # Shapes hidden in the editor (Objects panel) are still exported; say so, as they are easy to forget.
+    font = session.get(fontId).font
+    hidden = [g.glyphname for g in font.glyphs()
+              if any(HIDDEN in (p.name or "").split() for c in g.foreground for p in c if p.on_curve)]
+    return {"errors": errors, "warningGlyphs": len(warned), "hiddenGlyphs": hidden[:200],
+            "fontWarnings": len([i for i in report["font"] if i.get("level") == "warning"])}

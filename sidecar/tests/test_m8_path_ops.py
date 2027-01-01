@@ -170,3 +170,11 @@ def test_group_is_kept_in_the_font(session, font):
     assert all("name" not in p for c in out for p in c["points"])  # the tag is no point name
     with pytest.raises(EngineError):
         setup(session, font, [dict(square(0, 0, 100, 100), group="two words")])
+
+
+def test_hidden_and_locked_are_kept_and_hidden_is_reported_on_export(session, font):
+    # Objects panel (M21.3): both ride on point tags; hidden shapes are still exported, so the check names them.
+    setup(session, font, [dict(square(0, 0, 100, 100), hidden=True), dict(square(200, 0, 300, 100), locked=True)])
+    out = call(session, "glyph.get", fontId=font, name="A")["contours"]
+    assert [(c.get("hidden"), c.get("locked")) for c in out] == [(True, None), (None, True)]
+    assert call(session, "font.exportCheck", fontId=font)["hiddenGlyphs"] == ["A"]

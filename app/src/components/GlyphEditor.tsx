@@ -28,7 +28,7 @@ import { useColorStack } from "./glyphEditor/colorStack";
 import { useColorView } from "../colorView";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { ObjectsPanel } from "./glyphEditor/ObjectsPanel";
-import { moveObject, renameObject } from "../editor/objects";
+import { moveObject, renameObject, setFlag } from "../editor/objects";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
 import { canonicalOrder, canonicalStart, remapSelection, reorder, setDirection, type Order } from "../editor/contourOrder";
@@ -196,6 +196,16 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   useEffect(() => {
     if (isolated && !contours.some((c) => c.group === isolated)) setIsolated(null);
   }, [contours, isolated]);
+  // Hidden shapes are drawn empty, so their points and outline don't show while the indices stay the same.
+  const shownContours = useMemo(
+    () => (contours.some((c) => c.hidden) ? contours.map((c) => (c.hidden ? { ...c, points: [] } : c)) : contours),
+    [contours],
+  );
+  // A shape hidden or locked while picked is let go.
+  useEffect(() => {
+    if (![...sel].some((k) => { const c = contours[parseKey(k)[0]]; return c?.hidden || c?.locked; })) return;
+    setSel(new Set([...sel].filter((k) => { const c = contours[parseKey(k)[0]]; return c && !c.hidden && !c.locked; })));
+  }, [contours, sel]);
   const [selAnchor, setSelAnchor] = useState<number | null>(null);
   // The dock shows how many components and anchors there are, and opens their panel when one gets selected.
   useEffect(() => {
@@ -436,6 +446,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       let bestD = HIT;
       const pickTool = tool === "selection" || tool === "direct";
       contours.forEach((c, ci) => {
+        if (c.hidden || c.locked) return; // Objects panel: hidden and locked shapes can't be picked
         // With the selection tools an unpicked contour's handles are hidden, so they can't be grabbed either.
         const hideHandles = !handlesShown || (pickTool && !c.points.some((_, pi) => sel.has(key(ci, pi))));
         c.points.forEach((p, pi) => {
@@ -462,6 +473,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       ctx.lineWidth = HIT * 2;
       const tx = (x: number, y: number): [number, number] => [view.ox + x * view.scale, view.oy - y * view.scale];
       for (let ci = contours.length - 1; ci >= 0; ci--) {
+        if (contours[ci].hidden || contours[ci].locked) continue;
         const path = new Path2D();
         traceContour(path, contours[ci], tx);
         if (ctx.isPointInStroke(path, sx, sy) || ((fills(contours[ci]) || isPlain(contours[ci])) && ctx.isPointInPath(path, sx, sy, "nonzero"))) return ci;
@@ -717,7 +729,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "edit.copy": return void copySelection(false);
       case "edit.cut": return void copySelection(true);
       case "edit.paste": return void pasteClipboard();
-      case "edit.selectAll": return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi)))));
+      case "edit.selectAll": return setSel(new Set(contours.flatMap((c, ci) => (c.hidden || c.locked ? [] : c.points.map((_, pi) => key(ci, pi))))));
       case "edit.deselect": return setSel(new Set());
       case "edit.invert":
         return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi))).filter((k) => !sel.has(k))));
@@ -730,6 +742,22 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         }
         setSel(contourKeys(r.contours, r.contours.flatMap((c, i) => (c.group === r.name ? [i] : []))));
         return commit(r.contours, "Group");
+      }
+      case "edit.hide":
+      case "edit.lock": {
+        const flag = action === "edit.hide" ? "hidden" : "locked";
+        const next = setFlag(contours, [...selectedContours(sel)], flag, true);
+        if (!next) {
+          useApp.setState({ error: `To ${flag === "hidden" ? "hide" : "lock"} shapes, select them first.` });
+          return;
+        }
+        setSel(new Set());
+        return commit(next, flag === "hidden" ? "Hide" : "Lock");
+      }
+      case "edit.showAll":
+      case "edit.unlockAll": {
+        const next = setFlag(contours, null, action === "edit.showAll" ? "hidden" : "locked", false);
+        return next ? commit(next, action === "edit.showAll" ? "Show all" : "Unlock all") : undefined;
       }
       case "edit.ungroup": {
         const next = ungroupContours(contours, selectedContours(sel));
@@ -964,7 +992,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      isolated, size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, pointerContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, hintsOn, qa: qaMarks, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
+      isolated, size, view, tool: effTool, drag, cursor, contours: shownContours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, pointerContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, hintsOn, qa: qaMarks, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
     });
   });
 
@@ -2109,6 +2137,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
                     if (r.every((c, i) => c === contours[i])) return;
                     if (obj.kind === "group" && isolated === obj.name) setIsolated(text.trim());
                     commit(r, obj.kind === "group" ? "Rename group" : "Rename shape");
+                  }}
+                  toggle={(indices, flag) => {
+                    const on = !indices.every((i) => contours[i]?.[flag]);
+                    const next = setFlag(contours, indices, flag, on);
+                    if (next) commit(next, flag === "hidden" ? (on ? "Hide" : "Show") : on ? "Lock" : "Unlock");
                   }}
                   move={(moving, before) => {
                     const next = moveObject(contours, moving, before);

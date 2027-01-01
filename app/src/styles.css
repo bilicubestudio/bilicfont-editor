@@ -1075,6 +1075,13 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .obj-name-edit { flex: 1 1 auto; min-width: 0; height: 20px; padding: 0 4px; font: inherit; }
 .obj-count { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
 .obj-badge { color: var(--select); font-size: 10px; }
+.obj-flag { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; color: var(--faint); }
+.obj-flag svg { width: 12px; height: 12px; }
+.obj-flag.set { color: var(--ink); }
+.obj-row:not(:hover) .obj-flag:not(.set) { visibility: hidden; }
+.obj-row.hidden .obj-thumb, .obj-row.hidden .obj-name { opacity: 0.45; }
+.obj-list .member .obj-row { padding-left: 0; }
+.obj-list .member .obj-fold { margin-left: 18px; }
 .comp-list { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; }
 .comp-list button { width: 100%; text-align: left; border-color: transparent; background: none; padding: 2px 4px; }
 .comp-list button.on { background: var(--select-bg, rgba(40, 110, 230, 0.12)); }

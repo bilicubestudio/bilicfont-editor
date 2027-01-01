@@ -178,6 +178,12 @@ export default function ExportDialog() {
           ) : (
             <p className="hint">No problems found.</p>
           )}
+          {check?.hiddenGlyphs?.length ? (
+            <p className="hint">
+              {check.hiddenGlyphs.length === 1 ? `${check.hiddenGlyphs[0]} has` : `${check.hiddenGlyphs.length} glyphs have`} shapes hidden in the
+              editor; they are exported all the same. Show them with Element, Show all.
+            </p>
+          ) : null}
           <div className="dialog-buttons">
             <button onClick={() => setOpen(false)} autoFocus={errors.length > 0}>Cancel</button>
             <button className="default" onClick={go} autoFocus={!errors.length}>{errors.length ? "Export anyway…" : "Export…"}</button>
