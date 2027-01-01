@@ -855,6 +855,9 @@ export const engine = {
   ) =>
     call<GlyphData & { changed: boolean; resultContours: number[] }>("glyph.outlineStroke", { fontId, name, width, join, contours, layer, ...pen }),
   /** The outline a stroke would give, without changing the glyph (the live stroke preview). */
+  /** The editor's stroke pen, for the overview's pictures of stroked paths; returns the glyphs to redraw, per font. */
+  setStrokePen: (pen: { width: number; cap: string; join: string; nib: string; angle: number; ratio: number }) =>
+    call<{ changed: Record<string, string[]> }>("view.setStrokePen", pen),
   strokeOutline: (contours: Contour[], width: number, pen: { cap: string; join: string; nib: string; angle: number; ratio: number }, quadratic = false) =>
     call<{ contours: Contour[] }>("stroke.outline", { contours, width, ...pen, quadratic }),
   setBackground: (fontId: string, name: string, background: GlyphBackground | null) =>

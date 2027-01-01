@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { loadStroke } from "./editor/stroke";
+import { syncStrokePen } from "./strokePen";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { closeFont, exportFont, newFont, openFont, openFontAt, openStartupFiles, saveFont, saveFontAs, stepHistory } from "./actions";
 import { getVersion } from "@tauri-apps/api/app";
@@ -83,6 +85,7 @@ function useEngineConnection() {
         if (disposed) return;
         setEngine("ready", null, info.fontforgeVersion);
         engine.mcpStatus().then((m) => useApp.getState().setAiRunning(m.running)).catch(() => {});
+        await syncStrokePen(loadStroke());
         openStartupFiles();
       } catch (err) {
         if (!disposed) setEngine("down", err instanceof Error ? err.message : String(err));

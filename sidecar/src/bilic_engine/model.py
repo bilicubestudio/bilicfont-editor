@@ -262,6 +262,36 @@ def mark_color(glyph) -> str | None:
     return None if c is None or c < 0 or c > 0xFFFFFF else f"#{c:06x}"
 
 
+# The editor's stroke pen (its bar's width, cap, join and nib), which the app sends with view.setStrokePen: a glyph's
+# picture in the overview draws its stroked paths with it, as the editor shows them, though they stay paths until
+# Expand stroke. SUMMARY_STROKE (set by glyph_commands) turns stroked contours into filled outlines.
+STROKE_PEN: dict[str, Any] = {"width": 80, "cap": "round", "join": "round", "nib": "round", "angle": 30, "ratio": 0.2}
+SUMMARY_STROKE = None
+
+
+def is_stroked(cd: dict[str, Any]) -> bool:
+    """An open path that is stroked (not a plain one drawn in Shape mode), or a closed stroke skeleton."""
+    if cd.get("closed"):
+        return cd.get("stroke") is True
+    return cd.get("stroke") is not False and len(cd.get("points", [])) > 1
+
+
+def display_contours(contours: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The contours as the glyph looks: stroked paths as the outlines of their stroke."""
+    stroked = [c for c in contours if is_stroked(c)]
+    if not stroked or SUMMARY_STROKE is None:
+        return contours
+    try:
+        return [c for c in contours if not is_stroked(c)] + SUMMARY_STROKE(stroked)
+    except Exception:  # a path FontForge cannot stroke keeps its old picture rather than failing the whole grid
+        return contours
+
+
+def has_strokes(glyph) -> bool:
+    """Whether the glyph has open paths or stroke skeletons (cheap: a plain path counts too)."""
+    return any((not c.closed and len(c) > 1) or (c.closed and is_skeleton(c)) for c in glyph.layers["Fore"])
+
+
 def glyph_summary(glyph, with_outline: bool = True) -> dict[str, Any]:
     """Light-weight glyph info for the font overview grid."""
     contours = decomposed_contours(glyph) if with_outline else None
@@ -273,7 +303,7 @@ def glyph_summary(glyph, with_outline: bool = True) -> dict[str, Any]:
         "color": mark_color(glyph),
     }
     if with_outline:
-        entry["svgPath"] = contours_to_svg_path(contours)
+        entry["svgPath"] = contours_to_svg_path(display_contours(contours))
     return entry
 
 

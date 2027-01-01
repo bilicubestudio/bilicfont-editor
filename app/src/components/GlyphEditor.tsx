@@ -1,4 +1,5 @@
 import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner, Type } from "lucide-react";
+import { syncStrokePen } from "../strokePen";
 import { sampleText } from "../glyphNames";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
@@ -125,6 +126,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [cornerSize, setCornerSize] = useState(20);
   const [cornerRadius, setCornerRadius] = useState(20);
   const [strokeStyle, setStrokeStyleState] = useState<StrokeStyle>(loadStroke);
+  // The grid's pictures of stroked paths follow the pen (the engine draws them).
+  useEffect(() => {
+    const t = window.setTimeout(() => syncStrokePen(strokeStyle), 300);
+    return () => window.clearTimeout(t);
+  }, [strokeStyle]);
   const setStrokeStyle = (patch: Partial<StrokeStyle>) =>
     setStrokeStyleState((s) => {
       const next = { ...s, ...patch };

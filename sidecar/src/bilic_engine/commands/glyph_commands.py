@@ -13,6 +13,8 @@ import math
 import unicodedata
 
 from ..default_widths import default_width
+from .. import model
+from ..ffloader import load_fontforge
 import os
 import re
 from typing import Any, Callable
@@ -23,6 +25,7 @@ from ..model import (
     contours_to_layer,
     decomposed_contours,
     glyph_to_dict,
+    has_strokes,
 )
 from ..glyphnames import glyph_name
 from .registry import EngineError, Param, command
@@ -1128,6 +1131,57 @@ def _apply_stroke(ff, out, width: float, cap: str, join: str, nib: str | None, a
         out.stroke("convex", _rounded_nib(ff, width, thick), a, cap, join, extendcap=extend)
         return
     out.stroke("calligraphic" if nib == "flat" else "elliptical", width, thick, a, cap, join, extendcap=extend)
+
+
+def _summary_stroke(contours: list) -> list:
+    """Stroked paths as filled outlines with the editor's pen, for the overview's pictures. A path with width points
+    is drawn at the average of its widths: close enough for a thumbnail (Expand stroke follows them exactly)."""
+    ff, pen = load_fontforge(), model.STROKE_PEN
+    cap, join = _stroke_args(pen.get("cap"), pen.get("join"))
+    out: list = []
+    plain = [c for c in contours if not any("w" in p for p in c["points"])]
+    groups = [(plain, pen["width"])] if plain else []
+    for c in contours:
+        ws = [p["w"] for p in c["points"] if "w" in p]
+        if ws:
+            groups.append(([c], sum(ws) / len(ws)))
+    for group, width in groups:
+        layer = contours_to_layer(ff, group, False)
+        _apply_stroke(ff, layer, max(1.0, float(width)), cap, join, pen.get("nib"), pen.get("angle"), pen.get("ratio"))
+        out += _clean_outline(layer, False)
+    return out
+
+
+model.SUMMARY_STROKE = _summary_stroke
+
+
+@command(
+    "view.setStrokePen",
+    "The editor's stroke pen, which the overview uses to draw stroked paths that are not expanded yet: width (font "
+    "units), cap, join, nib, angle, ratio as in glyph.strokeOutline. Returns {changed: {fontId: [glyph names whose "
+    "picture depends on it]}}",
+    width=Param(float), cap=Param(str, False, "round, butt or square"), join=Param(str, False, "round, miter or bevel"),
+    nib=Param(str, False, "round, flat, rounded or oval"), angle=Param(float, False, "degrees"),
+    ratio=Param(float, False, "nib thickness / width"),
+)
+def view_set_stroke_pen(session: Session, width: float, cap: str | None = None, join: str | None = None,
+                        nib: str | None = None, angle: float | None = None, ratio: float | None = None) -> dict[str, Any]:
+    cap, join = _stroke_args(cap, join)
+    if not width > 0:
+        raise EngineError("width must be greater than 0", "invalid_params")
+    if (nib or "round") not in STROKE_NIBS:
+        raise EngineError(f"nib must be one of {sorted(STROKE_NIBS)}", "invalid_params")
+    pen = {"width": float(width), "cap": cap, "join": join, "nib": nib or "round", "angle": 30.0 if angle is None else float(angle),
+           "ratio": 0.2 if ratio is None else float(ratio)}
+    if pen == model.STROKE_PEN:
+        return {"changed": {}}
+    model.STROKE_PEN = pen
+    changed = {}
+    for fid, entry in session.fonts.items():
+        names = [g.glyphname for g in entry.font.glyphs() if has_strokes(g)]
+        if names:
+            changed[fid] = names
+    return {"changed": changed}
 
 
 def _rounded_nib(ff, width: float, thick: float):
