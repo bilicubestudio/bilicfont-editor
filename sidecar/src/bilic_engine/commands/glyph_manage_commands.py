@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ..default_widths import default_width
 from ..model import decomposed_contours
 from .component_commands import _apply as _apply_parts, _state as _parts_state
 from .glyph_commands import DEFAULT_LAYER, _commit, _glyph, _layer_names, _snapshot, _write
@@ -69,7 +70,7 @@ def _new_glyph(font, name: str, unicode: int | None, width: float):
     "glyph.create", "Create an empty glyph with any valid name (a.alt, f_i, uni0259), optionally with a Unicode value",
     mutates=True,
     fontId=Param(str), name=Param(str), unicode=Param(int, False, "code point, e.g. 64257 for U+FB01"),
-    width=Param(float, False, "advance width, default half the em"),
+    width=Param(float, False, "advance width; default suits the Unicode letter (W wide, i narrow), else half the em"),
 )
 def glyph_create(session: Session, fontId: str, name: str, unicode: int | None = None,
                  width: float | None = None) -> dict[str, Any]:
@@ -78,7 +79,12 @@ def glyph_create(session: Session, fontId: str, name: str, unicode: int | None =
     _check_name(entry, name)
     if unicode is not None:
         _refuse_taken(entry, _check_unicode(unicode))
-    w = round(font.em * 0.5) if width is None else width
+    if width is not None:
+        w = width
+    elif unicode is not None:
+        w = default_width(unicode, font.em, font.os2_capheight, font.os2_xheight)  # suits the letter: W wide, i narrow
+    else:
+        w = round(font.em * 0.5)
 
     def create() -> None:
         _new_glyph(font, name, unicode, w)

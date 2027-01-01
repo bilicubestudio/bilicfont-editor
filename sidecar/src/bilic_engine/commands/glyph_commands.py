@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import math
 import unicodedata
+
+from ..default_widths import default_width
 import os
 import re
 from typing import Any, Callable
@@ -1381,9 +1383,8 @@ def font_add_glyphs(session: Session, fontId: str, unicodes: list) -> dict[str, 
         name = glyph_name(u)  # our own table: FontForge's naming reads its last-opened font
         if name in font:
             continue
-        # Combining marks (Mn) take no advance: they sit on the letter before them.
-        mark = unicodedata.category(chr(u)) == "Mn"
-        width = 0 if mark else round(font.em * (0.25 if u == 0x20 else 0.5))
+        # A width that suits the letter (W wide, i narrow), so the editor's side guides fit it from the start.
+        width = default_width(u, font.em, font.os2_capheight, font.os2_xheight)
         specs.append((u, name, width))
 
     def create() -> None:

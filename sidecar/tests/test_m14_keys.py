@@ -55,6 +55,6 @@ def test_accented_glyph_follows_base_width(session, avfont):
     call(session, "glyph.setComponents", fontId=avfont, name="Aacute", components=[{"glyph": "A", "transform": [1, 0, 0, 1, 0, 0]}])
     call(session, "glyph.setSidebearings", fontId=avfont, name="A", right=60)
     stale = call(session, "metrics.keys", fontId=avfont)["stale"]
-    assert stale == [{"glyph": "Aacute", "side": "width", "current": 500, "expected": 560, "base": "A"}]
+    assert stale == [{"glyph": "Aacute", "side": "width", "current": 670, "expected": 560, "base": "A"}]
     assert call(session, "metrics.update", fontId=avfont, glyphs=["A"])["changed"] == ["Aacute"]
     assert _sb(session, avfont, "Aacute")[2] == 560
