@@ -106,3 +106,18 @@ def test_vertical_tools_reach_the_ai():
     from bilic_engine.agent.tools import DESIGN, READ
     assert {"vmetrics.get", "vkern.get"} <= set(READ)
     assert {"vmetrics.setAdvance", "vkern.set", "vkern.setClasses", "vkern.fromHKern"} <= set(DESIGN)
+
+
+def test_switch_advance_and_line_gap_are_one_undo_step(session, font):
+    """The dialog's Save with the switch, a line gap and an advance is one undo step (M20.7)."""
+    before = call(session, "vmetrics.get", fontId=font)
+    out = call(session, "vmetrics.setAdvance", fontId=font, value=880, lineGap=150)
+    assert out["enabled"] and out["lineGap"] == 150 and out["commonAdvance"] == 880
+    call(session, "font.undo", fontId=font)
+    got = call(session, "vmetrics.get", fontId=font)
+    assert (got["enabled"], got["lineGap"], got["commonAdvance"]) == \
+        (before["enabled"], before["lineGap"], before["commonAdvance"])
+    call(session, "font.redo", fontId=font)
+    assert call(session, "vmetrics.get", fontId=font)["lineGap"] == 150
+    with pytest.raises(EngineError, match="lineGap"):
+        call(session, "vmetrics.setAdvance", fontId=font, value=880, lineGap=-1)

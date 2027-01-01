@@ -993,8 +993,10 @@ export const engine = {
   vmetrics: (fontId: string, names?: string[]) => call<VMetrics>("vmetrics.get", names ? { fontId, names } : { fontId }),
   setVMetrics: (fontId: string, change: { enabled?: boolean; lineGap?: number }) =>
     call<VMetrics & { history: History }>("vmetrics.set", { fontId, ...change }),
-  setVAdvance: (fontId: string, value: number, mode: "set" | "add" | "scale", names?: string[]) =>
-    call<VMetrics & { changed: number; history: History }>("vmetrics.setAdvance", names ? { fontId, value, mode, names } : { fontId, value, mode }),
+  setVAdvance: (fontId: string, value: number, mode: "set" | "add" | "scale", names?: string[], lineGap?: number) =>
+    call<VMetrics & { changed: number; history: History }>("vmetrics.setAdvance", {
+      fontId, value, mode, ...(names ? { names } : {}), ...(lineGap !== undefined ? { lineGap } : {}),
+    }),
   vkern: (fontId: string) => call<VKerning>("vkern.get", { fontId }),
   setVKern: (fontId: string, top: string, bottom: string, value: number) =>
     call<VKerning & { history: History }>("vkern.set", { fontId, top, bottom, value }),

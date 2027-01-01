@@ -44,6 +44,10 @@ export default function VerticalDialog() {
   const [pair, setPair] = useState({ top: "", bottom: "", value: "" });
   const [copyMode, setCopyMode] = useState<"variants" | "same">("variants");
   const [tables, setTables] = useState<TableDraft[]>([]);
+  // The font's change count: a change made while the dialog is open (a slow undo finishing, for one) reloads it.
+  const changes = useApp((s) => (fontId ? (s.docs[fontId]?.changes ?? 0) : 0));
+  /** What the fields showed after the last load, so a reload updates only the ones not typed in since. */
+  const loaded = useRef<{ enabled: boolean; lineGap: string; value: string } | null>(null);
 
   useEffect(() => {
     const dlg = ref.current;
@@ -61,11 +65,13 @@ export default function VerticalDialog() {
         const [m, k] = await Promise.all([engine.vmetrics(fontId, targets.slice(0, 1)), engine.vkern(fontId)]);
         if (!live) return;
         setMetrics(m);
-        setEnabled(m.enabled);
-        setLineGap(String(m.lineGap));
+        const fields = { enabled: m.enabled, lineGap: String(m.lineGap), value: advanceOf(m) };
+        loaded.current = fields;
+        setEnabled(fields.enabled);
+        setLineGap(fields.lineGap);
         setScope(targets.length ? "chosen" : "all");
         setMode("set");
-        setValue(String(targets.length && m.advances ? Object.values(m.advances)[0] : m.commonAdvance));
+        setValue(fields.value);
         showKern(k);
         if (!dlg.open) dlg.showModal();
       } catch (e) {
@@ -75,6 +81,33 @@ export default function VerticalDialog() {
     })();
     return () => { live = false; };
   }, [open, fontId, targets, show]);
+
+  const advanceOf = (m: VMetrics) => String(targets.length && m.advances ? Object.values(m.advances)[0] : m.commonAdvance);
+
+  // A change to the font while the dialog is open: read it again, keeping what was typed.
+  const seen = useRef(changes);
+  useEffect(() => {
+    if (changes === seen.current) return;
+    seen.current = changes;
+    if (!open || !fontId || !ref.current?.open || !loaded.current) return;
+    let live = true;
+    Promise.all([engine.vmetrics(fontId, targets.slice(0, 1)), engine.vkern(fontId)])
+      .then(([m, k]) => {
+        if (!live || !loaded.current) return;
+        const was = loaded.current;
+        const now = { enabled: m.enabled, lineGap: String(m.lineGap), value: advanceOf(m) };
+        setMetrics(m);
+        setEnabled((v) => (v === was.enabled ? now.enabled : v));
+        setLineGap((v) => (v === was.lineGap ? now.lineGap : v));
+        setValue((v) => (v === was.value ? now.value : v));
+        loaded.current = now;
+        showKern(k);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [changes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showKern = (k: VKerning) => {
     setKern(k);
@@ -131,20 +164,19 @@ export default function VerticalDialog() {
     const amount = Number(wanted);
     if (wanted && !Number.isFinite(amount)) { setTab("advance"); return setProblem("The vertical advance is a number."); }
     try {
-      if (enabled !== metrics.enabled || gap !== metrics.lineGap) {
-        const r = await engine.setVMetrics(fontId, { enabled, lineGap: gap });
-        setHistory(fontId, r.history);
-      }
+      // One Save is one undo step: an advance change takes the switch and the line gap along with it.
       const unchanged = mode === "set" && scope === "all" && amount === metrics.commonAdvance && metrics.distinctAdvances === 1;
       const noop = (mode === "add" && amount === 0) || (mode === "scale" && amount === 100);
-      if (wanted && enabled && !unchanged && !noop) {
-        const names = scope === "chosen" ? targets : undefined;
-        const before = metrics.advances && names?.length === 1 ? metrics.advances[names[0]] : null;
-        if (!(mode === "set" && before === amount)) {
-          const r = await engine.setVAdvance(fontId, amount, mode, names);
-          setHistory(fontId, r.history);
-          if (names) bumpRevisions(fontId, names);
-        }
+      const names = scope === "chosen" ? targets : undefined;
+      const before = metrics.advances && names?.length === 1 ? metrics.advances[names[0]] : null;
+      const advance = !!wanted && enabled && !unchanged && !noop && !(mode === "set" && before === amount);
+      if (advance) {
+        const r = await engine.setVAdvance(fontId, amount, mode, names, gap !== metrics.lineGap ? gap : undefined);
+        setHistory(fontId, r.history);
+        if (names) bumpRevisions(fontId, names);
+      } else if (enabled !== metrics.enabled || gap !== metrics.lineGap) {
+        const r = await engine.setVMetrics(fontId, { enabled, lineGap: gap });
+        setHistory(fontId, r.history);
       }
     } catch (e) {
       return fail(e);
@@ -275,9 +307,9 @@ export default function VerticalDialog() {
                 <section className="ot-section">
                   <header className="ot-head"><h3>Copy or remove</h3></header>
                   <div className="ot-row">
-                    <select value={copyMode} aria-label="Copy between" onChange={(e) => setCopyMode(e.target.value as "variants" | "same")}>
-                      <option value="variants">Between vertical variants (vert, vrt2)</option>
-                      <option value="same">Between the same glyphs</option>
+                    <select value={copyMode} aria-label="Copy between" title="Which glyphs the copied kerning is for" onChange={(e) => setCopyMode(e.target.value as "variants" | "same")}>
+                      <option value="variants">To vertical variants (vert)</option>
+                      <option value="same">To the same glyphs</option>
                     </select>
                     <button type="button" onClick={() => kernAction(async () => {
                       const r = await engine.vkernFromHKern(fontId!, copyMode);

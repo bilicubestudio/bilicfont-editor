@@ -121,3 +121,45 @@ def test_table_tools_reach_the_ai():
     from bilic_engine.agent.tools import DESIGN, READ
     assert {"math.get", "base.get", "jstf.get"} <= set(READ)
     assert {"math.set", "base.set", "jstf.set"} <= set(DESIGN)
+
+
+_OPEN_CHILD = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+from bilic_engine.ffloader import load_fontforge
+ff = load_fontforge()
+f = ff.open(sys.argv[2])
+g = f.save  # the font is usable
+# FontForge saves with \r\n on Windows: saving and opening again must not hang either
+f.save(sys.argv[3])
+with open(sys.argv[3], "rb") as fh:
+    data = fh.read()
+with open(sys.argv[3], "wb") as fh:
+    fh.write(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+h = ff.open(sys.argv[3])
+print("opened", f.fontname, h.fontname, len(list(h.glyphs())))
+"""
+
+
+def test_old_sfd_with_jstf_and_windows_line_ends_opens(session, font, tmp_path):
+    """FontForge's .sfd reader hangs on a JSTF block with \\r\\n line ends, which FontForge itself writes on Windows;
+    the engine opens such a file from a copy with plain ends (M20.7)."""
+    import os
+    import subprocess
+    import sys
+
+    name = _lookup(session, font)
+    call(session, "jstf.set", fontId=font, scripts=[{
+        "script": "arab", "langs": [{"lang": "dflt", "priorities": [{"disableShrink": [name]}]}]}])
+    sfd = tmp_path / "old.sfd"
+    call(session, "font.save", fontId=font, path=str(sfd))
+    sfd.write_bytes(sfd.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))  # as FontForge writes it
+    assert b"Justify:" in sfd.read_bytes()
+    src = os.path.join(os.path.dirname(__file__), "..", "src")
+    r = subprocess.run([sys.executable, "-c", _OPEN_CHILD, src, str(sfd), str(tmp_path / "again.sfd")],
+                       capture_output=True, text=True, timeout=90)
+    assert r.returncode == 0, r.stderr[-500:]
+    assert "opened" in r.stdout
+    # and through the app's own open, with the justification read back
+    fid = call(session, "font.open", path=str(sfd))["id"]
+    assert call(session, "jstf.get", fontId=fid)["scripts"][0]["script"] == "arab"

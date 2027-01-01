@@ -258,6 +258,23 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
     return () => window.removeEventListener("pointerdown", down);
   }, []);
 
+  // Escape drops the selection wherever focus is (a click on a cell can leave it on the window or a panel), unless
+  // something else took the key first: an open menu, a dialog, a field being typed in.
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+      if (el?.closest("dialog, [role=menu], .context-menu") || document.querySelector("dialog[open]")) return;
+      const s = useApp.getState();
+      if (!s.selection.length) return;
+      e.preventDefault();
+      s.setGridSelection(NO_SELECTION);
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, []);
+
   // Go to glyph, Next glyph and Edit → Select by … scroll their glyph into view.
   const reveal = useGridReveal((s) => s.n);
   useEffect(() => {
@@ -272,9 +289,6 @@ export default function GlyphGrid({ grid, onOpen }: Props) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       setGridSelection({ selection: order, primary: primary && order.includes(primary) ? primary : (order[0] ?? null), anchor: order[0] ?? null });
-    } else if (e.key === "Escape" && selection.length) {
-      e.preventDefault();
-      setGridSelection(NO_SELECTION);
     }
   };
   const shown = cells.length === grid.glyphs.length ? `${grid.glyphs.length} glyphs` : `${cells.length} of ${grid.glyphs.length}`;

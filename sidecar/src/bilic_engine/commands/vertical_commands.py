@@ -83,16 +83,19 @@ def vmetrics_set(session: Session, fontId: str, enabled: bool | None = None, lin
 @command(
     "vmetrics.setAdvance",
     "Set the vertical advance of glyphs (default every glyph): mode set (to value), add (value to each) or scale "
-    "(each times value percent). Switches vertical metrics on. One undo step",
+    "(each times value percent). Switches vertical metrics on; lineGap sets the vhea line gap in the same step. One "
+    "undo step",
     mutates=True, fontId=Param(str), value=Param(float), mode=Param(str, False, "set, add or scale; default set"),
-    names=Param(list, False, "glyph names; default every glyph"),
+    names=Param(list, False, "glyph names; default every glyph"), lineGap=Param(int, False),
 )
 def vmetrics_set_advance(session: Session, fontId: str, value: float, mode: str = "set",
-                         names: list | None = None) -> dict[str, Any]:
+                         names: list | None = None, lineGap: int | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
     font = entry.font
     if mode not in ("set", "add", "scale"):
         raise EngineError("mode is set, add or scale", "invalid_params")
+    if lineGap is not None and not 0 <= lineGap <= 10 * font.em:
+        raise EngineError("lineGap is from 0 to ten times the em", "invalid_params")
     targets = [g.glyphname for g in font.glyphs()] if not names else [_glyph(entry, n).glyphname for n in names]
     before = {n: font[n].vwidth for n in targets}
     after = {}
@@ -103,20 +106,23 @@ def vmetrics_set_advance(session: Session, fontId: str, value: float, mode: str 
             raise EngineError(f"{n}: a vertical advance of {new} is out of range (0 to ten times the em)", "invalid_params")
         after[n] = new
     had = bool(font.hasvmetrics)
+    gap_before = font.vhea_linegap
+    gap_after = gap_before if lineGap is None else lineGap
 
-    def put(widths: dict[str, int], on: bool) -> Callable[[], None]:
+    def put(widths: dict[str, int], on: bool, gap: int) -> Callable[[], None]:
         def run() -> None:
             for n, w in widths.items():
                 if n in entry.font:
                     entry.font[n].vwidth = w
             entry.font.hasvmetrics = on
+            entry.font.vhea_linegap = gap
         return run
 
-    if after != before or not had:
-        put(after, True)()
+    if after != before or not had or gap_after != gap_before:
+        put(after, True, gap_after)()
         changed = [n for n in targets if after[n] != before[n]]
         label = f"Vertical advance of {targets[0]}" if len(targets) == 1 else f"Vertical advance of {len(targets)} glyphs"
-        _record(session, entry, label, changed, put(before, had), put(after, True))
+        _record(session, entry, label, changed, put(before, had, gap_before), put(after, True, gap_after))
     return {**_summary(font), "changed": sum(1 for n in targets if after[n] != before[n]), "history": entry.history()}
 
 

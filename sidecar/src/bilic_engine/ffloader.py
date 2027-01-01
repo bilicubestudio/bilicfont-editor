@@ -12,10 +12,13 @@ os.add_dll_directory. Extra folders can be given in FONTFORGE_DLL_DIRS (';'-sepa
 
 from __future__ import annotations
 
+import atexit
 import glob
 import importlib
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from types import ModuleType
 
@@ -73,5 +76,50 @@ def load_fontforge() -> ModuleType:
 
     if module.hasUserInterface():
         raise RuntimeError("The FontForge module was built with a GUI; the engine expects a headless build.")
+    if not hasattr(module, "_bilic_raw_open"):
+        module._bilic_raw_open = module.open
+        module.open = _safe_open
     _fontforge = module
     return module
+
+
+_SCRATCH: str | None = None
+
+
+def _scratch() -> str:
+    global _SCRATCH
+    if _SCRATCH is None:
+        _SCRATCH = tempfile.mkdtemp(prefix="bilic-open-")
+        atexit.register(shutil.rmtree, _SCRATCH, True)
+    return _SCRATCH
+
+
+def sfd_needs_plain_ends(path: str) -> bool:
+    """Whether FontForge's .sfd reader would hang on the file: a JSTF block (Justify:) with Windows line ends.
+
+    Its reader never gets past a JSTF lookup list that ends in \\r\\n (it waits for a bare \\n), and FontForge itself
+    saves .sfd files with \\r\\n on Windows, so any font with justification data it saved hangs when opened again."""
+    if not path.lower().endswith(".sfd") or not os.path.isfile(path):
+        return False
+    with open(path, "rb") as f:
+        data = f.read()
+    return b"Justify:" in data and b"\r\n" in data
+
+
+def _safe_open(path, *args):
+    """fontforge.open, reading a .sfd that would hang it from a copy with plain line ends.
+
+    The copy gets a path of its own: FontForge hands back the font it already has open for a path it knows."""
+    if isinstance(path, str) and sfd_needs_plain_ends(path):
+        with open(path, "rb") as f:
+            data = f.read().replace(b"\r\n", b"\n")
+        d = tempfile.mkdtemp(dir=_scratch())
+        copy = os.path.join(d, os.path.basename(path))
+        with open(copy, "wb") as f:
+            f.write(data)
+        path = copy
+    return _fontforge_raw(path, *args)
+
+
+def _fontforge_raw(path, *args):
+    return _fontforge._bilic_raw_open(path, *args)  # type: ignore[union-attr]

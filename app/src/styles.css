@@ -1649,7 +1649,8 @@ input.tag { width: 56px; }
 .vm-grid .num { width: 52px; }
 .vertical-metrics .ot-row { flex-wrap: wrap; align-items: center; }
 .vertical-metrics .ot-row button { white-space: nowrap; }
-.vertical-metrics .ot-row select { width: auto; max-width: 240px; }
+.vertical-metrics .ot-row select { width: auto; max-width: 260px; font: inherit; color: inherit; height: 24px; padding: 0 4px; background: var(--canvas); border: 1px solid var(--rule); border-radius: 2px; }
+.vertical-metrics .ot-row select:focus-visible { outline: 2px solid var(--select); outline-offset: -1px; }
 .instr-body { display: flex; height: 340px; border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; }
 .instr-tables .fi-tabs { flex: 0 0 168px; }
 .instr-page { flex: 1 1 auto; display: flex; min-width: 0; }
