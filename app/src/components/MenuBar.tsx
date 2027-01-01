@@ -23,6 +23,7 @@ import { replaceWithReference, useFindReplace } from "../findReplace";
 import { detachUnicode, nameByUnicode, openMassRename } from "../massRename";
 import { deselectGlyphs, formerGlyph, goToFormerGlyph, invertGlyphs, selectAllGlyphs, selectBy, SELECT_KINDS, useSelectByName } from "../selectBy";
 import { useFontInfoDialog } from "./FontInfoDialog";
+import { openGlyphInfo } from "./GlyphInfoDialog";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
@@ -239,7 +240,7 @@ export function useMenus(): Menu[] {
       title: "Element",
       items: [
         { label: "Font info…", shortcut: "Ctrl+Shift+F", run: () => useFontInfoDialog.getState().show(true), disabled: !hasDoc },
-        { label: "Glyph info…", run: panel("glyph"), disabled: !hasDoc },
+        { label: "Glyph info…", shortcut: "Ctrl+I", run: () => openGlyphInfo(), disabled: !glyphTarget },
         { label: "Find problems…", run: () => useApp.getState().setView("validation"), disabled: !hasDoc },
         "sep",
         {

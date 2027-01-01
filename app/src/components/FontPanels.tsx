@@ -8,6 +8,7 @@ import NumberField from "./NumberField";
 import { useCidDialog, useCidInfo } from "../cid";
 import { useHintsDialog } from "../hints";
 import { useFontInfoDialog } from "./FontInfoDialog";
+import { useGlyphInfoDialog } from "./GlyphInfoDialog";
 
 function MetricRow({ k, value, onCommit, title }: { k: string; value: number | null; onCommit: (v: number) => void; title?: string }) {
   return (
@@ -161,6 +162,9 @@ export function GlyphInfoPanel({ doc, selectedGlyph }: { doc: OpenDoc; selectedG
       <Row k="Advance width" v={glyph.width} />
       <Row k="Components" v={glyph.hasComponents ? "Yes" : "No"} />
       <MarkColors names={[glyph.name]} current={glyph.color ?? null} />
+      <button className="panel-action" onClick={() => useGlyphInfoDialog.getState().show(true, glyph.name)} title="Extra Unicode values, glyph class, comment, substitutions, ligature carets (Ctrl+I)">
+        More glyph info
+      </button>
       {doc.editing ? null : (
         <button className="panel-action" onClick={() => openGlyph(glyph.name)} title="Open in the glyph editor (double-click or Enter in the grid)">
           Edit glyph

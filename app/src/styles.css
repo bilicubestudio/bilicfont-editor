@@ -1390,3 +1390,16 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .style-row > label, .style-row > span:first-child { color: var(--muted); }
 .style-unit { color: var(--muted); }
 .style-dialog .fi-input > select { flex: 0 1 220px; }
+/* Glyph info (M17.9) reuses the Font info layout. */
+.gi-alt textarea { min-height: 64px; flex: 0 0 auto; }
+.fi-page.gi-unicode .fi-grid, .fi-page.gi-carets .fi-grid { display: grid; align-content: start; }
+.fi-page.gi-unicode p.hint { margin: 0 0 6px; }
+.fi-page.gi-comment .fi-long textarea { min-height: 0; }
+.fi-nt-head.gi-sub-row, .fi-nt-row.gi-sub-row { grid-template-columns: 180px 76px minmax(0, 1fr) 22px; min-height: 24px; }
+.gi-kind { color: var(--muted); }
+.gi-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.gi-values input { min-width: 0; height: 24px; text-align: right; }
+.fi-nt-head.gi-used-row, .fi-nt-row.gi-used-row { grid-template-columns: 160px minmax(0, 1fr); min-height: 22px; }
+.gi-glyph-link { justify-self: start; padding: 0 4px; border-color: transparent; background: none; color: var(--select); text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gi-glyph-link:hover { text-decoration: underline; background: none; }
+.gi-count { float: right; color: var(--muted); font-variant-numeric: tabular-nums; }

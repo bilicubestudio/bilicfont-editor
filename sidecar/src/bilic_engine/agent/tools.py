@@ -36,6 +36,8 @@ DESIGN = READ + [
     "style.outline",
     "style.inline",
     "style.shadow",
+    "glyphInfo.get",
+    "glyphInfo.set",
     "glyph.replaceShapes", "glyph.replaceWithReference",
     "glyph.massRename", "glyph.applyNamelist", "glyph.detachUnicode",
     "font.addLayer", "font.removeLayer", "font.removeLookups",

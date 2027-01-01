@@ -49,6 +49,7 @@ import GotoDialog from "./components/GotoDialog";
 import FindReplaceDialog from "./components/FindReplaceDialog";
 import SelectByNameDialog from "./components/SelectByNameDialog";
 import MassRenameDialog from "./components/MassRenameDialog";
+import GlyphInfoDialog, { openGlyphInfo } from "./components/GlyphInfoDialog";
 import { openGoto } from "./goto";
 import { label } from "./editor/keymap";
 
@@ -168,7 +169,7 @@ function useShortcuts() {
         useApp.getState().setView(view.id);
         return;
       }
-      if ((key === "z" || key === "y") && !inField) {
+      if ((key === "z" || key === "y") && !inField && !inDialog) {
         e.preventDefault();
         stepHistory(key === "y" || (key === "z" && e.shiftKey));
         return;
@@ -184,6 +185,14 @@ function useShortcuts() {
         if (useApp.getState().activeId) {
           e.preventDefault();
           useFontInfoDialog.getState().show(true);
+        }
+        return;
+      }
+      if (key === "i" && !e.shiftKey && !inDialog) {
+        // Element → Glyph info, as in FontForge.
+        if (useApp.getState().activeId) {
+          e.preventDefault();
+          openGlyphInfo();
         }
         return;
       }
@@ -749,6 +758,7 @@ export default function App() {
       <SpacingDialog />
       <HintsDialog />
       <FontInfoDialog />
+      <GlyphInfoDialog />
       <StyleDialog />
       <CidDialog />
       <GotoDialog />

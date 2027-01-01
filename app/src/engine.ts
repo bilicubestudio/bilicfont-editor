@@ -2,6 +2,7 @@
 
 import type { CompositeReport } from "./composites";
 import type { RenamedGlyph } from "./renamedGlyphs";
+import type { Changes as GlyphInfoChanges, GlyphInfo } from "./glyphInfoForm";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -787,6 +788,10 @@ export const engine = {
   fullFontInfo: (fontId: string) => call<FontInfo>("fontInfo.get", { fontId }),
   setFullFontInfo: (fontId: string, changes: FontInfoChanges) =>
     call<FontInfo & { history: History }>("fontInfo.set", { fontId, changes }),
+  // Element → Glyph info
+  glyphInfo: (fontId: string, name: string) => call<GlyphInfo>("glyphInfo.get", { fontId, name }),
+  setGlyphInfo: (fontId: string, name: string, changes: GlyphInfoChanges) =>
+    call<GlyphInfo & { changed: boolean; history: History }>("glyphInfo.set", { fontId, name, ...changes }),
   // CID menu
   cidInfo: (fontId: string) => call<CidInfo>("cid.info", { fontId }),
   cidConvert: (fontId: string, registry: string, ordering: string, supplement: number) =>
