@@ -11,6 +11,8 @@ import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "
 import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
 import { centerInWidth, useSpacingDialog } from "./SpacingDialog";
+import { copyMetrics, pasteMetrics, removeKerningPairs, thirdsInWidth, useCopiedMetrics } from "../metricsClipboard";
+import { pasteItems } from "../metricsBulk";
 import { useKernTab } from "./KerningPanel";
 import { exportVariableFont } from "./MastersPanel";
 import { useFontFamily } from "../family";
@@ -99,6 +101,7 @@ export function useMenus(): Menu[] {
   const selectedGlyph = useApp((s) => s.selectedGlyph);
   const selection = useApp((s) => s.selection);
   useCopiedRefs((s) => s.names);
+  const copiedMetrics = useCopiedMetrics((s) => s.copied);
   const glyphTarget = doc ? (doc.editing ?? selectedGlyph) : null;
   // In the grid the Glyph menu acts on every selected glyph; in the editor on the open one.
   const targets = doc?.editing ? [doc.editing] : selection.length ? selection : glyphTarget ? [glyphTarget] : [];
@@ -438,7 +441,16 @@ export function useMenus(): Menu[] {
         { label: "Update metrics", run: () => updateMetrics(), disabled: !hasDoc },
         "sep",
         { label: "Center in width", run: () => centerInWidth(), disabled: !hasDoc || !selection.length },
+        { label: "Thirds in width", run: () => thirdsInWidth(targets), disabled: !targets.length },
         { label: "Set width…", run: () => useSpacingDialog.getState().open("width"), disabled: !hasDoc || !selection.length },
+        { label: "Set sidebearings…", run: () => useSpacingDialog.getState().open("bearings"), disabled: !targets.length },
+        "sep",
+        { label: glyphTarget ? `Copy metrics of ${glyphTarget}` : "Copy metrics", run: () => copyMetrics(glyphTarget ?? undefined), disabled: !glyphTarget },
+        ...pasteItems(copiedMetrics).map((p): Item => ({ label: p.label, run: () => pasteMetrics(p.what, targets), disabled: !p.ok || !targets.length })),
+        "sep",
+        { label: targets.length ? `Remove kerning pairs of ${some(targets)}…` : "Remove kerning pairs…", run: () => removeKerningPairs(targets), disabled: !targets.length },
+        { label: "Remove all kerning pairs…", run: () => removeKerningPairs(), disabled: !hasDoc },
+        "sep",
         { label: "Space from controls…", run: () => useSpacingDialog.getState().open("controls"), disabled: !hasDoc },
         {
           label: "Suggest kerning…",

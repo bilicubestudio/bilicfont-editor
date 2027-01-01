@@ -1,10 +1,13 @@
-// Spacing tools (M14.5): a fixed width for several glyphs, and spacing from the control glyphs H O n o.
+// Spacing tools (M14.5): a fixed width for several glyphs, and spacing from the control glyphs H O n o. M18.2 adds
+// sidebearings for several glyphs.
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { engine } from "../engine";
 import { useApp } from "../store";
+import { targetGlyphs } from "../glyphOps";
+import { bearingsArgs, type Change, type Side } from "../metricsBulk";
 
-type Mode = "width" | "controls";
+type Mode = "width" | "controls" | "bearings";
 type Values = Record<"upper" | "lower", { straight?: number; round?: number }>;
 
 export const useSpacingDialog = create<{ mode: Mode | null; open: (mode: Mode | null) => void }>((set) => ({
@@ -39,12 +42,16 @@ export default function SpacingDialog() {
   const [align, setAlign] = useState("center");
   const [widthMode, setWidthMode] = useState<"set" | "increment" | "scale">("set");
   const [values, setValues] = useState<Values>({ upper: {}, lower: {} });
+  const [side, setSide] = useState<Side>("both");
+  const [bearing, setBearing] = useState("");
+  const [bearingMode, setBearingMode] = useState<Change>("set");
   const [report, setReport] = useState<{ changes: number; skipped: number; sides: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const fontId = doc?.summary.id;
-  const count = selection.length;
-  const scope = count ? `${count} selected glyph${count > 1 ? "s" : ""}` : "all glyphs";
+  const bearingTargets = mode === "bearings" ? targetGlyphs() : [];
+  const count = mode === "bearings" ? bearingTargets.length : selection.length;
+  const scope = mode === "bearings" && count === 1 ? bearingTargets[0] : count ? `${count} selected glyph${count > 1 ? "s" : ""}` : "all glyphs";
 
   useEffect(() => {
     const d = ref.current;
@@ -56,6 +63,10 @@ export default function SpacingDialog() {
         const cells = doc?.grid?.glyphs.filter((g) => selection.includes(g.name)) ?? [];
         setWidthMode("set");
         setWidth(cells.length ? String(Math.max(...cells.map((g) => g.width))) : "");
+      }
+      if (mode === "bearings") {
+        setBearingMode("set");
+        setBearing("");
       }
       d.showModal();
     }
@@ -97,6 +108,12 @@ export default function SpacingDialog() {
       if (!width.trim() || Number.isNaN(w) || !count || (widthMode === "scale" && w <= 0)) return;
       const r = await run("Setting width", () => engine.setGlyphWidths(fontId, selection, widthMode === "set" ? Math.round(w) : w, align, widthMode));
       if (r) setHistory(fontId, r.history);
+    } else if (mode === "bearings") {
+      const v = Number(bearing.replace(",", "."));
+      if (!bearing.trim() || Number.isNaN(v) || !count || (bearingMode === "scale" && v < 0)) return;
+      const r = await run("Setting sidebearings", () => engine.setBearings(fontId, bearingTargets, bearingsArgs(side, bearingMode, v)));
+      if (!r) return;
+      setHistory(fontId, r.history);
     } else {
       const r = await run("Spacing from controls", () => engine.spaceFromControls(fontId, targets(), values, false));
       if (r) setHistory(fontId, r.history);
@@ -123,7 +140,7 @@ export default function SpacingDialog() {
 
   return (
     <dialog ref={ref} className="dialog spacing-dialog" onClose={close} aria-labelledby="spacing-dialog-title">
-      <h2 id="spacing-dialog-title">{mode === "width" ? "Set width" : "Space from controls"}</h2>
+      <h2 id="spacing-dialog-title">{mode === "width" ? "Set width" : mode === "bearings" ? "Set sidebearings" : "Space from controls"}</h2>
       <form
         method="dialog"
         onSubmit={(e) => {
@@ -174,6 +191,45 @@ export default function SpacingDialog() {
             </label>
             {!count ? <p className="dock-hint dialog-warning">Select the glyphs in the grid first.</p> : null}
           </>
+        ) : mode === "bearings" ? (
+          <>
+            <p>
+              {bearingMode === "set"
+                ? `Give ${scope} the same sidebearing. The left one moves the outline, the right one changes the width.`
+                : bearingMode === "increment"
+                  ? `Loosen ${scope} by the same amount; a negative number tightens them.`
+                  : `Scale the sidebearings of ${scope}, each from its own.`}{" "}
+              Empty glyphs stay as they are.
+            </p>
+            <label className="field">
+              <span>Side</span>
+              <select value={side} onChange={(e) => setSide(e.target.value as Side)}>
+                <option value="both">Both</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Change</span>
+              <select
+                value={bearingMode}
+                onChange={(e) => {
+                  const m = e.target.value as Change;
+                  setBearingMode(m);
+                  setBearing(m === "increment" ? "0" : m === "scale" ? "100" : "");
+                }}
+              >
+                <option value="set">Set to</option>
+                <option value="increment">Add</option>
+                <option value="scale">Scale by</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>{bearingMode === "scale" ? "Percent" : "Units"}</span>
+              <input className="num" value={bearing} onChange={(e) => setBearing(e.target.value)} inputMode="decimal" autoFocus />
+            </label>
+            {!count ? <p className="dock-hint dialog-warning">Select the glyphs in the grid first.</p> : null}
+          </>
         ) : (
           <>
             <p>
@@ -203,8 +259,12 @@ export default function SpacingDialog() {
         )}
         <div className="dialog-buttons">
           <button type="button" onClick={close}>Cancel</button>
-          <button type="submit" className="default" disabled={mode === "width" ? !count || !width.trim() : !report?.changes || !!error}>
-            {mode === "width" ? "Set width" : "Apply"}
+          <button
+            type="submit"
+            className="default"
+            disabled={mode === "width" ? !count || !width.trim() : mode === "bearings" ? !count || !bearing.trim() : !report?.changes || !!error}
+          >
+            {mode === "width" ? "Set width" : mode === "bearings" ? "Set sidebearings" : "Apply"}
           </button>
         </div>
       </form>

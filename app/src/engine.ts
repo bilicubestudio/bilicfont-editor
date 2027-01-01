@@ -823,7 +823,12 @@ export const engine = {
     call<MetricsKeys & { history: History }>("metrics.setKey", { fontId, glyph, side, key }),
   updateMetrics: (fontId: string, glyphs?: string[]) =>
     call<MetricsKeys & { changed: string[]; history: History }>("metrics.update", { fontId, glyphs }),
-  centerInWidth: (fontId: string, glyphs: string[]) => call<{ changed: string[]; history: History }>("spacing.center", { fontId, glyphs }),
+  centerInWidth: (fontId: string, glyphs: string[], split: "half" | "thirds" = "half") =>
+    call<{ changed: string[]; history: History }>("spacing.center", { fontId, glyphs, split }),
+  setBearings: (fontId: string, glyphs: string[], side: { left?: number; right?: number; mode: "set" | "increment" | "scale" }) =>
+    call<{ changed: string[]; skipped: string[]; history: History }>("spacing.setBearings", { fontId, glyphs, ...side }),
+  removeAllKerning: (fontId: string, glyphs?: string[]) =>
+    call<{ removed: number; classesKept: number; history: History }>("kerning.removeAll", { fontId, glyphs }),
   setGlyphWidths: (fontId: string, glyphs: string[], width: number, align: string, mode: "set" | "increment" | "scale" = "set") =>
     call<{ changed: string[]; history: History }>("spacing.setWidth", { fontId, glyphs, width, align, mode }),
   pasteReference: (fontId: string, sources: string[], targets: string[], replace: boolean) =>

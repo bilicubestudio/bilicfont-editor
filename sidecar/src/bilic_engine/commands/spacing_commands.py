@@ -327,6 +327,54 @@ def kerning_remove(session: Session, fontId: str, pairs: list) -> dict[str, Any]
     return {"removed": count, "history": entry.history()}
 
 
+
+@command(
+    "kerning.removeAll",
+    "Remove every kerning pair of these glyphs, on either side (FontForge's Remove all kern pairs); without glyphs, "
+    "every pair in the font. Kerning classes stay: classesKept says how many class subtables there are. One undo step",
+    mutates=True,
+    fontId=Param(str), glyphs=Param(list, False),
+)
+def kerning_remove_all(session: Session, fontId: str, glyphs: list | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    font = entry.font
+    subs = _kern_subtables(font)
+    pair_subs = [s for s, is_class in subs if not is_class]
+    classes = sum(1 for _, is_class in subs if is_class)
+    if glyphs is not None:
+        missing = [g for g in glyphs if not isinstance(g, str) or g not in font]
+        if missing:
+            raise EngineError(f"no glyph named {', '.join(map(str, missing[:5]))}", "no_glyph")
+    wanted = set(glyphs) if glyphs else None
+    before: dict[tuple[str, str], dict[str, int]] = {}
+    after: dict[tuple[str, str], dict[str, int]] = {}
+    count = 0
+    for g in font.glyphs():
+        for sub in pair_subs:
+            pairs = _pairs_of(g, sub)
+            if not pairs:
+                continue
+            keep = {} if wanted is None or g.glyphname in wanted else {r: v for r, v in pairs.items() if r not in wanted}
+            if len(keep) != len(pairs):
+                before[(g.glyphname, sub)] = pairs
+                after[(g.glyphname, sub)] = keep
+                count += len(pairs) - len(keep)
+    if not count:
+        return {"removed": 0, "classesKept": classes, "history": entry.history()}
+
+    def apply(state: dict[tuple[str, str], dict[str, int]]) -> Callable[[], None]:
+        def run() -> None:
+            for (left, sub), values in state.items():
+                if left in font:
+                    _write_pairs(font[left], sub, values)
+        return run
+
+    apply(after)()
+    lefts = sorted({left for left, _ in before})
+    _commit(session, entry, f"Remove {count} kerning pair{'s' if count != 1 else ''}", lefts, apply(before), apply(after))
+    return {"removed": count, "classesKept": classes, "history": entry.history()}
+
+
 # -- preview ---------------------------------------------------------------------
 
 def _tokens(line: str, cmap: dict[int, str], font) -> list[tuple[str | None, int | None]]:

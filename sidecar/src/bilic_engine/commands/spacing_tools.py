@@ -36,13 +36,14 @@ def _record(session: Session, entry, label: str, before: dict, names: list[str])
             lambda: _put_spacing(font, after))
 
 
-def center(font, name: str) -> bool:
+def center(font, name: str, share: float = 0.5) -> bool:
+    """Put the outline in its width: share is the left sidebearing's part of both (0.5 centers, 1/3 is thirds)."""
     g = font[name]
     if _empty(g):
         return False
     lsb, rsb = g.left_side_bearing, g.right_side_bearing
     total = lsb + rsb
-    left = round(total / 2)
+    left = round(total * share)
     if round(lsb) == left and round(rsb) == round(total) - left:
         return False
     g.left_side_bearing = left
@@ -141,17 +142,21 @@ def plan_from_controls(font, names: list[str], values: dict[str, dict[str, float
 
 @command(
     "spacing.center",
-    "Center glyphs in their width: both sidebearings become equal and the width stays (figures, punctuation, monospace)",
+    "Center glyphs in their width: both sidebearings become equal and the width stays (figures, punctuation, "
+    "monospace). split thirds puts the outline a third of the way instead: the left sidebearing is half the right",
     mutates=True,
-    fontId=Param(str), glyphs=Param(list),
+    fontId=Param(str), glyphs=Param(list), split=Param(str, False, "half (default) or thirds"),
 )
-def spacing_center(session: Session, fontId: str, glyphs: list) -> dict[str, Any]:
+def spacing_center(session: Session, fontId: str, glyphs: list, split: str = "half") -> dict[str, Any]:
+    if split not in ("half", "thirds"):
+        raise EngineError("split must be half or thirds", "invalid_params")
     entry = session.get(fontId)
     names = _targets(entry, glyphs)
     before = _spacing_state(entry.font, names)
-    changed = [n for n in names if center(entry.font, n)]
+    share = 0.5 if split == "half" else 1 / 3
+    changed = [n for n in names if center(entry.font, n, share)]
     if changed:
-        _record(session, entry, "Center in width", before, changed)
+        _record(session, entry, "Center in width" if split == "half" else "Thirds in width", before, changed)
     return {"changed": changed, "history": entry.history()}
 
 
@@ -226,3 +231,51 @@ def spacing_from_controls(session: Session, fontId: str, glyphs: list | None = N
         _record(session, entry, "Space from controls", before, touched)
     return {"controls": vals, "changes": changes, "skipped": skipped, "applied": bool(changes) and not dryRun,
             "history": entry.history()}
+
+
+@command(
+    "spacing.setBearings",
+    "Change the sidebearings of many glyphs at once. left and/or right: the value; mode set (default) gives every "
+    "glyph that sidebearing, increment adds it (negative tightens), scale multiplies each glyph's own by percent. "
+    "Changing the left sidebearing moves the outline, the right one changes the width. Empty glyphs are skipped",
+    mutates=True,
+    fontId=Param(str), glyphs=Param(list), left=Param(float, False), right=Param(float, False),
+    mode=Param(str, False, "set, increment or scale"),
+)
+def spacing_set_bearings(session: Session, fontId: str, glyphs: list, left: float | None = None,
+                         right: float | None = None, mode: str = "set") -> dict[str, Any]:
+    if mode not in ("set", "increment", "scale"):
+        raise EngineError("mode must be set, increment or scale", "invalid_params")
+    if left is None and right is None:
+        raise EngineError("give left, right or both", "invalid_params")
+    entry = session.get(fontId)
+    font = entry.font
+    names = _targets(entry, glyphs)
+    skipped = [n for n in names if _empty(font[n])]
+    todo = [n for n in names if n not in skipped]
+
+    def value(current: float, v: float) -> int:
+        return round(v if mode == "set" else current + v if mode == "increment" else current * v / 100)
+
+    plan = {}
+    for n in todo:
+        g = font[n]
+        lsb, rsb = g.left_side_bearing, g.right_side_bearing
+        new_l = value(lsb, left) if left is not None else round(lsb)
+        new_r = value(rsb, right) if right is not None else round(rsb)
+        ink = g.width - lsb - rsb
+        if ink + new_l + new_r < 0:
+            raise EngineError(f"{n} would get a negative width", "bad_width", {"glyph": n})
+        if (new_l, new_r) != (round(lsb), round(rsb)):
+            plan[n] = (new_l, new_r)
+    if plan:
+        changed = list(plan)
+        before = _spacing_state(font, changed)
+        for n, (new_l, new_r) in plan.items():
+            g = font[n]
+            g.left_side_bearing = new_l
+            g.right_side_bearing = new_r
+        sides = "Sidebearings" if left is not None and right is not None else "Left sidebearing" if left is not None else "Right sidebearing"
+        _record(session, entry, f"{sides} of {changed[0]}" if len(changed) == 1 else f"{sides} of {len(changed)} glyphs",
+                before, changed)
+    return {"changed": list(plan), "skipped": skipped, "history": entry.history()}
