@@ -38,7 +38,8 @@ import { useDistortDialog, useInsertTextDialog } from "./DistortDialogs";
 import { buildDuplicates, copiedHere, copyReference, pasteAsComponent, sameGlyphAs, some, useCopiedRefs, useDependents } from "../references";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
-import { autoHint, autoInstruct, clearHints, clearHintsOf, clearInstructions, toggleDontAutohint, useHintReview, useHintsDialog, useOpenHints } from "../hints";
+import { autoHint, autoInstruct, clearHints, clearHintsOf, clearInstructions, removeInstructionTables, toggleDontAutohint, useHintReview, useHintsDialog, useOpenHints } from "../hints";
+import { useInstructions } from "./InstructionsDialog";
 import { GRID_LABELS, GRID_LINES, useGridView } from "../gridView";
 import { useCombinations } from "./CombinationsDialog";
 import { useGuide } from "./GuideDialog";
@@ -133,6 +134,7 @@ export function useMenus(): Menu[] {
   const hasGlyphs = !!doc?.grid?.glyphs.length;
   const hasSelection = useApp((s) => s.selection.length > 0);
   const openHints = useOpenHints((s) => (s.fontId === doc?.summary.id ? s.hints : null));
+  const instrGlyph = doc?.editing ?? (selection.length === 1 ? selection[0] : null);
   const former = formerGlyph();
   // Hints commands act on the open glyph or the selected ones; with nothing selected, on every glyph, which the menu says.
   const hintAll = doc && !doc.editing && !selection.length ? " (all glyphs)" : "";
@@ -431,6 +433,10 @@ export function useMenus(): Menu[] {
           ],
         },
         { label: `Clear instructions${hintAll}`, run: clearInstructions, disabled: !hasGlyphs },
+        // TrueType instructions by hand: the open glyph's (or the one selected glyph's), and the font-wide tables.
+        { label: "Edit instructions…", run: () => instrGlyph && useInstructions.getState().show({ kind: "glyph", glyph: instrGlyph }), disabled: !instrGlyph || !doc?.summary.isQuadratic },
+        { label: "Instruction tables…", run: () => useInstructions.getState().show({ kind: "tables" }), disabled: !hasDoc || !doc?.summary.isQuadratic },
+        { label: "Remove instruction tables", run: removeInstructionTables, disabled: !hasDoc || !doc?.summary.isQuadratic },
         "sep",
         { label: "Show hints", run: toggleHints, checked: hintsOn, disabled: !editorOpen },
         { label: "Hinting values…", run: () => useHintsDialog.getState().show(true), disabled: !hasDoc },

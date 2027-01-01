@@ -43,6 +43,7 @@ import { useEditorBus } from "./editorBus";
 import { useCidInfo } from "./cid";
 import HintsDialog from "./components/HintsDialog";
 import HintReviewDialog from "./components/HintReviewDialog";
+import InstructionsDialog from "./components/InstructionsDialog";
 import FontInfoDialog, { useFontInfoDialog } from "./components/FontInfoDialog";
 import StyleDialog from "./components/StyleDialog";
 import CidDialog from "./components/CidDialog";
@@ -809,6 +810,7 @@ export default function App() {
       <SpacingDialog />
       <HintsDialog />
       <HintReviewDialog />
+      <InstructionsDialog />
       <FontInfoDialog />
       <GlyphInfoDialog />
       <GlyphsTransformDialog />

@@ -105,3 +105,13 @@ export const useHintReview = create<{ open: boolean; show: (open: boolean) => vo
   open: false,
   show: (open) => set({ open }),
 }));
+
+/** Hints → Remove instruction tables: fpgm, prep, cvt and every glyph's instructions, as one undo step. */
+export async function removeInstructionTables(): Promise<void> {
+  const { activeId, run, setHistory, bumpRevisions } = useApp.getState();
+  if (!activeId) return;
+  const res = await run("Removing instruction tables", () => engine.removeInstrTables(activeId));
+  if (!res) return;
+  setHistory(activeId, res.history);
+  if (res.changed.length) bumpRevisions(activeId, res.changed);
+}

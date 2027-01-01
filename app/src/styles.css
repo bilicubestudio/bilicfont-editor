@@ -1590,3 +1590,15 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .hr-rows button.icon svg { width: 14px; height: 14px; }
 .hr-add { display: inline-flex; align-items: center; gap: 4px; }
 .hr-manual { margin-bottom: 4px; }
+
+/* Instructions (M20.2): a code box for one glyph, or the font's tables beside a list of them. */
+.dialog.instructions { width: 560px; }
+.instr-body { display: flex; height: 340px; border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; }
+.instr-tables .fi-tabs { flex: 0 0 168px; }
+.instr-page { flex: 1 1 auto; display: flex; min-width: 0; }
+.instr-code { flex: 1 1 auto; resize: none; border: none; outline: none; padding: 6px 8px; background: var(--canvas); color: inherit; user-select: text;
+  font: 12px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 2; white-space: pre; }
+.instr-code:focus-visible { box-shadow: inset 0 0 0 2px var(--select); }
+.instr-maxp { display: grid; grid-template-columns: max-content 72px; gap: 6px 10px; align-content: start; padding: 10px 12px; }
+.instr-maxp label { display: contents; }
+.instr-maxp span { align-self: center; }

@@ -46,5 +46,6 @@ from . import import_commands as _import_commands  # noqa: F401,E402
 from . import output_commands as _output_commands  # noqa: F401,E402
 from . import distort_commands as _distort_commands  # noqa: F401,E402
 from . import combination_commands as _combination_commands  # noqa: F401,E402
+from . import instr_commands as _instr_commands  # noqa: F401,E402
 
 __all__ = ["REGISTRY", "Command", "EngineError", "Registry", "Session", "command"]

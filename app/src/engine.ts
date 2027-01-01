@@ -370,6 +370,16 @@ export interface GlyphData {
 
 /** Stem hints as [start, width] in font units: h are horizontal stems (a y range), v vertical ones (an x range).
  * A width of -20 or -21 marks a ghost hint at a top or bottom edge. */
+/** TrueType instruction tables (M20.2): fpgm and prep as instruction text, null when the font has none. */
+export interface InstrTables {
+  fpgm: string | null;
+  prep: string | null;
+  cvt: number[] | null;
+  maxp: Record<"zones" | "twilightPoints" | "storage" | "stackDepth" | "functionDefs" | "instructionDefs", number>;
+  quadratic: boolean;
+  instructedGlyphs: number;
+}
+
 export interface GlyphHints {
   h: [number, number][];
   v: [number, number][];
@@ -887,6 +897,16 @@ export const engine = {
     call<HintReport & { hints: GlyphHints }>("hints.set", { fontId, name, ...hints }),
   setManualHints: (fontId: string, names: string[], manual: boolean) =>
     call<HintReport>("hints.setManual", { fontId, names, manual }),
+  // TrueType instructions by hand (M20.2).
+  getInstructions: (fontId: string, name: string) =>
+    call<{ name: string; text: string | null; bytes: number; quadratic: boolean }>("instr.get", { fontId, name }),
+  setInstructions: (fontId: string, name: string, text: string) =>
+    call<HintReport & { bytes: number }>("instr.set", { fontId, name, text }),
+  instrTables: (fontId: string) => call<InstrTables>("instr.tables", { fontId }),
+  setInstrTables: (fontId: string, change: { fpgm?: string; prep?: string; cvt?: number[]; maxp?: Record<string, number>; remove?: ("fpgm" | "prep" | "cvt")[] }) =>
+    call<InstrTables & { history: History }>("instr.setTables", { fontId, ...change }),
+  removeInstrTables: (fontId: string) =>
+    call<InstrTables & { changed: string[]; history: History }>("instr.removeTables", { fontId }),
   clearInstructions: (fontId: string, names?: string[]) =>
     call<HintReport>("hints.clearInstructions", names ? { fontId, names } : { fontId }),
   privateDict: (fontId: string) =>

@@ -244,13 +244,19 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     flags = export_options.flags_for(round, dsig, oldKern, shortPost, omitFFTM)
     # Stroke skeletons not yet expanded are left out of the exported font, and with correctDirection every contour is
     # turned the way its nesting asks; the glyphs are put back as they were afterwards, so the font itself is unchanged.
+    # Replacing a glyph's outline drops its TrueType instructions in FontForge, so they are kept aside and put back;
+    # glyphs with instructions are never turned, as instructions refer to their points by number.
+    instrs = {g.glyphname: bytes(g.ttinstrs) for g in font.glyphs() if g.ttinstrs}
     held = _hold_skeletons(session.fontforge, font)
     skipped = sorted(held)
     if correctDirection:
         for g in font.glyphs():
-            if any(c.closed for c in g.foreground):
+            if g.glyphname not in instrs and any(c.closed for c in g.foreground):
                 held.setdefault(g.glyphname, g.foreground.dup())
                 g.foreground = _orient_by_nesting(session.fontforge, g.foreground)
+    for name in held:
+        if name in instrs:
+            font[name].ttinstrs = instrs[name]
     try:
         if namelist and ext not in (".ufo", ".svg"):
             font.generate(path, flags=flags, namelist=namelist)
@@ -261,6 +267,8 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     finally:
         for name, layer in held.items():
             font[name].foreground = layer
+            if name in instrs:
+                font[name].ttinstrs = instrs[name]
     # Colour glyphs (M16.4, M16.5): CPAL palettes, COLR layers and SVG glyphs, added to the generated font.
     color = None
     if ext in COLOR_FORMATS:
