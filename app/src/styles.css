@@ -1313,3 +1313,41 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .starter-actions { display: flex; align-items: center; gap: 14px; }
 .starter-actions button.default { margin: 0; }
 
+/* Element → Font info (M17.7): sections on the left, the chosen one on the right. */
+.dialog.font-info-dialog { width: min(760px, 92vw); }
+.fi-body { display: grid; grid-template-columns: 150px minmax(0, 1fr); height: min(460px, 64vh); border: 1px solid var(--rule); border-radius: 3px; background: var(--canvas); }
+.fi-tabs { display: flex; flex-direction: column; padding: 4px; gap: 1px; border-right: 1px solid var(--rule); background: var(--bar); overflow-y: auto; }
+.fi-tabs button { text-align: left; padding: 4px 8px; border-radius: 2px; }
+.fi-tabs button.on, .fi-tabs button.on:hover { background: var(--select-soft); border-color: transparent; box-shadow: inset 2px 0 0 var(--select); }
+.fi-page { display: flex; flex-direction: column; min-width: 0; padding: 12px 14px; overflow-y: auto; }
+.dialog .fi-page p.hint { margin: 0 0 10px; }
+.fi-grid { display: grid; gap: 4px; }
+.fi-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 24px; }
+.fi-row > label, .fi-row > span:first-child { color: var(--muted); }
+.fi-input { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fi-input > input, .fi-input > select { flex: 1 1 auto; min-width: 0; height: 24px; }
+.fi-input > input.num { flex: 0 0 96px; text-align: right; }
+.fi-input > select { flex: 0 1 240px; }
+.fi-offset, .fi-checkbox { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); }
+.fi-offset input, .fi-checkbox input { margin: 0; accent-color: var(--select); }
+.fi-readonly { margin-top: 4px; }
+.fi-long { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; }
+.fi-long span { color: var(--muted); }
+.fi-long textarea { flex: 1 1 auto; min-height: 72px; resize: none; font: inherit; color: inherit; background: var(--canvas); border: 1px solid var(--rule); border-radius: 2px; padding: 4px 6px; user-select: text; }
+.fi-page:has(.fi-long) .fi-grid { flex: 1 1 auto; display: flex; flex-direction: column; }
+.fi-page.fi-names .fi-grid { display: grid; }
+.fi-page.fi-names .fi-long { flex: 0 0 auto; }
+.fi-page.fi-names .fi-long textarea { min-height: 96px; }
+.fi-nt { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.fi-nt-head, .fi-nt-row { display: grid; grid-template-columns: 150px 130px minmax(0, 1fr) 22px; gap: 6px; align-items: center; }
+.fi-nt-head { color: var(--muted); padding: 0 0 4px; border-bottom: 1px solid var(--hair); }
+.fi-nt-list { display: grid; gap: 3px; padding: 4px 0; overflow-y: auto; }
+.fi-nt-row select, .fi-nt-row input { min-width: 0; height: 24px; }
+.fi-nt-row.derived input { color: var(--muted); }
+.fi-remove { padding: 0; width: 22px; height: 22px; line-height: 1; }
+.fi-nt-foot { display: flex; align-items: center; gap: 10px; padding-top: 6px; border-top: 1px solid var(--hair); }
+.fi-nt-foot button { border-color: var(--rule); background: var(--bar); }
+.font-info-dialog select { font: inherit; color: inherit; height: 24px; padding: 0 4px; background: var(--canvas); border: 1px solid var(--rule); border-radius: 2px; }
+.font-info-dialog select:focus-visible, .font-info-dialog textarea:focus-visible { outline: 2px solid var(--select); outline-offset: -1px; }
+.fi-input > input.short { flex: 0 0 96px; }
+.fi-nt-foot button { flex: none; white-space: nowrap; }

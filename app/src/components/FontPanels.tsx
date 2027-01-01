@@ -7,6 +7,7 @@ import { useApp, type OpenDoc } from "../store";
 import NumberField from "./NumberField";
 import { useCidDialog, useCidInfo } from "../cid";
 import { useHintsDialog } from "../hints";
+import { useFontInfoDialog } from "./FontInfoDialog";
 
 function MetricRow({ k, value, onCommit, title }: { k: string; value: number | null; onCommit: (v: number) => void; title?: string }) {
   return (
@@ -67,6 +68,9 @@ export function FontPanel({ doc }: { doc: OpenDoc }) {
       ) : null}
       <Row k="Glyphs" v={s.glyphCount} />
       <Row k="File" className="file" v={s.savePath ?? s.sourcePath ?? "Not saved yet"} />
+      <button className="panel-action" onClick={() => useFontInfoDialog.getState().show(true)} title="Names, metrics, OS/2 values, name table and notes">
+        Font info…
+      </button>
       <button className="panel-action" onClick={() => useHintsDialog.getState().show(true)} title="Blue zones and stem widths for AutoHint and PostScript rasterizers">
         Hinting values…
       </button>

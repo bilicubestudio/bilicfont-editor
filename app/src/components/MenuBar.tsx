@@ -17,6 +17,7 @@ import { useFontFamily } from "../family";
 import { useColorInfo, useColorView } from "../colorView";
 import { usePalette } from "../palette";
 import { useAbout } from "../about";
+import { useFontInfoDialog } from "./FontInfoDialog";
 import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
 import { addSubfont, flattenCid, removeSubfont, selectSubfont, useCidDialog, useCidInfo } from "../cid";
 import {
@@ -202,7 +203,7 @@ export function useMenus(): Menu[] {
     {
       title: "Element",
       items: [
-        { label: "Font info…", run: panel("font"), disabled: !hasDoc },
+        { label: "Font info…", shortcut: "Ctrl+Shift+F", run: () => useFontInfoDialog.getState().show(true), disabled: !hasDoc },
         { label: "Glyph info…", run: panel("glyph"), disabled: !hasDoc },
         { label: "Find problems…", run: () => useApp.getState().setView("validation"), disabled: !hasDoc },
         "sep",

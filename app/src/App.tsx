@@ -42,6 +42,7 @@ import { startUpdateChecks, useUpdater } from "./updater";
 import { useEditorBus } from "./editorBus";
 import { useCidInfo } from "./cid";
 import HintsDialog from "./components/HintsDialog";
+import FontInfoDialog, { useFontInfoDialog } from "./components/FontInfoDialog";
 import CidDialog from "./components/CidDialog";
 import { label } from "./editor/keymap";
 
@@ -163,6 +164,14 @@ function useShortcuts() {
         s: e.shiftKey ? saveFontAs : saveFont,
         e: exportFont,
       };
+      if (key === "f" && e.shiftKey && !inDialog) {
+        // Element → Font info, as in FontForge.
+        if (useApp.getState().activeId) {
+          e.preventDefault();
+          useFontInfoDialog.getState().show(true);
+        }
+        return;
+      }
       if (key === "w") {
         // In the glyph editor Ctrl+W closes the glyph and goes back to the grid; in the font window it closes the font.
         const { activeId: id, docs: all, closeGlyph } = useApp.getState();
@@ -724,6 +733,7 @@ export default function App() {
       <GlyphDialog />
       <SpacingDialog />
       <HintsDialog />
+      <FontInfoDialog />
       <CidDialog />
       <AddGlyphsDialog />
       <AiDialog />

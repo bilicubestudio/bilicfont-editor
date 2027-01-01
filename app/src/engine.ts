@@ -289,6 +289,30 @@ export interface HintReport {
 }
 
 /** The PostScript Private dictionary keys BilicFont edits: blue zones as [bottom, top, ...], stem widths. */
+/** Font Info (M17.7): every field of fontInfo.get. Numbers are font units unless noted. */
+export interface FontInfo {
+  fontName: string; familyName: string; fullName: string; weight: string; version: string;
+  sfntRevision: number | null; copyright: string; baseFilename: string | null;
+  unitsPerEm: number; ascent: number; descent: number; italicAngle: number;
+  underlinePosition: number; underlineHeight: number; hasVerticalMetrics: boolean;
+  os2Version: number; weightClass: number; widthClass: number; embedding: number; vendor: string; styleMap: number;
+  useTypoMetrics: boolean; weightWidthSlopeOnly: boolean; familyClass: number;
+  winAscent: number; winAscentIsOffset: boolean; winDescent: number; winDescentIsOffset: boolean;
+  typoAscent: number; typoAscentIsOffset: boolean; typoDescent: number; typoDescentIsOffset: boolean; typoLineGap: number;
+  hheaAscent: number; hheaAscentIsOffset: boolean; hheaDescent: number; hheaDescentIsOffset: boolean; hheaLineGap: number;
+  capHeight: number; xHeight: number;
+  subscriptXSize: number; subscriptYSize: number; subscriptXOffset: number; subscriptYOffset: number;
+  superscriptXSize: number; superscriptYSize: number; superscriptXOffset: number; superscriptYOffset: number;
+  strikeoutSize: number; strikeoutPosition: number;
+  panose: number[];
+  comment: string; fontlog: string;
+  sfntNames: SfntName[];
+  /** Read only. */
+  created: string | null; isQuadratic: boolean; nameIds: string[]; derivedNameIds: string[]; languages: string[];
+}
+export interface SfntName { language: string; id: string; value: string }
+export type FontInfoChanges = Partial<Omit<FontInfo, "created" | "isQuadratic" | "nameIds" | "derivedNameIds" | "languages">>;
+
 export interface PrivateDict {
   BlueValues: number[];
   OtherBlues: number[];
@@ -674,6 +698,10 @@ export const engine = {
     call<{ private: PrivateDict; history: History }>("hints.setPrivate", { fontId, values }),
   /** Values guessed from the glyphs, for the dialog to show: the font is not changed. */
   guessPrivateDict: (fontId: string) => call<{ guess: Partial<PrivateDict> }>("hints.guessPrivate", { fontId }),
+  // Font Info (M17.7)
+  fullFontInfo: (fontId: string) => call<FontInfo>("fontInfo.get", { fontId }),
+  setFullFontInfo: (fontId: string, changes: FontInfoChanges) =>
+    call<FontInfo & { history: History }>("fontInfo.set", { fontId, changes }),
   // CID menu
   cidInfo: (fontId: string) => call<CidInfo>("cid.info", { fontId }),
   cidConvert: (fontId: string, registry: string, ordering: string, supplement: number) =>
