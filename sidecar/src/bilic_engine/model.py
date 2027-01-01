@@ -377,6 +377,8 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
         _check_cubic_runs(index, points, closed)
     contour = ff.contour()
     contour.is_quadratic = source_quadratic
+    convert = source_quadratic != quadratic
+    names: list[tuple[float, float, str]] = []
     skeleton = closed and cd.get("stroke") is True
     plain = not closed and cd.get("stroke") is False
     contour_name = check_name(cd.get("name"), f"contour {index}")
@@ -401,13 +403,23 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
             if p.get("roundStart") is True:
                 tags.append(ROUND_START)
         if tags:
-            pt.name = " ".join(tags)
+            names.append((p["x"], p["y"], " ".join(tags)))
+            if not convert:
+                pt.name = names[-1][2]
         contour += pt
     contour.closed = closed
     if contour_name:
         contour.name = contour_name
-    if source_quadratic != quadratic:
+    if convert:
+        # FontForge corrupts memory when it converts a contour holding named points (the engine then dies), so
+        # convert it bare and name the points again: on-curve points keep their place through the conversion.
         contour.is_quadratic = quadratic
+        for x, y, name in names:
+            for k, q in enumerate(contour):
+                if q.on_curve and not q.name and q.x == x and q.y == y:
+                    q.name = name
+                    contour[k] = q
+                    break
     return contour
 
 

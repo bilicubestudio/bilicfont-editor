@@ -62,3 +62,21 @@ def test_many_glyphs_one_undo(session, font):
     assert len(_ons(call(session, "glyph.get", fontId=font, name="A"))) == 6
     with pytest.raises(EngineError, match="unknown op"):
         call(session, "glyphs.pathOp", fontId=font, op="unite")
+
+
+def test_no_change_no_undo_step(session, font):
+    call(session, "glyph.setOutline", fontId=font, name="A", contours=[BUSY])
+    label = call(session, "font.history", fontId=font)["undoLabel"]
+    g = call(session, "glyph.pathOp", fontId=font, name="A", op="roundHundredths")
+    assert g["changed"] is False
+    assert call(session, "font.history", fontId=font)["undoLabel"] == label
+    assert call(session, "glyph.pathOp", fontId=font, name="A", op="cleanup")["changed"] is True
+
+
+def test_cluster_keeps_quadratic_outline(session):
+    from bilic_engine.commands.glyph_commands import _path_op
+    q = {"closed": True, "points": [{"x": 0, "y": 0, "type": "line"}, {"x": 0, "y": 100, "type": "line"}, {"x": 50, "y": 150},
+                                     {"x": 100, "y": 100, "type": "qcurve"}, {"x": 100, "y": 0, "type": "line"}]}
+    out = _path_op(session.fontforge, "cluster", [q], True, {})
+    assert [p.get("type") for p in out[0]["points"]] == [p.get("type") for p in q["points"]]
+

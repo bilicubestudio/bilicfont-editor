@@ -369,6 +369,21 @@ def _check_options(op: str, options: dict | None) -> dict:
     return o
 
 
+_CLUSTER_FONTS: dict[tuple[int, bool], Any] = {}
+
+
+def _cluster_font(ff, quadratic: bool):
+    """A private font for Cluster, one per curve type, opened once and never closed: closing the font FontForge
+    opened last leaves it pointing at freed memory, and the engine crashes later (see Session.close_font). The curve
+    type matches the glyph's, else a TrueType outline comes back cubic and gets re-approximated."""
+    font = _CLUSTER_FONTS.get((id(ff), quadratic))
+    if font is None:
+        font = ff.font()
+        font.is_quadratic = quadratic
+        _CLUSTER_FONTS[(id(ff), quadratic)] = font
+    return font
+
+
 def _drop_collinear(c: dict) -> dict:
     """A contour without on-curve points that sit on a straight line between straight neighbours."""
     pts = c["points"]
@@ -435,15 +450,15 @@ def _path_op(ff, op: str, picked: list, quadratic: bool, options: dict | None = 
         out = layer([_drop_collinear(contour_to_dict(c)) for c in out])
     elif op == "cluster":
         # FontForge clusters only inside a glyph (on a free layer it fails), so lend it a scratch glyph.
-        scratch = ff.font()
+        scratch = _cluster_font(ff, quadratic)
         g = scratch.createChar(-1, "scratch")
-        g.layers[1] = layer(picked)
-        o = options or {}
-        g.cluster(float(o.get("within", 0.1)), float(o.get("max", 0.5)))
-        out = g.layers[1]
-        result = [contour_to_dict(c) for c in out]
-        scratch.close()
-        return result
+        try:
+            g.layers[1] = layer(picked)
+            o = options or {}
+            g.cluster(float(o.get("within", 0.1)), float(o.get("max", 0.5)))
+            return [contour_to_dict(c) for c in g.layers[1]]
+        finally:
+            scratch.removeGlyph(g)
     else:
         out = layer(picked)
         {"removeOverlap": out.removeOverlap, "addExtrema": out.addExtrema, "simplify": out.simplify,
@@ -491,13 +506,17 @@ def glyph_path_op(session: Session, fontId: str, name: str, op: str, contours: l
     kept = [c for i, c in enumerate(current) if i not in set(indices)]
 
     before = _snapshot(glyph, layer)
-    _write(session, entry, name, layer, kept + result)
-    after = _snapshot(entry.font[name], layer)
-    _commit(session, entry, f"{PATH_LABELS[op]} in {name}", [name],
-            lambda: _restore(session, entry, name, before),
-            lambda: _restore(session, entry, name, after))
+    # Nothing to do (e.g. Round on whole units): no write, no undo step, and the contours stay where they are.
+    changed = [current[i] for i in indices] != result
+    if changed:
+        _write(session, entry, name, layer, kept + result)
+        after = _snapshot(entry.font[name], layer)
+        _commit(session, entry, f"{PATH_LABELS[op]} in {name}", [name],
+                lambda: _restore(session, entry, name, before),
+                lambda: _restore(session, entry, name, after))
     payload = _glyph_payload(entry, name, layer)
-    payload["resultContours"] = list(range(len(kept), len(kept) + len(result)))
+    payload["resultContours"] = list(range(len(kept), len(kept) + len(result))) if changed else indices
+    payload["changed"] = changed
     return payload
 
 

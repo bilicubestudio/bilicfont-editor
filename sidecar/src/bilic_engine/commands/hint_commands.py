@@ -264,5 +264,5 @@ def hints_guess_private(session: Session, fontId: str, keys: list | None = None)
             else:
                 out[k] = _num(copy.private[k], 6) if k in copy.private else None
     finally:
-        copy.close()
+        session.close_font(copy)  # the copy is the font FontForge opened last: a plain close crashes later
     return {"guess": out}

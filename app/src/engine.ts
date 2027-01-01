@@ -691,7 +691,7 @@ export const engine = {
     call<GlyphData>("glyph.setOutline", { fontId, name, contours, ...opts }),
   setWidth: (fontId: string, name: string, width: number) => call<GlyphData>("glyph.setWidth", { fontId, name, width }),
   pathOp: (fontId: string, name: string, op: PathOp, opts: { contours?: number[]; layer?: string; options?: PathOpOptions } = {}) =>
-    call<GlyphData & { resultContours: number[] }>("glyph.pathOp", { fontId, name, op, ...opts }),
+    call<GlyphData & { resultContours: number[]; changed: boolean }>("glyph.pathOp", { fontId, name, op, ...opts }),
   glyphsPathOp: (fontId: string, glyphs: string[] | undefined, op: PathOp, options?: PathOpOptions) =>
     call<{ changed: string[]; history: History }>("glyphs.pathOp", { fontId, op, ...(glyphs ? { glyphs } : {}), ...(options ? { options } : {}) }),
   setGuides: (fontId: string, name: string, scope: GuideScope, guides: Guide[]) =>

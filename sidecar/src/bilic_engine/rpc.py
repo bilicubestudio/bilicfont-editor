@@ -99,7 +99,13 @@ class StdioServer:
 
         autostart(self.session)  # AI access, if the user turned it on
         try:
+            # BILIC_RPC_TRACE=<file> records every request, to replay a crash outside the app.
+            trace_path = os.environ.get("BILIC_RPC_TRACE")
+            trace = open(trace_path, "a", encoding="utf-8") if trace_path else None
             for line in self.reader:
+                if trace:
+                    trace.write(line if line.endswith("\n") else line + "\n")
+                    trace.flush()
                 if not self.handle_line(line):
                     break
         finally:

@@ -224,7 +224,7 @@ def cid_convert(session: Session, fontId: str, registry: str = "Adobe", ordering
         after = session.fontforge.open(dst)
     got = _glyph_count(after) if after.is_cid else -1
     if got != count or count < expected:
-        after.close()
+        session.close_font(after)  # opened last: a plain close crashes later
         raise EngineError(f"converting kept {max(got, 0)} of {expected} glyphs, so the font was left as it was",
                           "convert_failed", {"expected": expected, "kept": got})
     _swap(session, entry, "Convert to CID", before, after)
@@ -320,7 +320,7 @@ def cid_flatten(session: Session, fontId: str) -> dict[str, Any]:
     after.cidFlatten()
     got = _glyph_count(after)
     if after.is_cid or got < expected:
-        after.close()
+        session.close_font(after)  # opened last: a plain close crashes later
         raise EngineError(f"flattening kept {got} of {expected} glyphs, so the font was left as it was",
                           "flatten_failed", {"expected": expected, "kept": got})
     _swap(session, entry, "Flatten CID font", before, after)

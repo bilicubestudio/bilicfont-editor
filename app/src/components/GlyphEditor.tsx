@@ -33,7 +33,7 @@ import { averagePoints, IDENTITY, repeatTransform, type RepeatTransform, clone, 
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp, PathOpOptions } from "../engine";
-import { useEditorBus, type EditorCommand } from "../editorBus";
+import { PATH_MENU_OPS, PATHFINDER_OPS, useEditorBus, type EditorCommand } from "../editorBus";
 
 import { TOOLS } from "./glyphEditor/tools";
 import { ToolRail } from "./glyphEditor/ToolRail";
@@ -924,6 +924,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     commitChain.current = commitChain.current.then(async () => {
       try {
         const g = await engine.pathOp(fontId, glyphName, op, { contours: target, layer, options });
+        if (g.changed === false) {
+          useApp.setState({ error: `${[...PATH_MENU_OPS, ...PATHFINDER_OPS].find((o) => o.op === op)?.name ?? "This"}: nothing to change${target ? " in the selected contours" : ""}.` });
+          return;
+        }
         setData(g);
         setContours(g.contours);
         setHistory(fontId, g.history);
