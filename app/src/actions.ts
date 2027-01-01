@@ -1,13 +1,14 @@
 // File-level actions shared by the toolbar, keyboard shortcuts and menus.
 
 import { selectionAfterAdding } from "./gridSelection";
-import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 import { useFamily } from "./family";
 import { dropCopy } from "./autosaveRunner";
-import { engine, type ColorFormat } from "./engine";
+import { engine, type ColorFormat, type FontSummary } from "./engine";
 import { useApp } from "./store";
 import { useRecent } from "./recentFonts";
 import { savedAs, saveKind } from "./saveTarget";
+import { renamedGlyphsText } from "./renamedGlyphs";
 
 const FONT_FILTERS = [
   { name: "Fonts", extensions: ["bfp", "sfd", "otf", "ttf", "woff", "woff2", "ufo", "pfa", "pfb", "designspace"] },
@@ -50,7 +51,16 @@ export async function openFontAt(path: string) {
     await addDoc(summary);
     return summary;
   });
-  if (opened) useRecent.getState().note(path, opened.familyName);
+  if (opened) {
+    useRecent.getState().note(path, opened.familyName);
+    await noteRenamedGlyphs(opened);
+  }
+}
+
+/** Tell the user when the engine had to rename glyphs whose names were taken. */
+async function noteRenamedGlyphs(summary: FontSummary) {
+  const text = renamedGlyphsText(summary.renamedGlyphs);
+  if (text) await message(text, { title: "Duplicate glyph names", kind: "info" });
 }
 
 /** Open a .designspace family: every master becomes an open font, the default master in front. */
@@ -77,7 +87,12 @@ export async function openStartupFiles() {
       await openFamily(path);
       continue;
     }
-    await run("Opening font", async () => addDoc(await engine.open(path)));
+    const opened = await run("Opening font", async () => {
+      const summary = await engine.open(path);
+      await addDoc(summary);
+      return summary;
+    });
+    if (opened) await noteRenamedGlyphs(opened);
   }
 }
 

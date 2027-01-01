@@ -31,6 +31,34 @@ class HistoryEntry:
     reload: bool = False  # the step changes which glyphs the font has: the app reloads its glyph list
 
 
+def unique_glyph_names(font) -> list[dict[str, Any]]:
+    """Give every glyph its own name. Returns what was renamed, as {"from", "to", "gid"}.
+
+    FontForge lets a font hold two glyphs with the same name (Windows Arial does, for two Arabic ligatures), but
+    font[name] only ever finds the first, and every command, the selection, undo and the glyph grid go by name. So the
+    later ones get a free "<name>.2", "<name>.3", ... FontForge's rename keeps their lookups; exports carry the new names."""
+    names = [g.glyphname for g in font.glyphs()]
+    if len(set(names)) == len(names):
+        return []
+    taken = set(names)
+    seen: set[str] = set()
+    renamed = []
+    for glyph in font.glyphs():
+        name = glyph.glyphname
+        if name not in seen:
+            seen.add(name)
+            continue
+        n = 2
+        while f"{name}.{n}" in taken:
+            n += 1
+        new = f"{name}.{n}"
+        glyph.glyphname = new
+        taken.add(new)
+        seen.add(new)
+        renamed.append({"from": name, "to": new, "gid": glyph.originalgid})
+    return renamed
+
+
 @dataclass
 class OpenFont:
     id: str
@@ -39,6 +67,7 @@ class OpenFont:
     save_path: str | None  # .sfd or .bfp it is saved to (None until saved once)
     dirty: bool = False
     project: dict[str, Any] = field(default_factory=dict)  # a .bfp project's own settings, kept across saves
+    renamed_glyphs: list[dict[str, Any]] = field(default_factory=list)  # duplicate names made unique on open
     undo_stack: list[HistoryEntry] = field(default_factory=list)
     redo_stack: list[HistoryEntry] = field(default_factory=list)
 
@@ -97,6 +126,7 @@ class Session:
     # -- fonts ----------------------------------------------------------------
     def add_font(self, font, source_path: str | None, save_path: str | None) -> OpenFont:
         entry = OpenFont(f"f{next(self._ids)}", font, source_path, save_path)
+        entry.renamed_glyphs = unique_glyph_names(font)
         self.fonts[entry.id] = entry
         return entry
 

@@ -114,6 +114,8 @@ def font_open(session: Session, path: str) -> dict[str, Any]:
     entry = session.add_font(font, path, save_path)
     entry.project = project
     session.emit("font.opened", fontId=entry.id)
+    if entry.renamed_glyphs:  # duplicate glyph names were made unique: the app tells the user
+        return {**_summary(entry), "renamedGlyphs": entry.renamed_glyphs}
     return _summary(entry)
 
 

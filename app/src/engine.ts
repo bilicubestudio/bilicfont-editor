@@ -1,6 +1,7 @@
 // Typed client for the engine sidecar, through the Rust bridge.
 
 import type { CompositeReport } from "./composites";
+import type { RenamedGlyph } from "./renamedGlyphs";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -25,6 +26,8 @@ export interface FontSummary {
   isQuadratic: boolean;
   glyphCount: number;
   glyphOrder: string[];
+  /** Only from font.open: glyphs that shared a name with an earlier glyph and were renamed to keep names unique. */
+  renamedGlyphs?: RenamedGlyph[];
 }
 
 export interface GlyphCell {
