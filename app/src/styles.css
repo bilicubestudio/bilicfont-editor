@@ -1625,6 +1625,23 @@ input.tag { width: 56px; }
 .ot-prio { grid-column: 1 / -1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; align-items: center;
   margin: 0; padding: 4px 8px 8px; border: 1px solid var(--rule); border-radius: 2px; }
 .ot-prio legend { padding: 0 4px; display: flex; align-items: center; gap: 4px; }
+.dialog.vertical-metrics { width: 640px; }
+.vm-body { height: 400px; }
+.vm-line { display: flex; align-items: center; gap: 6px; }
+.vm-pairs td { padding-right: 14px; }
+.vm-pairs .num-cell { text-align: right; font-variant-numeric: tabular-nums; }
+.vm-add input:not(.num) { width: 110px; }
+.vm-add .num { width: 60px; }
+.vm-table { margin: 0; padding: 6px 8px 8px; border: 1px solid var(--rule); border-radius: 2px; display: flex; flex-direction: column; gap: 8px; }
+.vm-table legend { padding: 0 4px; }
+.vm-classes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vm-classes label { display: flex; flex-direction: column; gap: 3px; }
+.vm-classes textarea { height: 56px; resize: vertical; user-select: text; }
+.vm-grid th { font-weight: 500; }
+.vm-grid .num { width: 52px; }
+.vertical-metrics .ot-row { flex-wrap: wrap; align-items: center; }
+.vertical-metrics .ot-row button { white-space: nowrap; }
+.vertical-metrics .ot-row select { width: auto; max-width: 240px; }
 .instr-body { display: flex; height: 340px; border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; }
 .instr-tables .fi-tabs { flex: 0 0 168px; }
 .instr-page { flex: 1 1 auto; display: flex; min-width: 0; }

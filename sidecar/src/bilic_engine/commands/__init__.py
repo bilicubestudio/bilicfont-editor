@@ -49,5 +49,6 @@ from . import combination_commands as _combination_commands  # noqa: F401,E402
 from . import instr_commands as _instr_commands  # noqa: F401,E402
 from . import gridfit_commands as _gridfit_commands  # noqa: F401,E402
 from . import othertables_commands as _othertables_commands  # noqa: F401,E402
+from . import vertical_commands as _vertical_commands  # noqa: F401,E402
 
 __all__ = ["REGISTRY", "Command", "EngineError", "Registry", "Session", "command"]

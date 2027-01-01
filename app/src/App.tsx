@@ -46,6 +46,7 @@ import HintReviewDialog from "./components/HintReviewDialog";
 import InstructionsDialog from "./components/InstructionsDialog";
 import GridFitDialog from "./components/GridFitDialog";
 import OtherTablesDialog from "./components/OtherTablesDialog";
+import VerticalDialog from "./components/VerticalDialog";
 import HistogramDialog from "./components/HistogramDialog";
 import FontInfoDialog, { useFontInfoDialog } from "./components/FontInfoDialog";
 import StyleDialog from "./components/StyleDialog";
@@ -816,6 +817,7 @@ export default function App() {
       <InstructionsDialog />
       <GridFitDialog />
       <OtherTablesDialog />
+      <VerticalDialog />
       <HistogramDialog />
       <FontInfoDialog />
       <GlyphInfoDialog />

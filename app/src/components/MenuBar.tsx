@@ -40,6 +40,7 @@ import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearHintsOf, clearInstructions, hintTargets, removeInstructionTables, toggleDontAutohint, useHintReview, useHintsDialog, useOpenHints } from "../hints";
 import { useOtherTables } from "./OtherTablesDialog";
+import { useVertical } from "./VerticalDialog";
 import { useInstructions } from "./InstructionsDialog";
 import { useGridFit } from "./GridFitDialog";
 import { useHistogram } from "./HistogramDialog";
@@ -609,6 +610,7 @@ export function useMenus(): Menu[] {
         { label: targets.length ? `Remove kerning pairs of ${some(targets)}…` : "Remove kerning pairs…", run: () => removeKerningPairs(targets), disabled: !targets.length },
         { label: "Remove all kerning pairs…", run: () => removeKerningPairs(), disabled: !hasDoc },
         "sep",
+        { label: "Vertical metrics…", run: () => useVertical.getState().show(true, targets), disabled: !hasDoc },
         { label: "Space from controls…", run: () => useSpacingDialog.getState().open("controls"), disabled: !hasDoc },
         {
           label: "Suggest kerning…",

@@ -24,6 +24,7 @@ READ = [
     "color.info", "fontInfo.get", "glyph.find", "glyph.select", "font.anchorPairs", "font.ligatures",
     "hints.get", "hints.private", "instr.get", "instr.tables", "hints.gridFit", "hints.hintedWidths", "hints.histogram",
     "math.get", "base.get", "jstf.get",
+    "vmetrics.get", "vkern.get",
 ]
 DESIGN = READ + [
     "designkit.start", "designkit.setSpec", "designkit.setRecipe", "designkit.removeRecipe",
@@ -45,6 +46,7 @@ DESIGN = READ + [
     "font.addLayer", "font.removeLayer", "font.removeLookups", "font.merge", "font.interpolate",
     "hints.auto", "hints.set", "hints.clear", "hints.setManual", "instr.set", "instr.setTables", "instr.removeTables",
     "math.set", "base.set", "jstf.set",
+    "vmetrics.set", "vmetrics.setAdvance", "vkern.set", "vkern.setClasses", "vkern.fromHKern", "vkern.removeAll",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

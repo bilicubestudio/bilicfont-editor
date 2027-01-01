@@ -406,6 +406,16 @@ export type JstfLists = Record<"enableShrink" | "disableShrink" | "maxShrink" | 
 export interface JstfScript { script: string; extenders: string[]; langs: { lang: string; priorities: JstfLists[] }[] }
 export interface Justification { scripts: JstfScript[]; lookups: string[] }
 
+export interface VMetrics { enabled: boolean; lineGap: number; unitsPerEm: number; commonAdvance: number; distinctAdvances: number; advances?: Record<string, number> }
+export interface VKerning {
+  pairs: { top: string; bottom: string; value: number; subtable: string }[];
+  total: number;
+  truncated: boolean;
+  classes: { subtable: string; left: string[][]; right: string[][]; offsets: number[] }[];
+  lookups: string[];
+  enabled: boolean;
+}
+
 export interface InstrTables {
   fpgm: string | null;
   prep: string | null;
@@ -955,6 +965,19 @@ export const engine = {
   justification: (fontId: string) => call<Justification>("jstf.get", { fontId }),
   setJustification: (fontId: string, scripts: JstfScript[]) =>
     call<Justification & { history: History }>("jstf.set", { fontId, scripts }),
+  vmetrics: (fontId: string, names?: string[]) => call<VMetrics>("vmetrics.get", names ? { fontId, names } : { fontId }),
+  setVMetrics: (fontId: string, change: { enabled?: boolean; lineGap?: number }) =>
+    call<VMetrics & { history: History }>("vmetrics.set", { fontId, ...change }),
+  setVAdvance: (fontId: string, value: number, mode: "set" | "add" | "scale", names?: string[]) =>
+    call<VMetrics & { changed: number; history: History }>("vmetrics.setAdvance", names ? { fontId, value, mode, names } : { fontId, value, mode }),
+  vkern: (fontId: string) => call<VKerning>("vkern.get", { fontId }),
+  setVKern: (fontId: string, top: string, bottom: string, value: number) =>
+    call<VKerning & { history: History }>("vkern.set", { fontId, top, bottom, value }),
+  setVKernClasses: (fontId: string, top: string[][], bottom: string[][], offsets: number[][], subtable?: string) =>
+    call<VKerning & { history: History }>("vkern.setClasses", subtable ? { fontId, top, bottom, offsets, subtable } : { fontId, top, bottom, offsets }),
+  vkernFromHKern: (fontId: string, mode: "variants" | "same") =>
+    call<VKerning & { copied: { pairs: number; classes: number }; history: History }>("vkern.fromHKern", { fontId, mode }),
+  removeVKern: (fontId: string) => call<VKerning & { history: History }>("vkern.removeAll", { fontId }),
   removeInstrTables: (fontId: string) =>
     call<InstrTables & { changed: string[]; history: History }>("instr.removeTables", { fontId }),
   clearInstructions: (fontId: string, names?: string[]) =>
