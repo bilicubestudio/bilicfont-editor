@@ -610,8 +610,6 @@ function EditorStatusSegs() {
   const gridStep = useEditorBus((s) => s.gridStep);
   const toggleSnap = useEditorBus((s) => s.toggleSnap);
   const toggleGrid = useEditorBus((s) => s.toggleGrid);
-  const preview = useEditorBus((s) => s.preview);
-  const togglePreview = useEditorBus((s) => s.togglePreview);
   if (!st) return null;
   // The toggles leave keyboard focus on the canvas, so tool shortcuts keep working after a click.
   return (
@@ -630,9 +628,6 @@ function EditorStatusSegs() {
         </span>
       ) : null}
       <span className="status-spacer" />
-      <button className={`seg seg-button seg-toggle${preview ? " on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={togglePreview} aria-pressed={preview} title={`Glyph preview: the glyph filled, without points (${label("view.preview")})`}>
-        Preview
-      </button>
       <button className={`seg seg-button seg-toggle${snap ? " on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={toggleSnap} aria-pressed={snap} title={`Snap to points, guides and metrics (${label("view.snap")})`}>
         Snap
       </button>

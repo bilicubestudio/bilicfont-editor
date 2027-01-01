@@ -1,4 +1,4 @@
-import { ChevronLeft, CircleMinus, EyeOff, Link, Scissors, Spline, SquareRoundCorner, Type } from "lucide-react";
+import { ChevronLeft, CircleMinus, Eye, EyeOff, Link, Scissors, Spline, SquareRoundCorner, Type } from "lucide-react";
 import { syncStrokePen } from "../strokePen";
 import { sampleText } from "../glyphNames";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1970,6 +1970,15 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           </span>
         </span>
         <span className="spacer" />
+        <button
+          className={`preview-toggle${preview ? " active" : ""}`}
+          aria-pressed={preview}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => useEditorBus.getState().togglePreview()}
+          title={preview ? `Back to editing: points and handles (${label("view.preview")})` : `Glyph preview: the glyph solid, as it sets in text (${label("view.preview")})`}
+        >
+          <Eye aria-hidden="true" /> Preview
+        </button>
         <button onClick={() => zoomBy(0.8)} title={`Zoom out (${label("view.zoomOut")})`} aria-label="Zoom out">−</button>
         <button onClick={fit} title={`Fit glyph (${label("view.fit")})`}>Fit</button>
         <button onClick={() => zoomBy(1.25)} title={`Zoom in (${label("view.zoomIn")})`} aria-label="Zoom in">+</button>

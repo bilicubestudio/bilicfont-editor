@@ -345,6 +345,11 @@ input {
 .editor-bar .bar-check { gap: 4px; }
 .editor-bar button.icon { padding: 0; width: 24px; justify-content: center; }
 .editor-bar button.icon svg { width: 16px; height: 16px; }
+/* Glyph preview, beside the zoom buttons: filled in the selection colour while it is on. */
+.editor-bar button.preview-toggle { margin-right: 8px; }
+.editor-bar button.preview-toggle.active, .editor-bar button.preview-toggle.active:hover:not(:disabled) {
+  background: var(--select); border-color: var(--select); color: var(--select-ink);
+}
 .editor-bar .back { padding: 0; width: 22px; justify-content: center; color: var(--muted); }
 .editor-bar .glyph-title { font-size: 13px; font-weight: 600; color: var(--ink); padding: 0 8px 0 2px; }
 /* One look for every on/off choice in the bar: a sunken grey track, the chosen part raised. */
