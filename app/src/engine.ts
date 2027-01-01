@@ -373,6 +373,10 @@ export interface GlyphData {
 export interface GlyphHints {
   h: [number, number][];
   v: [number, number][];
+  /** Diagonal stems: a point on each edge and the unit vector along them, [lx, ly, rx, ry, ux, uy]. */
+  d: [number, number, number, number, number, number][];
+  /** Hinted by hand (Don't autohint): AutoHint leaves this glyph alone. */
+  manual: boolean;
   instructions: number;
 }
 
@@ -389,6 +393,8 @@ export interface StyleReport {
 export interface HintReport {
   glyphs: number;
   changed: string[];
+  /** AutoHint: glyphs marked Don't autohint, left as they were. */
+  skipped?: string[];
   hinted: number;
   instructed: number;
   history: History;
@@ -874,7 +880,13 @@ export const engine = {
   // Hints menu: names left out means every glyph.
   autoHint: (fontId: string, names?: string[]) => call<HintReport>("hints.auto", names ? { fontId, names } : { fontId }),
   autoInstruct: (fontId: string, names?: string[]) => call<HintReport>("hints.autoInstruct", names ? { fontId, names } : { fontId }),
-  clearHints: (fontId: string, names?: string[]) => call<HintReport>("hints.clear", names ? { fontId, names } : { fontId }),
+  clearHints: (fontId: string, names?: string[], directions?: ("h" | "v" | "d")[]) =>
+    call<HintReport>("hints.clear", { fontId, ...(names ? { names } : {}), ...(directions ? { directions } : {}) }),
+  /** Hints set by hand; only the kinds given change. The glyph is marked Don't autohint unless manual is false. */
+  setHints: (fontId: string, name: string, hints: Partial<Pick<GlyphHints, "h" | "v" | "d" | "manual">>) =>
+    call<HintReport & { hints: GlyphHints }>("hints.set", { fontId, name, ...hints }),
+  setManualHints: (fontId: string, names: string[], manual: boolean) =>
+    call<HintReport>("hints.setManual", { fontId, names, manual }),
   clearInstructions: (fontId: string, names?: string[]) =>
     call<HintReport>("hints.clearInstructions", names ? { fontId, names } : { fontId }),
   privateDict: (fontId: string) =>

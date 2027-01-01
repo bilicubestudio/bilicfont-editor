@@ -268,6 +268,27 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
       }
       ctx.stroke();
     }
+    // Diagonal stems: a band between the two slanted edges, each a line through its point along the unit vector.
+    const reach = unitsPerEm * 3;
+    for (const [lx, ly, rx, ry, ux, uy] of data.hints.d ?? []) {
+      const edge = (x: number, y: number) =>
+        [[X(x - ux * reach), Y(y - uy * reach)], [X(x + ux * reach), Y(y + uy * reach)]] as const;
+      const [l0, l1] = edge(lx, ly), [r0, r1] = edge(rx, ry);
+      ctx.fillStyle = c.hintBand;
+      ctx.beginPath();
+      ctx.moveTo(l0[0], l0[1]);
+      ctx.lineTo(l1[0], l1[1]);
+      ctx.lineTo(r1[0], r1[1]);
+      ctx.lineTo(r0[0], r0[1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(l0[0], l0[1]);
+      ctx.lineTo(l1[0], l1[1]);
+      ctx.moveTo(r0[0], r0[1]);
+      ctx.lineTo(r1[0], r1[1]);
+      ctx.stroke();
+    }
   }
   ctx.lineWidth = 1;
   let lastLabel = -Infinity;

@@ -42,6 +42,7 @@ import NameDialog from "./glyphEditor/NameDialog";
 import InsertPointDialog from "./glyphEditor/InsertPointDialog";
 import { centerBetweenHandles, findIntersections, hvCurve, insertPointAt, makeArc, makeLine, mergeToLine, openContourKeys, pickedSegments, stepPoint, tangent } from "../editor/pointOps";
 import { useFindReplace } from "../findReplace";
+import { addHintFromPoints, useOpenHints } from "../hints";
 import { nameContour, namePoint, onePickedContour, onePickedPoint } from "../editor/names";
 import { numericLabel, type NumericOp } from "../editor/numericTransform";
 import { BRUSH_SIZES, ERASER_SIZES, HIT, NO_PEN, REDUCE_SIZES, RULER, guideDistance, hitCanvas, stepSize, type Drag, type Pt, type Tool, type View } from "./glyphEditor/shared";
@@ -98,6 +99,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const [layer, setLayer] = useState("Fore");
   const [mastersShown, setMastersShown] = useState(true);
   const [data, setData] = useState<GlyphData | null>(null);
+  // The Hints menu (Don't autohint, Review hints) reads the open glyph's hints from here.
+  useEffect(() => {
+    useOpenHints.setState({ fontId, glyph: glyphName, hints: data?.hints ?? null });
+  }, [data, fontId, glyphName]);
+  useEffect(() => () => useOpenHints.setState({ fontId: null, glyph: null, hints: null }), []);
   const [contours, setContours] = useState<Contour[]>([]);
   const [width, setWidth] = useState(0);
   const [sel, setSel] = useState<Set<PointKey>>(new Set());
@@ -849,6 +855,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         return useFindReplace.getState().show(
           pickedContours.length ? { glyph: glyphName, contours: pickedContours.map((ci) => contours[ci]) } : null,
         );
+      case "hint.addH":
+      case "hint.addV":
+      case "hint.addD": {
+        if (!data) return;
+        const pts = [...sel].map((k) => {
+          const [ci, pi] = k.split(":").map(Number);
+          return contours[ci]?.points[pi];
+        }).filter((p) => !!p);
+        const dir = action === "hint.addH" ? "h" : action === "hint.addV" ? "v" : "d";
+        return void addHintFromPoints(fontId, glyphName, data.hints, dir, pts);
+      }
       case "path.namePoint": {
         const at = onePickedPoint(contours, sel);
         if (!at) {

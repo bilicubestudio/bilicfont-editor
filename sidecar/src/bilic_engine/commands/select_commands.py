@@ -68,7 +68,7 @@ def _tests(kind: str, value: str | None):
     if kind == "defined":
         return lambda g: _has_outline(g) or bool(g.references)
     if kind == "unhinted":
-        return lambda g: _has_outline(g) and not g.hhints and not g.vhints
+        return lambda g: _has_outline(g) and not g.hhints and not g.vhints and not g.dhints
     raise EngineError(f"kind is one of: {', '.join(KINDS)}", "invalid_params")
 
 

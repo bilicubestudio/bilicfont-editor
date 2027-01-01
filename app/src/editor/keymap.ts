@@ -78,6 +78,9 @@ export type ActionId =
   | "path.averageH"
   | "path.averageV"
   | "path.namePoint"
+  | "hint.addH"
+  | "hint.addV"
+  | "hint.addD"
   | "edit.findReplace"
   | "path.nameContour"
   | "edit.deselect"
@@ -168,6 +171,9 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "path.averageH": [],
   "path.averageV": [],
   "path.namePoint": [],
+  "hint.addH": [],
+  "hint.addV": [],
+  "hint.addD": [],
   "edit.findReplace": [],
   "path.nameContour": [],
   "edit.deselect": ["Ctrl+Shift+a"],

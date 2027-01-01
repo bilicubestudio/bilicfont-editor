@@ -38,7 +38,7 @@ import { useDistortDialog, useInsertTextDialog } from "./DistortDialogs";
 import { buildDuplicates, copiedHere, copyReference, pasteAsComponent, sameGlyphAs, some, useCopiedRefs, useDependents } from "../references";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
-import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
+import { autoHint, autoInstruct, clearHints, clearHintsOf, clearInstructions, toggleDontAutohint, useHintReview, useHintsDialog, useOpenHints } from "../hints";
 import { GRID_LABELS, GRID_LINES, useGridView } from "../gridView";
 import { useCombinations } from "./CombinationsDialog";
 import { useGuide } from "./GuideDialog";
@@ -131,6 +131,8 @@ export function useMenus(): Menu[] {
   const hasDoc = !!doc;
   const family = useFontFamily(activeId ?? "");
   const hasGlyphs = !!doc?.grid?.glyphs.length;
+  const hasSelection = useApp((s) => s.selection.length > 0);
+  const openHints = useOpenHints((s) => (s.fontId === doc?.summary.id ? s.hints : null));
   const former = formerGlyph();
   // Hints commands act on the open glyph or the selected ones; with nothing selected, on every glyph, which the menu says.
   const hintAll = doc && !doc.editing && !selection.length ? " (all glyphs)" : "";
@@ -410,7 +412,24 @@ export function useMenus(): Menu[] {
         { label: `AutoHint${hintAll}`, run: autoHint, disabled: !hasGlyphs },
         { label: `AutoInstr${hintAll}`, run: autoInstruct, disabled: !hasGlyphs || !doc?.summary.isQuadratic },
         "sep",
+        // Hints by hand, in the open glyph: a stem from the picked points, or the list of its hints.
+        { label: "Add horizontal hint", run: act("hint.addH"), disabled: !editing },
+        { label: "Add vertical hint", run: act("hint.addV"), disabled: !editing },
+        { label: "Add diagonal hint", run: act("hint.addD"), disabled: !editing },
+        { label: "Review hints…", run: () => useHintReview.getState().show(true), disabled: !editorOpen || !openHints },
+        // On for the open glyph or the selected ones; with nothing picked it would mark every glyph, so it waits.
+        { label: "Don't autohint", run: toggleDontAutohint, checked: !!openHints?.manual && editorOpen, disabled: !hasDoc || (!editorOpen && !hasSelection) },
+        "sep",
         { label: `Clear hints${hintAll}`, run: clearHints, disabled: !hasGlyphs },
+        {
+          label: "Clear only",
+          disabled: !hasGlyphs,
+          sub: [
+            { label: `Horizontal hints${hintAll}`, run: () => clearHintsOf("h") },
+            { label: `Vertical hints${hintAll}`, run: () => clearHintsOf("v") },
+            { label: `Diagonal hints${hintAll}`, run: () => clearHintsOf("d") },
+          ],
+        },
         { label: `Clear instructions${hintAll}`, run: clearInstructions, disabled: !hasGlyphs },
         "sep",
         { label: "Show hints", run: toggleHints, checked: hintsOn, disabled: !editorOpen },

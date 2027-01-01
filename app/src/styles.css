@@ -1573,3 +1573,20 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .guide-page ul { margin: 0 0 8px; padding-left: 18px; max-width: 64ch; }
 .guide-page li { margin-bottom: 3px; }
 .guide-page kbd { font: inherit; font-size: 11px; padding: 0 4px; border: 1px solid var(--rule); border-radius: 2px; background: var(--bar); white-space: nowrap; }
+
+/* Hints → Review hints: one group per stem direction, each stem a row of start and width. */
+.dialog.hint-review { width: 420px; }
+.hr-body { max-height: 52vh; overflow-y: auto; margin-bottom: 8px; }
+.hr-group { margin: 0 0 10px; padding: 6px 10px 8px; border: 1px solid var(--rule); border-radius: 3px; }
+.hr-group legend { padding: 0 4px; color: var(--muted); font-size: 11px; }
+.hr-group > .dock-hint { margin: 2px 0 6px; }
+.hr-rows { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
+.hr-rows li { display: flex; align-items: center; gap: 12px; min-height: 24px; }
+.hr-num { display: inline-flex; align-items: center; gap: 6px; }
+.hr-num > span { color: var(--muted); }
+.hr-num input { width: 64px; text-align: right; }
+.hr-diag { flex: 1; color: var(--ink); }
+.hr-rows button.icon { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 22px; height: 22px; margin-left: auto; }
+.hr-rows button.icon svg { width: 14px; height: 14px; }
+.hr-add { display: inline-flex; align-items: center; gap: 4px; }
+.hr-manual { margin-bottom: 4px; }

@@ -31,7 +31,7 @@ def test_autohint_all_and_undo(session, font):
     assert [50, 80] in h["v"] and [370, 80] in h["v"]
     assert any(start == 320 and width == 80 for start, width in h["h"])
     call(session, "font.undo", fontId=font)
-    assert hints(session, font, "H") == {"h": [], "v": [], "instructions": 0}
+    assert hints(session, font, "H") == {"h": [], "v": [], "d": [], "manual": False, "instructions": 0}
     call(session, "font.redo", fontId=font)
     assert hints(session, font, "H")["v"]
 

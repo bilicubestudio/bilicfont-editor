@@ -45,25 +45,32 @@ def _num(v: float, digits: int = 3) -> float | int:
 
 
 def hints_of(glyph) -> dict[str, Any]:
-    """A glyph's hints for the editor: stems as [start, width], and whether it has TrueType instructions."""
+    """A glyph's hints for the editor: stems as [start, width], diagonal stems as [lx, ly, rx, ry, ux, uy] (a point on
+    each edge and the unit vector along them), whether it is hinted by hand (Don't autohint) and whether it has
+    TrueType instructions."""
     return {
         "h": [[_num(a), _num(b)] for a, b in glyph.hhints],
         "v": [[_num(a), _num(b)] for a, b in glyph.vhints],
+        "d": [[_num(v, 4) for pair in d for v in pair] for d in glyph.dhints],
+        "manual": bool(glyph.manualHints),
         "instructions": len(glyph.ttinstrs or b""),
     }
 
 
 def _hint_state(glyph) -> tuple:
-    return (tuple(glyph.hhints), tuple(glyph.vhints), bytes(glyph.ttinstrs or b""))
+    return (tuple(glyph.hhints), tuple(glyph.vhints), tuple(glyph.dhints), bool(glyph.manualHints),
+            bytes(glyph.ttinstrs or b""))
 
 
 def _put_states(entry: OpenFont, states: dict[str, tuple]):
     def run() -> None:
-        for n, (h, v, instr) in states.items():
+        for n, (h, v, d, manual, instr) in states.items():
             if n in entry.font:
                 g = entry.font[n]
                 g.hhints = h
                 g.vhints = v
+                g.dhints = d
+                g.manualHints = manual
                 g.ttinstrs = instr
     return run
 
@@ -102,7 +109,11 @@ NAMES = Param(list, False, "glyph names; default every glyph with an outline")
 )
 def hints_auto(session: Session, fontId: str, names: list | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
-    return _apply(session, entry, "AutoHint", _targets(entry, names), lambda g: g.autoHint())
+    targets = _targets(entry, names)
+    # Glyphs hinted by hand (Don't autohint) keep their hints, as in FontForge.
+    skipped = [n for n in targets if entry.font[n].manualHints]
+    result = _apply(session, entry, "AutoHint", [n for n in targets if n not in skipped], lambda g: g.autoHint())
+    return {**result, "skipped": skipped}
 
 
 @command(
@@ -128,19 +139,110 @@ def _all_or(entry: OpenFont, names: list | None) -> list[str]:
     return _targets(entry, names) if names is not None else [g.glyphname for g in entry.font.glyphs()]
 
 
-def _clear_hints(g) -> None:
-    g.hhints = ()
-    g.vhints = ()
-
-
 def _clear_instructions(g) -> None:
     g.ttinstrs = b""
 
 
-@command("hints.clear", "Remove PostScript stem hints", mutates=True, fontId=Param(str), names=NAMES)
-def hints_clear(session: Session, fontId: str, names: list | None = None) -> dict[str, Any]:
+DIRECTIONS = {"h": "horizontal", "v": "vertical", "d": "diagonal"}
+
+
+@command("hints.clear", "Remove PostScript stem hints: all of them, or only the horizontal (h), vertical (v) or "
+         "diagonal (d) ones", mutates=True, fontId=Param(str), names=NAMES,
+         directions=Param(list, False, "some of h, v, d; default all three"))
+def hints_clear(session: Session, fontId: str, names: list | None = None,
+                directions: list | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
-    return _apply(session, entry, "Clear hints", _all_or(entry, names), _clear_hints)
+    dirs = list(DIRECTIONS) if directions is None else directions
+    if not dirs or any(d not in DIRECTIONS for d in dirs):
+        raise EngineError("directions are h, v and d", "invalid_params")
+
+    def clear(g) -> None:
+        if "h" in dirs:
+            g.hhints = ()
+        if "v" in dirs:
+            g.vhints = ()
+        if "d" in dirs:
+            g.dhints = ()
+
+    label = "Clear hints" if len(dirs) == 3 else "Clear " + " and ".join(DIRECTIONS[d] for d in dirs) + " hints"
+    return _apply(session, entry, label, _all_or(entry, names), clear)
+
+
+def _stems(value: Any, key: str) -> tuple:
+    if not isinstance(value, list) or len(value) > 96:
+        raise EngineError(f"{key} is a list of up to 96 [start, width] stems", "invalid_params")
+    out = []
+    for s in value:
+        if (not isinstance(s, (list, tuple)) or len(s) != 2
+                or any(isinstance(n, bool) or not isinstance(n, (int, float)) or abs(n) > 100000 for n in s)):
+            raise EngineError(f"each {key} stem is [start, width] in font units", "invalid_params")
+        start, width = float(s[0]), float(s[1])
+        if width == 0:
+            raise EngineError("a stem has a width; -20 and -21 mark ghost hints at a top and a bottom edge",
+                              "invalid_params")
+        if width < 0 and width not in (-20.0, -21.0):  # a stem given from its far edge
+            start, width = start + width, -width
+        out.append((start, width))
+    return tuple(sorted(set(out)))
+
+
+def _diagonals(value: Any) -> tuple:
+    if not isinstance(value, list) or len(value) > 96:
+        raise EngineError("d is a list of up to 96 diagonal stems", "invalid_params")
+    out = []
+    for s in value:
+        if (not isinstance(s, (list, tuple)) or len(s) != 6
+                or any(isinstance(n, bool) or not isinstance(n, (int, float)) or abs(n) > 100000 for n in s)):
+            raise EngineError("each diagonal stem is [lx, ly, rx, ry, ux, uy]: a point on each edge and the "
+                              "direction along them", "invalid_params")
+        lx, ly, rx, ry, ux, uy = (float(n) for n in s)
+        if ux == 0 or uy == 0:
+            raise EngineError("a diagonal stem slants: straight ones are h or v stems", "invalid_params")
+        if abs((rx - lx) * uy - (ry - ly) * ux) < 1:
+            raise EngineError("the two points of a diagonal stem must be on different edges", "invalid_params")
+        out.append(((lx, ly), (rx, ry), (ux, uy)))
+    return tuple(out)
+
+
+@command(
+    "hints.set",
+    "Set one glyph's stem hints by hand: h (horizontal stems) and v (vertical stems) as [start, width] lists, d "
+    "(diagonal stems) as [lx, ly, rx, ry, ux, uy] lists. Only the kinds given change. A glyph hinted by hand is "
+    "marked Don't autohint unless manual is false. Hint substitution (hint masks) and counter hints are worked out by "
+    "FontForge on export. Undoable",
+    mutates=True, fontId=Param(str), name=Param(str), h=Param(list, False), v=Param(list, False),
+    d=Param(list, False), manual=Param(bool, False, "Don't autohint; default true"),
+)
+def hints_set(session: Session, fontId: str, name: str, h: list | None = None, v: list | None = None,
+              d: list | None = None, manual: bool | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    _glyph(entry, name)
+    hh = None if h is None else _stems(h, "h")
+    vv = None if v is None else _stems(v, "v")
+    dd = None if d is None else _diagonals(d)
+    if hh is None and vv is None and dd is None and manual is None:
+        raise EngineError("give h, v, d or manual", "invalid_params")
+
+    def change(g) -> None:
+        if hh is not None:
+            g.hhints = hh
+        if vv is not None:
+            g.vhints = vv
+        if dd is not None:
+            g.dhints = dd
+        g.manualHints = True if manual is None else bool(manual)
+
+    result = _apply(session, entry, f"Hints of {name}", [name], change)
+    return {**result, "hints": hints_of(entry.font[name])}
+
+
+@command("hints.setManual", "Don't autohint: mark glyphs as hinted by hand, so AutoHint leaves their hints alone "
+         "(manual false lets AutoHint work on them again). Undoable", mutates=True, fontId=Param(str),
+         names=Param(list), manual=Param(bool))
+def hints_set_manual(session: Session, fontId: str, names: list, manual: bool) -> dict[str, Any]:
+    entry = session.get(fontId)
+    label = "Don't autohint" if manual else "Allow autohint"
+    return _apply(session, entry, label, _targets(entry, names), lambda g: setattr(g, "manualHints", bool(manual)))
 
 
 @command("hints.clearInstructions", "Remove TrueType instructions", mutates=True, fontId=Param(str), names=NAMES)
