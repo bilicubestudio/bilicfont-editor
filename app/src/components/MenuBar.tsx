@@ -20,6 +20,7 @@ import { useAbout } from "../about";
 import { revertFont, revertGlyphs } from "../revert";
 import { openGoto } from "../goto";
 import { replaceWithReference, useFindReplace } from "../findReplace";
+import { detachUnicode, nameByUnicode, openMassRename } from "../massRename";
 import { deselectGlyphs, formerGlyph, goToFormerGlyph, invertGlyphs, selectAllGlyphs, selectBy, SELECT_KINDS, useSelectByName } from "../selectBy";
 import { useFontInfoDialog } from "./FontInfoDialog";
 import { useStyleDialog } from "./StyleDialog";
@@ -327,6 +328,16 @@ export function useMenus(): Menu[] {
         },
         "sep",
         { label: glyphTarget ? `Rename ${glyphTarget}…` : "Rename glyph…", shortcut: "F2", run: () => openRenameGlyph(), disabled: !glyphTarget },
+        { label: `Rename many${count || (targets.length ? ` (${targets[0]})` : "")}…`, run: openMassRename, disabled: !targets.length },
+        {
+          label: "Name by Unicode",
+          disabled: !hasGlyphs,
+          sub: [
+            { label: `Standard names (a, aacute, uni0259)${targets.length ? count || ` (${targets[0]})` : " (all glyphs)"}`, run: () => nameByUnicode("agl") },
+            { label: `uniXXXX names (uni0061)${targets.length ? count || ` (${targets[0]})` : " (all glyphs)"}`, run: () => nameByUnicode("uni") },
+          ],
+        },
+        { label: `Detach Unicode${count}`, run: detachUnicode, disabled: !targets.some((n) => doc?.grid?.glyphs.find((g) => g.name === n)?.unicode != null) },
         { label: `Duplicate${count}`, shortcut: doc?.editing ? undefined : "Ctrl+D", run: () => duplicateGlyphs(), disabled: !targets.length },
         { label: `Delete${count}`, shortcut: doc?.editing ? undefined : "Del", run: () => deleteGlyphs(), disabled: !targets.length },
         "sep",

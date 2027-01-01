@@ -37,6 +37,7 @@ DESIGN = READ + [
     "style.inline",
     "style.shadow",
     "glyph.replaceShapes", "glyph.replaceWithReference",
+    "glyph.massRename", "glyph.applyNamelist", "glyph.detachUnicode",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

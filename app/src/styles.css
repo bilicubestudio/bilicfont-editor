@@ -636,6 +636,10 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .find-row input:not([type]), .find-row input[list] { width: 130px; }
 .find-row input[type="number"] { width: 56px; }
 .find-options { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-bottom: 4px; }
+/* Rename many: the four fields in two columns, labels left, inputs lined up. */
+.rename-fields { grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.rename-fields .find-row { justify-content: space-between; align-items: center; gap: 8px; margin: 0; }
+.rename-fields .find-row input:not([type]) { width: 120px; }
 /* Export: how colour glyphs go in. */
 .export-color { margin: 4px 0 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
 .export-color .field-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }

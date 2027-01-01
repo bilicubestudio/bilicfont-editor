@@ -8,7 +8,7 @@ import { contoursToSvg, isOwnSvg, placePasted } from "./editor/clipboard";
 import { useApp, type OpenDoc } from "./store";
 
 import { formatUnicode } from "./glyphNames";
-import { renameTab, replaceTab } from "./glyphTabs";
+import { renameAll, renameTab, replaceTab } from "./glyphTabs";
 import { stepTo } from "./gridSelection";
 import { useGridReveal } from "./gridReveal";
 
@@ -73,6 +73,23 @@ function follow(fontId: string, from: string, to: string | null) {
       selectionAnchor: swap(s.selectionAnchor),
       selection: s.selection.flatMap((n) => (n === from ? (to ? [to] : []) : [n])),
       docs: { ...s.docs, [fontId]: { ...doc, editing: swap(doc.editing), tabs: renameTab(doc.tabs, from, to) } },
+    };
+  });
+}
+
+/** The selection and the open editor follow many renames at once (Rename many, Name by Unicode). */
+export function followRenames(fontId: string, pairs: { from: string; to: string }[]) {
+  if (!pairs.length) return;
+  const map = new Map(pairs.map((p) => [p.from, p.to]));
+  const swap = (n: string | null) => (n ? (map.get(n) ?? n) : n);
+  useApp.setState((s) => {
+    const doc = s.docs[fontId];
+    if (!doc) return s;
+    return {
+      selectedGlyph: swap(s.selectedGlyph),
+      selectionAnchor: swap(s.selectionAnchor),
+      selection: renameAll(s.selection, map),
+      docs: { ...s.docs, [fontId]: { ...doc, editing: swap(doc.editing), tabs: renameAll(doc.tabs, map) } },
     };
   });
 }

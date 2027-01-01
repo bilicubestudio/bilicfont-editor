@@ -14,6 +14,7 @@ from ..model import decomposed_contours
 from .component_commands import _apply as _apply_parts, _state as _parts_state
 from .glyph_commands import DEFAULT_LAYER, _commit, _glyph, _layer_names, _snapshot, _write
 from .quality_commands import _replace_features, feature_code
+from .metrics_keys import rename_data
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -107,6 +108,7 @@ def glyph_rename(session: Session, fontId: str, name: str, newName: str) -> dict
     def to(src: str, dst: str):
         def run() -> None:
             font[src].glyphname = dst
+            rename_data(font, {src: dst})  # colour layers and metrics keys name glyphs too
         return run
 
     to(name, newName)()

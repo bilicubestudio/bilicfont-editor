@@ -35,5 +35,6 @@ from . import style_commands as _style_commands  # noqa: F401,E402
 from . import revert_commands as _revert_commands  # noqa: F401,E402
 from . import find_commands as _find_commands  # noqa: F401,E402
 from . import select_commands as _select_commands  # noqa: F401,E402
+from . import rename_commands as _rename_commands  # noqa: F401,E402
 
 __all__ = ["REGISTRY", "Command", "EngineError", "Registry", "Session", "command"]

@@ -45,6 +45,40 @@ def read_keys(font) -> dict[str, dict[str, str]]:
     return {g: {s: k for s, k in v.items() if s in SIDES and isinstance(k, str)} for g, v in keys.items() if isinstance(v, dict)}
 
 
+def rename_data(font, plan: dict[str, str]) -> None:
+    """Glyph names in the data block follow a rename: colour layer stacks and their layer glyphs, and metrics keys
+    (the glyph that has a key, and the glyph a key names). FontForge itself only renames what it knows about."""
+    data = read_data(font)
+    changed = False
+    colors = data.get("colors")
+    if isinstance(colors, dict) and isinstance(colors.get("layers"), dict):
+        layers = {}
+        for base, stack in colors["layers"].items():
+            if isinstance(stack, list):
+                for layer in stack:
+                    if isinstance(layer, dict) and layer.get("glyph") in plan:
+                        layer["glyph"] = plan[layer["glyph"]]
+                        changed = True
+            changed |= base in plan
+            layers[plan.get(base, base)] = stack
+        colors["layers"] = layers
+    keys = data.get("metricsKeys")
+    if isinstance(keys, dict):
+        moved = {}
+        for g, sides in keys.items():
+            changed |= g in plan
+            if isinstance(sides, dict):
+                for side, key in list(sides.items()):
+                    m = _KEY.match(key) if isinstance(key, str) else None
+                    if m and m.group(2) in plan:
+                        sides[side] = key[:m.start(2)] + plan[m.group(2)] + key[m.end(2):]
+                        changed = True
+            moved[plan.get(g, g)] = sides
+        data["metricsKeys"] = moved
+    if changed:
+        write_data(font, data)
+
+
 def _write_keys(font, keys: dict[str, dict[str, str]]) -> None:
     data = read_data(font)
     data["metricsKeys"] = {g: v for g, v in keys.items() if v}

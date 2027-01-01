@@ -27,3 +27,8 @@ export function replaceTab(tabs: string[], active: string | null, name: string):
 export function renameTab(tabs: string[], from: string, to: string | null): string[] {
   return tabs.flatMap((t) => (t === from ? (to ? [to] : []) : [t]));
 }
+
+/** Names after a rename of many glyphs at once (all at the same time, so swaps work); names not in `map` stay. */
+export function renameAll(names: string[], map: ReadonlyMap<string, string>): string[] {
+  return names.map((n) => map.get(n) ?? n);
+}

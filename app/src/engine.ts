@@ -40,6 +40,11 @@ export interface GlyphCell {
   svgPath?: string;
 }
 
+export interface RenamedPair {
+  from: string;
+  to: string;
+}
+
 /** Edit → Select by: mark colour, name pattern, or what the glyph holds (see glyph.select). */
 export type SelectKind = "color" | "name" | "empty" | "changed" | "components" | "outlines" | "both" | "defined" | "unhinted";
 
@@ -687,6 +692,15 @@ export const engine = {
     call<{ name: string; history: History }>("glyph.create", { fontId, name, unicode: unicode ?? undefined }),
   renameGlyph: (fontId: string, name: string, newName: string) =>
     call<{ name: string; changed: boolean; history: History }>("glyph.rename", { fontId, name, newName }),
+  /** Glyph → Rename many: prefix + name (find → replace) + suffix for each glyph; one undo step. */
+  massRename: (fontId: string, names: string[], o: { prefix: string; suffix: string; find: string; replace: string; detach: boolean }) =>
+    call<{ renamed: RenamedPair[]; detached?: string[]; history: History }>("glyph.massRename", { fontId, names, ...o }),
+  /** Glyph → Name by Unicode: standard (AGL) or uniXXXX names for the glyphs (all without names); one undo step. */
+  applyNamelist: (fontId: string, namelist: "agl" | "uni", names?: string[]) =>
+    call<{ renamed: RenamedPair[]; history: History }>("glyph.applyNamelist", names ? { fontId, namelist, names } : { fontId, namelist }),
+  /** Glyph → Detach Unicode: the glyphs lose their Unicode values; one undo step. */
+  detachUnicode: (fontId: string, names: string[]) =>
+    call<{ detached: string[]; history: History }>("glyph.detachUnicode", { fontId, names }),
   setUnicode: (fontId: string, name: string, unicode: number | null, takeOver = false) =>
     call<{ name: string; unicode: number | null; changed: boolean; history: History }>("glyph.setUnicode", {
       fontId, name, unicode: unicode ?? undefined, takeOver,
