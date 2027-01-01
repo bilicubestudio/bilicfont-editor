@@ -8,7 +8,10 @@
 
 BilicFont Editor works like a modern drawing app, with a pen, live corners and snapping, and it keeps the depth of a professional font editor: masters and variable fonts, kerning, hinting, OpenType features, colour fonts and CID-keyed fonts. It runs on a headless [FontForge](https://fontforge.org) engine, with a Tauri + React interface on top. The engine's commands are also available to AI apps over MCP, and a built-in AI designer can take a font from brief to review, with your approval at every stage.
 
-**Latest release: [0.13.0](https://github.com/bilicubestudio/bilicfont-editor/releases/tag/v0.13.0)**, for Windows, macOS and Linux.
+**Latest release: [0.13.1](https://github.com/bilicubestudio/bilicfont-editor/releases/tag/v0.13.1)**, for Windows, macOS and Linux.
+
+> [!WARNING]
+> BilicFont Editor is still in early development and not yet stable. You will likely run into bugs, and some features may change. Save often, keep backups of fonts you care about, and check exported fonts before you use them. Please report problems in [Issues](https://github.com/bilicubestudio/bilicfont-editor/issues).
 
 ## Screenshots
 
@@ -20,9 +23,9 @@ BilicFont Editor works like a modern drawing app, with a pen, live corners and s
 
 ![The glyph grid of the font Bullia Rosta](docs/images/glyph-grid.jpg)
 
-**Glyph editor**: the outline with its points and handles, the tool rail, the editor bar, side panels, and a preview strip below.
+**Glyph editor**: the outline with its points and handles, the tool rail, the editor bar with the Preview button, the side panels, and the text preview strip below.
 
-![The glyph editor with the letter a of Bullia Rosta and all its points selected](docs/images/glyph-editor.jpg)
+![The glyph editor with the letter A of Bullia Rosta and all its points selected](docs/images/glyph-editor.jpg)
 
 ## Install
 
