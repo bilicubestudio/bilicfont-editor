@@ -138,7 +138,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return next;
     });
   const [strokePreview, setStrokePreview] = useState<Contour[]>([]);
-  const [handlesShown, setHandlesShown] = useState(() => localStorage.getItem("bilic.handles") !== "hidden");
+  const handlesShown = useEditorBus((s) => s.handles);
   // The tool rail in one column or two, for screens where one column runs off the bottom. Remembered between sessions.
   const [railTwo, setRailTwo] = useState(() => localStorage.getItem("bilic.railColumns") === "2");
   const toggleRail = () =>
@@ -147,8 +147,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       return !two;
     });
   const showHandles = (on: boolean) => {
-    setHandlesShown(on);
-    localStorage.setItem("bilic.handles", on ? "shown" : "hidden");
+    useEditorBus.getState().setHandles(on);
     // Hidden handles can't stay selected: they could be moved without being seen.
     if (!on) setSel((s) => new Set([...s].filter((k) => { const [ci, pi] = parseKey(k); const p = contours[ci]?.points[pi]; return !p || isOn(p); })));
   };

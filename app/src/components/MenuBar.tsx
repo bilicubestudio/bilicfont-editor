@@ -92,6 +92,7 @@ export function useMenus(): Menu[] {
   const grid = useEditorBus((s) => s.grid);
   const toggleGrid = useEditorBus((s) => s.toggleGrid);
   const toggleSnap = useEditorBus((s) => s.toggleSnap);
+  const handles = useEditorBus((s) => s.handles);
   const tunni = useEditorBus((s) => s.tunni);
   const toggleTunni = useEditorBus((s) => s.toggleTunni);
   const comb = useEditorBus((s) => s.comb);
@@ -529,7 +530,7 @@ export function useMenus(): Menu[] {
         {
           label: "Show",
           sub: [
-            { label: "Handles", shortcut: label("view.handles"), run: act("view.handles"), disabled: !editorOpen },
+            { label: "Handles", shortcut: label("view.handles"), run: act("view.handles"), disabled: !editorOpen, checked: handles },
             { label: "Tunni lines", shortcut: label("view.tunni"), run: toggleTunni, checked: tunni },
             { label: "Curvature comb", shortcut: label("view.comb"), run: toggleComb, checked: comb },
             { label: "Sample letter", shortcut: label("view.sample"), run: toggleSample, checked: sample },

@@ -64,6 +64,9 @@ interface EditorBus {
   gridStep: number;
   toggleGrid: () => void;
   setGridStep: (step: number) => void;
+  /** Show the handles (off-curve points) of curves; View > Show > Handles. */
+  handles: boolean;
+  setHandles: (on: boolean) => void;
   /** Show Tunni lines on curve segments, with a grip to drag both handles at once. */
   tunni: boolean;
   toggleTunni: () => void;
@@ -114,6 +117,7 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
   selectedPoints: 0,
   status: null,
   snap: localStorage.getItem(SNAP_KEY) !== "off",
+  handles: localStorage.getItem("bilic.handles") !== "hidden",
   tunni: localStorage.getItem(TUNNI_KEY) === "on",
   comb: localStorage.getItem(COMB_KEY) === "on",
   hints: localStorage.getItem(HINTS_KEY) === "on",
@@ -170,6 +174,10 @@ export const useEditorBus = create<EditorBus>((set, get) => ({
     const hints = !get().hints;
     localStorage.setItem(HINTS_KEY, hints ? "on" : "off");
     set({ hints });
+  },
+  setHandles: (handles) => {
+    localStorage.setItem("bilic.handles", handles ? "shown" : "hidden");
+    set({ handles });
   },
   toggleTunni: () => {
     const tunni = !get().tunni;
