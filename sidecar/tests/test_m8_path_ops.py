@@ -140,3 +140,16 @@ def test_pathfinder_keeps_a_counter_drawn_the_same_way_as_its_outline(session, f
     out = call(session, "glyph.pathOp", fontId=font, name="A", op="unite")["contours"]
     assert filled(out, 50, 50) and filled(out, 350, 350)
     assert not filled(out, 150, 150)
+
+
+def test_unite_keeps_a_crossbar_laid_over_a_counter(session, font):
+    # An A-like frame with a counter; a bar lies inside the frame and crosses the counter, its ends in the legs.
+    # It is a shape on top, not a hole: Unite must fill the bar, not cut it out of the legs.
+    frame = [square(0, 0, 300, 300), reversed_square(100, 50, 200, 250)]
+    bar = square(50, 100, 250, 150)
+    setup(session, font, frame + [bar])
+    out = call(session, "glyph.pathOp", fontId=font, name="A", op="unite")["contours"]
+    assert filled(out, 75, 125)       # the bar over a leg
+    assert filled(out, 150, 125)      # the bar over the counter
+    assert not filled(out, 150, 200)  # the counter above the bar stays open
+    assert not filled(out, 150, 75)   # and below it

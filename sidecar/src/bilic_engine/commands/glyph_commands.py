@@ -15,6 +15,7 @@ import unicodedata
 from ..default_widths import default_width
 from .. import model
 from ..ffloader import load_fontforge
+from ..nesting import _cross as _seg_cross, ring_inside
 import os
 import re
 from typing import Any, Callable
@@ -858,21 +859,36 @@ def _rings(layer) -> list[list[tuple[float, float]]]:
 def _upright(ff, layer, quadratic: bool):
     """The layer with each contour turned the way its nesting says: clockwise when inside an even number of the
     others (an outer contour), counterclockwise when inside an odd number (a hole). A contour is inside another
-    only when all of it is: two shapes that merely overlap are both outer."""
+    only when all of it is and no edge of it crosses the other: two shapes that merely overlap, such as a crossbar laid
+    over the legs of an A, are both outer."""
     contours = list(layer)
     rings = [_rings(_one(ff, c, quadratic)) for c in contours]
     out = ff.layer()
     out.is_quadratic = quadratic
+    drawn = [bool(c.isClockwise()) for c in contours]
     for i, c in enumerate(contours):
         if not rings[i] or not rings[i][0]:
             out += c
             continue
         ring = rings[i][0]
-        depth = sum(1 for j, r in enumerate(rings) if j != i and r and all(_inside(r, x, y) for x, y in ring))
+        holders = [j for j, r in enumerate(rings) if j != i and r and r[0] and ring_inside(ring, r[0])]
+        depth = len(holders)
+        # A contour that crosses another cannot be a hole in it: a crossbar lying over the counter of an A is a shape
+        # on top, not a second counter. Whether it or the counter is the hole can't be told from the shapes, so the way
+        # it was drawn decides: the same way as the contour around it is a shape, the other way a hole.
+        if depth % 2 == 1 and any(j != i and rings[j] and rings[j][0] and _rings_cross(ring, rings[j][0]) for j in range(len(rings))):
+            if drawn[i] == drawn[holders[0]]:
+                depth -= 1
         if bool(c.isClockwise()) != (depth % 2 == 0):
             c.reverseDirection()
         out += c
     return out
+
+
+def _rings_cross(a: list, b: list) -> bool:
+    """Whether an edge of polygon `a` crosses an edge of polygon `b`."""
+    n, m = len(a), len(b)
+    return any(_seg_cross(a[i], a[(i + 1) % n], b[j], b[(j + 1) % m]) for i in range(n) for j in range(m))
 
 
 def _one(ff, contour, quadratic: bool):
