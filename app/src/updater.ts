@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { usePrefs } from "./prefs";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
@@ -68,6 +69,6 @@ export function startUpdateChecks() {
   getVersion()
     .then((v) => useUpdater.setState({ appVersion: v }))
     .catch(() => {});
-  if (import.meta.env.DEV) return;
+  if (import.meta.env.DEV || !usePrefs.getState().checkUpdates) return;
   window.setTimeout(() => useUpdater.getState().checkNow(false), 8000);
 }

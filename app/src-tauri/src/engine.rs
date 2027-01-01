@@ -99,6 +99,26 @@ impl LaunchConfig {
     }
 }
 
+/// The engine's last messages (FontForge warnings, Python tracebacks), newest last, for Window > Warnings.
+const LOG_LINES: usize = 2000;
+static LOG: std::sync::OnceLock<Mutex<std::collections::VecDeque<String>>> = std::sync::OnceLock::new();
+
+fn push_log(line: &str) {
+    let mut log = LOG.get_or_init(Default::default).lock().unwrap();
+    if log.len() == LOG_LINES {
+        log.pop_front();
+    }
+    log.push_back(line.to_string());
+}
+
+pub fn log_lines() -> Vec<String> {
+    LOG.get_or_init(Default::default).lock().unwrap().iter().cloned().collect()
+}
+
+pub fn clear_log() {
+    LOG.get_or_init(Default::default).lock().unwrap().clear();
+}
+
 impl Engine {
     pub fn spawn(app: AppHandle) -> Result<Arc<Self>, String> {
         let cfg = LaunchConfig::resolve(&app);
@@ -173,12 +193,17 @@ impl Engine {
             });
         }
 
-        // stderr: forward to our stderr for debugging
-        std::thread::spawn(move || {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                eprintln!("[engine] {line}");
-            }
-        });
+        // stderr: forward to our stderr for debugging, and keep the last lines for the Warnings window.
+        {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    eprintln!("[engine] {line}");
+                    push_log(&line);
+                    let _ = app.emit("engine://log", line);
+                }
+            });
+        }
 
         Ok(Arc::new(Self { child: Mutex::new(child), stdin: Mutex::new(stdin), pending, next_id: AtomicU64::new(1) }))
     }

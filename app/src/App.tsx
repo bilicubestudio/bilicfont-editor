@@ -6,7 +6,7 @@ import { FilePlus, FolderOpen } from "lucide-react";
 import { ago, folderOf, useRecent } from "./recentFonts";
 import { engine, onEngineEvent, onEngineExited } from "./engine";
 import { useApp, type FontView, type OpenDoc } from "./store";
-import { applyTheme, loadTheme, type Theme } from "./theme";
+import { useTheme, type Theme } from "./theme";
 import GlyphGrid from "./components/GlyphGrid";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Dock from "./dock/Dock";
@@ -36,7 +36,7 @@ import ContextMenu from "./components/ContextMenu";
 import Palette from "./components/Palette";
 import RecoveryDialog from "./components/RecoveryDialog";
 import { autosaveNow, checkRecovery } from "./autosaveRunner";
-import { AUTOSAVE_MS } from "./autosave";
+import { usePrefs } from "./prefs";
 import { usePalette } from "./palette";
 import { startUpdateChecks, useUpdater } from "./updater";
 import { useEditorBus } from "./editorBus";
@@ -59,6 +59,11 @@ import ImportOutlinesDialog from "./components/ImportOutlinesDialog";
 import { ProofDialog, TtcDialog, useProofDialog } from "./components/OutputDialogs";
 import DependentsDialog from "./components/DependentsDialog";
 import CombinationsDialog from "./components/CombinationsDialog";
+import PreferencesDialog from "./components/PreferencesDialog";
+import WarningsDialog from "./components/WarningsDialog";
+import GuideDialog, { useGuide } from "./components/GuideDialog";
+import { usePrefsDialog } from "./prefs";
+import { followEngineLog, useWarnings } from "./warnings";
 import { openGoto } from "./goto";
 import { label } from "./editor/keymap";
 
@@ -153,7 +158,19 @@ function useShortcuts() {
           return;
         }
       }
+      // F1: the user guide, from anywhere but another dialog.
+      if (e.key === "F1" && !inDialog) {
+        e.preventDefault();
+        useGuide.getState().show(true);
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey)) return;
+      // Ctrl+,: Preferences.
+      if (e.key === "," && !inDialog && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        usePrefsDialog.getState().show(true);
+        return;
+      }
       // Ctrl+K: command palette; Ctrl+/: shortcut sheet. Both work from anywhere but another dialog.
       if ((key === "k" || e.key === "/") && !inDialog && !e.shiftKey && !e.altKey) {
         e.preventDefault();
@@ -235,9 +252,26 @@ function useShortcuts() {
 }
 
 /** Autosave every few minutes and as the window closes; offer copies left by a crash whenever the engine starts. */
+/** Keep the engine's messages for Window > Warnings; open it on an error when Preferences asks for that. */
+function useEngineLog() {
+  useEffect(
+    () =>
+      followEngineLog(() => {
+        if (usePrefs.getState().showWarnings && !document.querySelector("dialog[open]")) useWarnings.getState().show(true);
+      }),
+    [],
+  );
+}
+
 function useAutosaveLoop() {
+  const minutes = usePrefs((s) => s.autosaveMinutes);
   useEffect(() => {
-    const timer = window.setInterval(() => void autosaveNow(), AUTOSAVE_MS);
+    // Edit > Preferences sets the interval; 0 leaves only the copy made as the window closes.
+    if (!minutes) return;
+    const timer = window.setInterval(() => void autosaveNow(), minutes * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [minutes]);
+  useEffect(() => {
     let was = useApp.getState().engineStatus;
     if (was === "ready") void checkRecovery();
     const unsub = useApp.subscribe((s) => {
@@ -249,7 +283,6 @@ function useAutosaveLoop() {
       await Promise.race([autosaveNow(), new Promise((r) => setTimeout(r, 3000))]);
     });
     return () => {
-      window.clearInterval(timer);
       unsub();
       closing.then((off) => off()).catch(() => {});
     };
@@ -267,14 +300,12 @@ function useWindowTitle() {
 }
 
 function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(loadTheme);
+  const theme = useTheme((s) => s.theme);
+  const setTheme = useTheme((s) => s.setTheme);
   const next: Theme = theme === "light" ? "dark" : "light";
   return (
     <button
-      onClick={() => {
-        applyTheme(next);
-        setTheme(next);
-      }}
+      onClick={() => setTheme(next)}
       title={next === "dark" ? "Switch to dark appearance" : "Switch to light appearance"}
       aria-label={next === "dark" ? "Switch to dark appearance" : "Switch to light appearance"}
     >
@@ -689,6 +720,7 @@ export default function App() {
   useShortcuts();
   useWindowTitle();
   useAutosaveLoop();
+  useEngineLog();
   useEffect(() => startUpdateChecks(), []);
   // On Windows a lone Alt (or F10) puts the window into menu mode: the pointer turns into an arrow and the page stops
   // getting mouse moves until the next click, so brush cursors freeze mid-way after Alt+scroll zooming. The app has
@@ -788,6 +820,9 @@ export default function App() {
       <TtcDialog />
       <DependentsDialog />
       <CombinationsDialog />
+      <PreferencesDialog />
+      <WarningsDialog />
+      <GuideDialog />
       <StyleDialog />
       <CidDialog />
       <GotoDialog />

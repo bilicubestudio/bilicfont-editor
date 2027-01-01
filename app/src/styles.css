@@ -1534,3 +1534,38 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .lt-results li { display: flex; gap: 12px; align-items: baseline; padding: 2px 0; }
 .lt-results li > button { flex: 0 0 96px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .lt-results li > span { color: var(--muted); }
+
+/* Edit > Preferences (M19.7): the Font info layout, with changes applied at once. */
+.prefs-note { margin: 0 0 4px; }
+.prefs-keys { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1 1 auto; }
+.prefs-keys-bar { display: flex; gap: 6px; }
+.prefs-keys-bar input { flex: 1 1 auto; height: 24px; }
+.prefs-keys-note { margin: 0; min-height: 16px; }
+.prefs-keys-note.on { color: var(--ink); }
+.prefs-keys-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid var(--rule); }
+.prefs-keys-group { padding: 8px 0 3px; color: var(--muted); font-weight: 600; }
+.prefs-keys-row { display: grid; grid-template-columns: minmax(0, 1fr) 132px auto; align-items: center; gap: 6px; min-height: 26px; border-bottom: 1px solid var(--rule); }
+.prefs-key { height: 22px; padding: 0 8px; text-align: left; font-variant-numeric: tabular-nums; border: 1px solid var(--rule); border-radius: 2px; background: var(--canvas); }
+.prefs-key.none { color: var(--muted); }
+.prefs-key.recording { border-color: var(--select); box-shadow: inset 0 0 0 1px var(--select); }
+.prefs-key-reset { height: 22px; padding: 0 8px; }
+
+/* Window > Warnings: the engine's messages, errors in the error colour, warnings in the QA colour. */
+.dialog.warnings-dialog { width: min(820px, 92vw); }
+.warnings-bar { display: flex; margin-bottom: 8px; }
+.warnings-list, .warnings-empty { height: min(420px, 60vh); margin: 0; border: 1px solid var(--rule); border-radius: 3px; background: var(--canvas); }
+.warnings-list { list-style: none; padding: 4px 0; overflow: auto; font: 11px/1.5 ui-monospace, Consolas, monospace; user-select: text; }
+.warnings-list li { padding: 0 8px; white-space: pre-wrap; word-break: break-word; }
+.warnings-list li.error { color: var(--error-ink); }
+.warnings-list li.warning { color: var(--qa-warn); }
+.warnings-empty { display: flex; align-items: center; justify-content: center; padding: 0 24px; text-align: center; }
+
+/* Help > User guide. */
+.guide-find { width: 100%; height: 26px; margin-bottom: 8px; box-sizing: border-box; }
+.guide-page { line-height: 1.55; user-select: text; }
+.guide-page h3 { margin: 0 0 8px; font-size: 15px; }
+.guide-page h4 { margin: 12px 0 4px; font-size: 12px; }
+.guide-page p { margin: 0 0 8px; max-width: 64ch; }
+.guide-page ul { margin: 0 0 8px; padding-left: 18px; max-width: 64ch; }
+.guide-page li { margin-bottom: 3px; }
+.guide-page kbd { font: inherit; font-size: 11px; padding: 0 4px; border: 1px solid var(--rule); border-radius: 2px; background: var(--bar); white-space: nowrap; }

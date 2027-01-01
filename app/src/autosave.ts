@@ -3,7 +3,6 @@
 import { create } from "zustand";
 import type { RecoveryCopy } from "./engine";
 
-export const AUTOSAVE_MS = 3 * 60 * 1000;
 
 export interface AutosaveDoc {
   id: string;

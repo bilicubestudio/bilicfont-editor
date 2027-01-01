@@ -41,6 +41,9 @@ import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
 import { GRID_LABELS, GRID_LINES, useGridView } from "../gridView";
 import { useCombinations } from "./CombinationsDialog";
+import { useGuide } from "./GuideDialog";
+import { usePrefsDialog } from "../prefs";
+import { useWarnings } from "../warnings";
 import { addSubfont, flattenCid, insertFont, removeSubfont, selectSubfont, useCidDialog, useCidInfo } from "../cid";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
@@ -73,6 +76,7 @@ export function useMenus(): Menu[] {
   const activeId = useApp((s) => s.activeId);
   const doc = useApp((s) => (s.activeId ? s.docs[s.activeId] : null));
   const aiPanel = useApp((s) => s.aiPanel);
+  const unseenWarnings = useWarnings((s) => s.unseen);
   const recent = useRecent((s) => s.fonts);
   const editorOpen = useEditorBus((s) => s.handler !== null);
   const snap = useEditorBus((s) => s.snap);
@@ -251,6 +255,8 @@ export function useMenus(): Menu[] {
         "sep",
         { label: `Copy layer to layer${layerScope}…`, run: () => useLayerTools.getState().open("copy", layerGlyphs), disabled: !hasGlyphs },
         { label: `Clear background${layerScope}`, run: () => clearBackground(layerGlyphs), disabled: !hasGlyphs },
+        "sep",
+        { label: "Preferences…", shortcut: "Ctrl+,", run: () => usePrefsDialog.getState().show(true) },
       ],
     },
     {
@@ -627,6 +633,7 @@ export function useMenus(): Menu[] {
       items: [
         { label: "AI designer", run: () => useApp.getState().setAiPanel(!aiPanel), disabled: !hasDoc, checked: aiPanel },
         { label: "AI apps (MCP)…", run: () => useApp.getState().setAiOpen(true), disabled: !ready },
+        { label: unseenWarnings ? `Warnings (${unseenWarnings} new)…` : "Warnings…", run: () => useWarnings.getState().show(true) },
         "sep",
         // Panels in alphabetical order, as in other design apps; a tick shows the panel is in the dock.
         ...(Object.keys(PANEL_TITLES) as PanelId[])
@@ -657,6 +664,7 @@ export function useMenus(): Menu[] {
     {
       title: "Help",
       items: [
+        { label: "User guide", shortcut: "F1", run: () => useGuide.getState().show(true) },
         { label: "Command palette…", shortcut: "Ctrl+K", run: () => usePalette.getState().show("palette") },
         { label: "Keyboard shortcuts", shortcut: "Ctrl+/", run: () => usePalette.getState().show("shortcuts") },
         { label: "Check for updates…", run: () => useUpdater.getState().checkNow(true) },

@@ -226,3 +226,52 @@ export function label(id: ActionId): string {
     .join("+")
     .replace(/\+\+$/, "++");
 }
+
+function saveUserBindings(u: Partial<Record<ActionId, Combo[]>>) {
+  if (Object.keys(u).length) localStorage.setItem(STORAGE_KEY, JSON.stringify(u));
+  else localStorage.removeItem(STORAGE_KEY);
+  active = null;
+}
+
+/** The user changed this action's keys (Edit > Preferences > Shortcuts). */
+export function isCustom(id: ActionId): boolean {
+  return id in userBindings();
+}
+
+/**
+ * Give an action one key, or none (`null`). Any other action that had the key loses it, so a key never does two
+ * things.
+ */
+export function setBinding(id: ActionId, combo: Combo | null) {
+  const u = userBindings();
+  const map = keymap();
+  if (combo) {
+    for (const other of Object.keys(map) as ActionId[]) {
+      if (other !== id && map[other].includes(combo)) u[other] = map[other].filter((c) => c !== combo);
+    }
+  }
+  u[id] = combo ? [combo] : [];
+  saveUserBindings(u);
+}
+
+/** Back to the preset's keys for one action, or for all of them. */
+export function resetBinding(id?: ActionId) {
+  if (!id) return saveUserBindings({});
+  const u = userBindings();
+  delete u[id];
+  // The preset's keys come back to this action: any other action that took one gives it up.
+  const map = keymap();
+  for (const combo of ILLUSTRATOR[id] ?? []) {
+    for (const other of Object.keys(map) as ActionId[]) {
+      if (other !== id && map[other].includes(combo)) u[other] = map[other].filter((c) => c !== combo);
+    }
+  }
+  saveUserBindings(u);
+}
+
+/** The action that has this key now, if any. */
+export function actionWith(combo: Combo): ActionId | null {
+  const map = keymap();
+  for (const id of Object.keys(map) as ActionId[]) if (map[id].includes(combo)) return id;
+  return null;
+}

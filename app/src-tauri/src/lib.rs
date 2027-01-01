@@ -64,6 +64,17 @@ fn engine_shutdown(state: State<'_, EngineState>) {
     *slot = Err("The engine was stopped to install an update.".into());
 }
 
+/// The engine's last messages, for Window > Warnings.
+#[tauri::command]
+fn engine_log() -> Vec<String> {
+    engine::log_lines()
+}
+
+#[tauri::command]
+fn engine_log_clear() {
+    engine::clear_log();
+}
+
 /// Font files passed on the command line (`bilicfont-editor.exe a.otf b.sfd`),
 /// also what Explorer's "Open with" passes. Only existing files are returned.
 #[tauri::command]
@@ -93,6 +104,8 @@ pub fn run() {
             engine_restart,
             engine_shutdown,
             startup_paths,
+            engine_log,
+            engine_log_clear,
             ai_key_status,
             ai_set_key
         ])

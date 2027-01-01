@@ -41,12 +41,14 @@ export const useGridView = create<{
   lines: Lines;
   setLabel: (l: GridLabel) => void;
   toggleLine: (l: GridLine) => void;
+  reset: () => void;
 }>((set, get) => {
   const keep = () => localStorage.setItem(KEY, JSON.stringify({ label: get().label, lines: get().lines }));
   return {
     ...(typeof localStorage === "undefined" ? { label: "character" as GridLabel, lines: { ...DEFAULT_LINES } } : stored()),
     setLabel: (label) => (set({ label }), keep()),
     toggleLine: (l) => (set({ lines: { ...get().lines, [l]: !get().lines[l] } }), keep()),
+    reset: () => (set({ label: "character", lines: { ...DEFAULT_LINES } }), localStorage.removeItem(KEY)),
   };
 });
 

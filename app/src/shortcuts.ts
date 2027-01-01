@@ -63,7 +63,7 @@ const NAMES: Record<Exclude<ActionId, `tool.${string}`>, string> = {
 };
 
 /** Shortcuts that live outside the glyph editor's keymap (the app and the font window). */
-const GENERAL: [string, Combo[]][] = [
+export const GENERAL: [string, Combo[]][] = [
   ["Command palette", ["Ctrl+K"]],
   ["Keyboard shortcuts", ["Ctrl+/"]],
   ["New font", ["Ctrl+N"]],
@@ -112,4 +112,28 @@ export function shortcutGroups(map: Record<ActionId, Combo[]> = keymap()): Short
     { title: "Edit and points", rows: of(["edit.", "path.", "transform."]) },
     { title: "View", rows: of(["view."]) },
   ].filter((g) => g.rows.length);
+}
+
+/** Keys the app itself uses (Save, Undo…): the editor's actions can't take them. */
+export function appCombo(c: Combo): string | null {
+  const norm = (k: string) => k.toLowerCase();
+  for (const [name, keys] of GENERAL) if (keys.some((k) => norm(k) === norm(c))) return name;
+  return null;
+}
+
+export interface EditableAction {
+  id: ActionId;
+  name: string;
+  group: string;
+}
+
+/** Every glyph-editor action, with or without a key, for the shortcut editor in Preferences. */
+export function editableActions(): EditableAction[] {
+  const tools = TOOLS.map((t) => ({ id: `tool.${t.id}` as ActionId, name: t.name, group: "Tools" }));
+  const rest = (Object.keys(NAMES) as (keyof typeof NAMES)[]).map((id) => ({
+    id: id as ActionId,
+    name: NAMES[id],
+    group: id.startsWith("view.") ? "View" : "Edit and points",
+  }));
+  return [...tools, ...rest.filter((a) => a.group === "Edit and points"), ...rest.filter((a) => a.group === "View")];
 }
