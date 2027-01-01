@@ -34,6 +34,7 @@ import { deselectGlyphs, formerGlyph, goToFormerGlyph, invertGlyphs, selectAllGl
 import { useFontInfoDialog } from "./FontInfoDialog";
 import { openGlyphInfo } from "./GlyphInfoDialog";
 import { useGlyphsTransform } from "./GlyphsTransformDialog";
+import { useDistortDialog, useInsertTextDialog } from "./DistortDialogs";
 import { buildDuplicates, copiedHere, copyReference, pasteAsComponent, sameGlyphAs, some, useCopiedRefs, useDependents } from "../references";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
@@ -300,6 +301,8 @@ export function useMenus(): Menu[] {
           disabled: !hasDoc,
           sub: [
             { label: targets.length > 1 ? `Transform ${targets.length} glyphs…` : "Transform glyphs…", run: () => useGlyphsTransform.getState().open(targets), disabled: !targets.length },
+            { label: "Non-linear transform…", run: () => useDistortDialog.getState().open("nonlinear", targets), disabled: !targets.length },
+            { label: "Perspective…", run: () => useDistortDialog.getState().open("perspective", targets), disabled: !targets.length },
             "sep",
             { label: "Rotate…", shortcut: label("transform.rotate"), run: act("transform.rotate"), disabled: !editing },
             { label: "Scale…", shortcut: label("transform.scale"), run: act("transform.scale"), disabled: !editing },
@@ -310,6 +313,7 @@ export function useMenus(): Menu[] {
           ],
         },
         { label: "Align…", run: panel("align"), disabled: !hasDoc },
+        { label: "Insert text outlines…", run: () => useInsertTextDialog.getState().open(glyphTarget), disabled: !glyphTarget },
         {
           label: "Style",
           disabled: !hasDoc,

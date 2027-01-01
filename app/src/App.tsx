@@ -51,6 +51,7 @@ import SelectByNameDialog from "./components/SelectByNameDialog";
 import MassRenameDialog from "./components/MassRenameDialog";
 import GlyphInfoDialog, { openGlyphInfo } from "./components/GlyphInfoDialog";
 import GlyphsTransformDialog from "./components/GlyphsTransformDialog";
+import { DistortDialog, InsertTextDialog } from "./components/DistortDialogs";
 import SimplifyDialog from "./components/SimplifyDialog";
 import LayerToolsDialog from "./components/LayerToolsDialog";
 import BetweenFontsDialog from "./components/BetweenFontsDialog";
@@ -776,6 +777,8 @@ export default function App() {
       <FontInfoDialog />
       <GlyphInfoDialog />
       <GlyphsTransformDialog />
+      <DistortDialog />
+      <InsertTextDialog />
       <SimplifyDialog />
       <LayerToolsDialog />
       <BetweenFontsDialog />

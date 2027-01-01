@@ -94,6 +94,44 @@ export interface ShapeMatch {
   names?: string[];
 }
 
+/** A glyph before and after a distortion, for the dialog's preview (components drawn in as outlines). */
+export interface DistortPreview {
+  name: string;
+  width: number;
+  before: Contour[];
+  after: Contour[];
+}
+
+export interface DistortResult {
+  glyphs: string[];
+  /** Glyphs whose components became outlines (components cannot bend). */
+  components: string[];
+  preview: DistortPreview[];
+  history?: History;
+}
+
+/** A font installed on this computer; index is its place in a collection file, else null. */
+export interface SystemFont {
+  path: string;
+  index: number | null;
+  family: string;
+  style: string;
+  name: string;
+}
+
+export interface InsertTextOptions {
+  text: string;
+  source: { fontId: string } | { path: string; index: number | null };
+  size?: number;
+  x: number;
+  y: number;
+  tracking: number;
+  lineGap?: number;
+  kerning: boolean;
+  replace: boolean;
+  width: "keep" | "fit";
+}
+
 export interface History {
   canUndo: boolean;
   canRedo: boolean;
@@ -882,6 +920,17 @@ export const engine = {
     call<{ built: { glyph: string; unicode: number; component: string }[]; skipped: { glyph: string; why: string }[]; history: History }>("glyph.buildDuplicates", { fontId, names }),
   transformGlyphs: (fontId: string, glyphs: string[], steps: Record<string, unknown>[], options: { origin: string; width: boolean; kerning: boolean; background: boolean; round: boolean }) =>
     call<{ glyphs: string[]; history: History }>("glyphs.transform", { fontId, glyphs, steps, ...options }),
+  /** Element > Transformations > Non-linear transform (M19.4): x and y formulas; dryRun returns the preview only. */
+  nonlinear: (fontId: string, glyphs: string[], options: { x: string; y: string; background: boolean; round: boolean; dryRun: boolean }) =>
+    call<DistortResult>("glyphs.nonlinear", { fontId, glyphs, ...options }),
+  /** Element > Transformations > Perspective (M19.4): tilt and turn in degrees, seen from a distance in font units. */
+  perspective: (fontId: string, glyphs: string[], options: { tilt: number; turn: number; distance?: number; origin: "center" | "baseline"; background: boolean; round: boolean; dryRun: boolean }) =>
+    call<DistortResult>("glyphs.perspective", { fontId, glyphs, ...options }),
+  /** The fonts installed on this computer, for Insert text outlines. */
+  systemFonts: (refresh = false) => call<{ fonts: SystemFont[] }>("system.fonts", { refresh }),
+  /** Element > Insert text outlines (M19.4): text set in another font, as outlines in a glyph; one undo step. */
+  insertText: (fontId: string, glyph: string, options: InsertTextOptions & { dryRun: boolean }) =>
+    call<{ glyph: string; contours: number; missing: string[]; width: number; preview: Contour[]; history?: History }>("glyph.insertText", { fontId, glyph, ...options }),
   spaceFromControls: (fontId: string, glyphs: string[] | undefined, values: Record<string, { straight?: number; round?: number }>, dryRun: boolean) =>
     call<{
       controls: Partial<Record<"upper" | "lower", { straight?: number; round?: number }>>;
