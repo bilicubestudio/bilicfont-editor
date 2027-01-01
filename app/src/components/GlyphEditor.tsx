@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { fills, isPlain, isStroked, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
 import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
-import { pathTargets, snapPoint, snapTargets, snapToGrid, snapToOutline, type PathTargets, type PointSnap } from "../editor/snap";
+import { pathTargets, snapBoxToLines, snapPoint, snapTargets, snapToGrid, snapToOutline, type PathTargets, type PointSnap } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { onWidthHandle } from "../editor/widthHandle";
 import { cornerWidgets, liveCorners, liveTraps, roundCorners, setCornerRadius as reroundCorners, setInkTraps } from "../editor/corners";
@@ -1365,6 +1365,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (gridOn) s = snapToGrid(s, gridStep);
     return { x: s.x, y: s.y };
   };
+  /** A move of the selection pulled so its box edges or centre meet a guide, metric line or sidebearing; null if none is within reach. */
+  const snapBox = (base: Contour[], dx: number, dy: number): { dx: number; dy: number } | null => {
+    if (!snapOn || !view) return null;
+    const box = selectionBounds(base, sel);
+    if (!box) return null;
+    const metrics = [0, ascent, -descent, ...(xHeight ? [xHeight] : []), ...(capHeight ? [capHeight] : [])];
+    const t = snapTargets({ contours: [], moving: new Set(), guides: [...guides.glyph, ...guides.font], metrics, width });
+    const r = snapBoxToLines(box, dx, dy, t, 6, view.scale);
+    if (r.snapX == null && r.snapY == null) return null;
+    setSnapLine({ x: r.snapX, y: r.snapY });
+    return { dx: r.dx, dy: r.dy };
+  };
   /** The selected on-curve point nearest to `f`: the point a move drags and snaps. */
   const grabPoint = (base: Contour[], f: Pt): Pt | null => {
     let best: Pt | null = null;
@@ -1668,7 +1680,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn, unitsPerEm, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, snapBox, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn, unitsPerEm, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);

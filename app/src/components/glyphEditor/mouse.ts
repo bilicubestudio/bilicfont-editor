@@ -80,6 +80,7 @@ export interface MouseContext {
   guideAt: (fx: number, fy: number) => { scope: GuideScope; index: number } | null;
   regionsAlong: (points: Pt[]) => number[];
   snapAt: (p: Pt, moving: globalThis.Set<PointKey>, base: Contour[]) => Pt;
+  snapBox: (base: Contour[], dx: number, dy: number) => { dx: number; dy: number } | null;
   grabPoint: (base: Contour[], f: Pt) => Pt | null;
   transformFor: (d: Extract<Drag, { kind: "transform" }>, f: Pt, e: React.MouseEvent) => Transform | null;
   brushPoints: (base: Contour[], ax: number, ay: number, sx: number, sy: number, picked: globalThis.Set<PointKey>) => globalThis.Set<PointKey>;
@@ -101,7 +102,7 @@ export interface MouseContext {
 
 export function createMouseHandlers(ctx: MouseContext) {
   const {
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, snapBox, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
   } = ctx;
 
   // The Point Reduce and Smooth brushes: what the outline becomes with the points swept so far.
@@ -511,6 +512,14 @@ const onMouseMove = (e: React.MouseEvent) => {
         const s = snapAt({ x: grab.x + dx, y: grab.y + dy }, sel, drag.base);
         dx = s.x - grab.x;
         dy = s.y - grab.y;
+        // the edges and the centre of the whole selection also meet guides and metric lines
+        const rx = (sx - drag.sx) / view.scale;
+        const ry = (drag.sy - sy) / view.scale;
+        const b = snapBox(drag.base, rx, ry);
+        if (b) {
+          if (b.dx !== rx) dx = b.dx;
+          if (b.dy !== ry) dy = b.dy;
+        }
       }
       setContours(moveSelection(drag.base, sel, Math.round(dx), Math.round(dy)));
       if (!drag.moved || drag.grab === undefined) setDrag({ ...drag, moved: true, grab });

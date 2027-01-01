@@ -27,3 +27,17 @@ test("snapTargets gathers guides, metrics, sidebearings and points that are not 
   assert.deepEqual([...t.xs].sort((a, b) => a - b), [0, 10, 110, 250, 600]);
   assert.deepEqual([...t.ys].sort((a, b) => a - b), [-200, 0, 20, 220, 300, 500, 700, 800]);
 });
+
+test("snapBoxToLines pulls a box edge or its centre onto a guide", async () => {
+  const { snapBoxToLines } = await import("../src/editor/snap.ts");
+  const t = { xs: [0, 277], ys: [0, 500] };
+  // box 100..200 wide; moved by 79 its right edge is at 279, near the guide at 277
+  const r = snapBoxToLines([100, 0, 200, 100], 79, 0, t, 6, 1);
+  assert.deepEqual([r.dx, r.snapX, r.snapY], [77, 277, 0]);
+  // the centre of the box meets a guide too
+  const c = snapBoxToLines([100, 0, 200, 100], 129, 405, t, 6, 1);
+  assert.deepEqual([c.dx, c.snapX, c.dy, c.snapY], [127, 277, 400, 500]);
+  // out of reach: untouched
+  const n = snapBoxToLines([100, 0, 200, 100], 40, 40, t, 6, 1);
+  assert.deepEqual([n.dx, n.dy, n.snapX, n.snapY], [40, 40, null, null]);
+});

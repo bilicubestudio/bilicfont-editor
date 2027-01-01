@@ -44,6 +44,31 @@ export function snapToGrid(s: Snapped, step: number): Snapped {
   return { ...s, x: s.snapX == null ? g(s.x) : s.x, y: s.snapY == null ? g(s.y) : s.y };
 }
 
+/**
+ * Moving a whole shape: its box (left, middle and right; bottom, middle and top) after a move of dx, dy is pulled onto
+ * the nearest line target within `tolPx`, so the edges and the centre meet a guide, a metric line or a sidebearing,
+ * not only the one point that was grabbed. Returns the corrected move and the lines hit.
+ */
+export function snapBoxToLines(
+  box: readonly [number, number, number, number],
+  dx: number,
+  dy: number,
+  targets: SnapTargets,
+  tolPx: number,
+  scale: number,
+): { dx: number; dy: number; snapX: number | null; snapY: number | null } {
+  const tol = tolPx / scale;
+  const pull = (edges: number[], list: number[]): { d: number; at: number } | null => {
+    let best: { d: number; at: number } | null = null;
+    for (const e of edges) for (const t of list) if (Math.abs(t - e) <= tol && (!best || Math.abs(t - e) < Math.abs(best.d))) best = { d: t - e, at: t };
+    return best;
+  };
+  const [x0, y0, x1, y1] = box;
+  const sx = pull([x0 + dx, (x0 + x1) / 2 + dx, x1 + dx], targets.xs);
+  const sy = pull([y0 + dy, (y0 + y1) / 2 + dy, y1 + dy], targets.ys);
+  return { dx: dx + (sx?.d ?? 0), dy: dy + (sy?.d ?? 0), snapX: sx?.at ?? null, snapY: sy?.at ?? null };
+}
+
 /** A move limited to the nearest multiple of 45°, keeping its length along that direction (Shift while moving). */
 export function constrainMove(dx: number, dy: number): { dx: number; dy: number } {
   if (!dx && !dy) return { dx, dy };
