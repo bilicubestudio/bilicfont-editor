@@ -60,6 +60,8 @@ export interface OutlinePoint {
   cornerJoin?: boolean;
   /** A rounded corner's curve starts at this on-curve point, so it stays re-editable whatever its sides are. */
   roundStart?: boolean;
+  /** Path → Name point: the user's name for the point (one word), kept in the font file. */
+  name?: string;
 }
 
 export interface Contour {
@@ -67,6 +69,8 @@ export interface Contour {
   points: OutlinePoint[];
   /** A closed contour drawn as a stroke skeleton (Shape/Stroke mode): stroked, not filled; left out of exports. */
   stroke?: boolean;
+  /** Path → Name contour: the user's name for the contour (one word), kept in the font file. */
+  name?: string;
 }
 
 export interface History {
@@ -690,6 +694,11 @@ export const engine = {
   history: (fontId: string) => call<History>("font.history", { fontId }),
   undo: (fontId: string) => call<HistoryStep>("font.undo", { fontId }),
   redo: (fontId: string) => call<HistoryStep>("font.redo", { fontId }),
+  /** File → Revert to saved: read the font again from its file; one undo step. */
+  revertFont: (fontId: string) => call<{ path: string; history: History }>("font.revert", { fontId }),
+  /** File → Revert glyph: glyphs back as they are in the saved file; ones it lacks are skipped. */
+  revertGlyphs: (fontId: string, names: string[]) =>
+    call<{ reverted: string[]; skipped: string[]; history: History }>("glyph.revert", { fontId, names }),
   setInfo: (fontId: string, fields: { familyName?: string; fontName?: string; fullName?: string; weight?: string }) =>
     call<FontSummary>("font.setInfo", { fontId, ...fields }),
   save: (fontId: string, path?: string) => call<FontSummary>("font.save", { fontId, path }),

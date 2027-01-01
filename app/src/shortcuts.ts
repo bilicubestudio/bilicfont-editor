@@ -35,6 +35,8 @@ const NAMES: Record<Exclude<ActionId, `tool.${string}`>, string> = {
   "path.average": "Average points",
   "path.averageH": "Average points, horizontal",
   "path.averageV": "Average points, vertical",
+  "path.namePoint": "Name point…",
+  "path.nameContour": "Name contour…",
   "transform.rotate": "Rotate…",
   "transform.scale": "Scale…",
   "transform.reflect": "Reflect…",

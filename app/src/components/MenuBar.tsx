@@ -17,6 +17,8 @@ import { useFontFamily } from "../family";
 import { useColorInfo, useColorView } from "../colorView";
 import { usePalette } from "../palette";
 import { useAbout } from "../about";
+import { revertFont, revertGlyphs } from "../revert";
+import { openGoto } from "../goto";
 import { useFontInfoDialog } from "./FontInfoDialog";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
@@ -135,7 +137,12 @@ export function useMenus(): Menu[] {
         "sep",
         { label: "Save", shortcut: "Ctrl+S", run: saveFont, disabled: !hasDoc },
         { label: "Save as…", shortcut: "Ctrl+Shift+S", run: saveFontAs, disabled: !hasDoc },
-        later("Revert to saved"),
+        { label: "Revert to saved", run: revertFont, disabled: !doc?.summary.path },
+        {
+          label: targets.length > 1 ? `Revert ${targets.length} glyphs` : "Revert glyph",
+          run: () => revertGlyphs(),
+          disabled: !doc?.summary.path || !targets.length,
+        },
         "sep",
         { label: "Export font…", shortcut: "Ctrl+E", run: exportFont, disabled: !hasDoc },
         "sep",
@@ -198,8 +205,8 @@ export function useMenus(): Menu[] {
         { label: "Cut at selected anchors", shortcut: label("path.cutAtAnchors"), run: act("path.cutAtAnchors"), disabled: !editing },
         { label: "Remove selected anchors", shortcut: label("path.removeAnchors"), run: act("path.removeAnchors"), disabled: !editing },
         "sep",
-        later("Name point…"),
-        later("Name contour…"),
+        { label: "Name point…", run: act("path.namePoint"), disabled: !editing },
+        { label: "Name contour…", run: act("path.nameContour"), disabled: !editing },
       ],
     },
     {
@@ -322,7 +329,7 @@ export function useMenus(): Menu[] {
         "sep",
         { label: "Next glyph", shortcut: "Ctrl+]", run: () => stepGlyph(1), disabled: !hasGlyphs },
         { label: "Previous glyph", shortcut: "Ctrl+[", run: () => stepGlyph(-1), disabled: !hasGlyphs },
-        later("Go to glyph…"),
+        { label: "Go to glyph…", shortcut: "Ctrl+Shift+G", run: openGoto, disabled: !hasGlyphs },
         "sep",
         {
           label: "Show",

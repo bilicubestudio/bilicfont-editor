@@ -197,7 +197,8 @@ export async function stepHistory(forward: boolean) {
   const step = await run(forward ? "Redo" : "Undo", () => (forward ? engine.redo(summary.id) : engine.undo(summary.id)));
   if (!step) return;
   setHistory(summary.id, step.history);
-  bumpRevisions(summary.id, step.glyphs);
+  // A step that names no glyphs swapped the whole font (Revert to saved, CID): open editors read theirs again.
+  bumpRevisions(summary.id, step.glyphs.length ? step.glyphs : doc.tabs.length ? doc.tabs : doc.editing ? [doc.editing] : []);
 }
 
 /**

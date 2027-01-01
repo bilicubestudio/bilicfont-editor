@@ -45,6 +45,8 @@ import HintsDialog from "./components/HintsDialog";
 import FontInfoDialog, { useFontInfoDialog } from "./components/FontInfoDialog";
 import StyleDialog from "./components/StyleDialog";
 import CidDialog from "./components/CidDialog";
+import GotoDialog from "./components/GotoDialog";
+import { openGoto } from "./goto";
 import { label } from "./editor/keymap";
 
 function useEngineConnection() {
@@ -143,6 +145,12 @@ function useShortcuts() {
       if ((key === "k" || e.key === "/") && !inDialog && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         usePalette.getState().show(key === "k" ? "palette" : "shortcuts");
+        return;
+      }
+      // Ctrl+Shift+G: View → Go to glyph.
+      if (key === "g" && e.shiftKey && doc && !inDialog && !e.altKey) {
+        e.preventDefault();
+        openGoto();
         return;
       }
       // Ctrl+] / Ctrl+[: next and previous glyph, as in FontForge.
@@ -740,6 +748,7 @@ export default function App() {
       <FontInfoDialog />
       <StyleDialog />
       <CidDialog />
+      <GotoDialog />
       <AddGlyphsDialog />
       <AiDialog />
       <UpdateDialog />

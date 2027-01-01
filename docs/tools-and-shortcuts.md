@@ -82,6 +82,10 @@ or press the right arrow key for a flyout with all of them and their keys. A too
 | Snap to grid: points, handles, pen clicks and new shapes land on a grid (spacing in font units, the Grid field in the top bar, default 10); guides, metrics and points still win when they are within reach | `Ctrl+'` (View menu) | M12 ✅ |
 | Move at 45°: Shift while dragging points keeps the move horizontal, vertical or diagonal | `Shift` + drag | M12 ✅ |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Shift+Z` | M2 ✅ |
+| Go to glyph (View): type a glyph name, the character itself (é) or a code point (`U+00E9`, `uni00E9`, `0xE9`); arrows pick from the names that match, Enter opens the glyph in the editor, or selects it in the grid from the font window | `Ctrl+Shift+G` | M17 ✅ |
+| Revert to saved (File): reads the font again from the file it was last saved to or opened from, throwing away the changes since (asks first when there are any). One undo step: Undo brings the changes back | menu | M17 ✅ |
+| Revert glyph (File): the glyph being edited, or the glyphs selected in the grid, back as they are in the saved file: outlines on every layer, width, components, anchors, comment and mark colour. Glyphs the file does not have are left as they are. One undo step | menu | M17 ✅ |
+| Name point / Name contour (Path): a one-word name for the one selected point, or for the contour the selected points are on. Point names show beside the point wherever its points show; a contour's name shows by its first point. Kept in .sfd and .bfp files; empty takes the name away | menu | M17 ✅ |
 
 Ctrl+K opens the command palette: type part of a command's name to find it in any menu, or a tool's name in the glyph editor, and press Enter. Letters typed apart match the starts of words, so `rov` finds Remove overlap. Start with `>` to jump to a glyph by its character (`>á`) or with `/` by its name (`/aacute`). Ctrl+/ (or Help › Keyboard shortcuts) shows every shortcut, read from the keys in use, so it always matches.
 

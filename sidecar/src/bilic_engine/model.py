@@ -58,6 +58,9 @@ def contour_to_dict(contour) -> dict[str, Any]:
     out = []
     for i, p in enumerate(points):
         entry: dict[str, Any] = {"x": _num(p.x), "y": _num(p.y)}
+        name = point_name(p)
+        if name:
+            entry["name"] = name
         if p.on_curve:
             is_open_end = not closed and (i == 0 or i == n - 1)
             prev = points[i - 1]  # index -1 wraps for closed contours
@@ -76,6 +79,8 @@ def contour_to_dict(contour) -> dict[str, Any]:
                 entry["roundStart"] = True
         out.append(entry)
     result: dict[str, Any] = {"closed": closed, "points": out}
+    if getattr(contour, "name", None):
+        result["name"] = contour.name
     if closed and is_skeleton(contour):
         result["stroke"] = True
     elif not closed and any(PLAIN in _name_tags(p) for p in contour if p.on_curve):
@@ -89,6 +94,30 @@ CORNER_JOIN = "cj"  # Round corners: two rounded corners meet here, and both sta
 ROUND_START = "rc"  # Round corners: a rounded corner's curve starts here, so it stays re-editable
 SKELETON = "sk"  # On the first on-curve point of a closed contour: it is a stroke skeleton, not an outline
 PLAIN = "pl"  # On the first on-curve point of an open path: a plain path (drawn in Shape mode), not stroked
+
+
+_TAGS = {CORNER_JOIN, ROUND_START, SKELETON, PLAIN}
+NAME_MAX = 63
+
+
+def point_name(p) -> str | None:
+    """The user's name for a point (Path > Name point): the one tag in its name that is not editor data."""
+    for tag in _name_tags(p):
+        if tag not in _TAGS and not tag.startswith(WIDTH_PREFIX):
+            return tag
+    return None
+
+
+def check_name(value: Any, what: str, point: bool = False) -> str | None:
+    """A point or contour name: one word of printable characters, without quotes; empty for no name."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > NAME_MAX or not value.isprintable() or any(
+            ch.isspace() or ch in "\"" for ch in value):
+        raise OutlineError(f"{what}: a name is one word of up to {NAME_MAX} characters, without spaces or quotes")
+    if point and (value in _TAGS or value.startswith(WIDTH_PREFIX)):
+        raise OutlineError(f"{what}: '{value}' is kept for the editor's own data; pick another name")
+    return value
 
 
 def is_skeleton(contour) -> bool:
@@ -339,10 +368,14 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
     contour.is_quadratic = source_quadratic
     skeleton = closed and cd.get("stroke") is True
     plain = not closed and cd.get("stroke") is False
-    for p in points:
+    contour_name = check_name(cd.get("name"), f"contour {index}")
+    for j, p in enumerate(points):
         pt = ff.point(p["x"], p["y"], "type" in p)
+        tags = []
+        name = check_name(p.get("name"), f"contour {index} point {j}", point=True)
+        if name:
+            tags.append(name)
         if "type" in p:
-            tags = []
             if skeleton:
                 tags.append(SKELETON)
                 skeleton = False
@@ -356,10 +389,12 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
                 tags.append(CORNER_JOIN)
             if p.get("roundStart") is True:
                 tags.append(ROUND_START)
-            if tags:
-                pt.name = " ".join(tags)
+        if tags:
+            pt.name = " ".join(tags)
         contour += pt
     contour.closed = closed
+    if contour_name:
+        contour.name = contour_name
     if source_quadratic != quadratic:
         contour.is_quadratic = quadratic
     return contour

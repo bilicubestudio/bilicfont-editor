@@ -618,6 +618,28 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     }
   });
 
+  // Names (Path → Name point / Name contour): a point's name beside it wherever its points show; a contour's name
+  // by its first point always, so a named part can be found at a glance.
+  ctx.font = "10.5px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  contours.forEach((ct, ci) => {
+    const first = ct.points[0];
+    if (ct.name && first) {
+      ctx.fillStyle = c.muted;
+      ctx.textAlign = "left";
+      ctx.fillText(ct.name, Math.round(X(first.x)) + 8, Math.round(Y(first.y)) + 12);
+    }
+    if (pickTool && ci !== s.hoverContour && !ct.points.some((_, pi) => sel.has(key(ci, pi)))) return;
+    ct.points.forEach((p, pi) => {
+      if (!p.name || (!isOn(p) && !s.handlesShown)) return;
+      ctx.fillStyle = sel.has(key(ci, pi)) ? c.select : c.ink;
+      ctx.textAlign = "left";
+      ctx.fillText(p.name, Math.round(X(p.x)) + 7, Math.round(Y(p.y)) - 9);
+    });
+  });
+  ctx.textAlign = "start";
+  ctx.textBaseline = "alphabetic";
+
   // Width tool: a bar across the path at every anchor, as wide as the stroke there; set ones are solid.
   if (tool === "width") {
     ctx.lineWidth = 1;

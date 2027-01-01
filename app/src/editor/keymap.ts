@@ -58,6 +58,8 @@ export type ActionId =
   | "edit.repeatTransform"
   | "path.averageH"
   | "path.averageV"
+  | "path.namePoint"
+  | "path.nameContour"
   | "edit.deselect"
   | "edit.invert"
   | "edit.selectContour"
@@ -126,6 +128,8 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "edit.repeatTransform": ["Ctrl+d"],
   "path.averageH": [],
   "path.averageV": [],
+  "path.namePoint": [],
+  "path.nameContour": [],
   "edit.deselect": ["Ctrl+Shift+a"],
   "edit.invert": [],
   "edit.selectContour": [],

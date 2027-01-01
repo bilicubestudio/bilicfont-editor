@@ -37,6 +37,8 @@ import { useEditorBus, type EditorCommand } from "../editorBus";
 import { TOOLS } from "./glyphEditor/tools";
 import { ToolRail } from "./glyphEditor/ToolRail";
 import TransformDialog from "./glyphEditor/TransformDialog";
+import NameDialog from "./glyphEditor/NameDialog";
+import { nameContour, namePoint, onePickedContour, onePickedPoint } from "../editor/names";
 import { numericLabel, type NumericOp } from "../editor/numericTransform";
 import { BRUSH_SIZES, ERASER_SIZES, HIT, NO_PEN, REDUCE_SIZES, RULER, guideDistance, hitCanvas, stepSize, type Drag, type Pt, type Tool, type View } from "./glyphEditor/shared";
 
@@ -520,6 +522,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   useEffect(() => setRefPoint(null), [sel]);
   // The dialog Alt+click opens with Rotate, Reflect or Scale: exact values around the reference point.
   const [numeric, setNumeric] = useState<{ op: NumericOp; origin: Pt } | null>(null);
+  const [naming, setNaming] = useState<{ point: boolean; ci: number; pi: number; value: string } | null>(null);
 
   const transformFor = (d: Extract<Drag, { kind: "transform" }>, f: Pt, e: React.MouseEvent): Transform | null => {
     switch (d.op) {
@@ -732,6 +735,22 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         if (!next) return useEditorBus.getState().toggleStrokeMode();
         const made = next.some((c, ci) => pickedContours.includes(ci) && c.stroke === true);
         return commit(next, made ? "Make stroke" : "Make shape");
+      }
+      case "path.namePoint": {
+        const at = onePickedPoint(contours, sel);
+        if (!at) {
+          useApp.setState({ error: "Select one point to name (Direct Selection, A)." });
+          return;
+        }
+        return setNaming({ point: true, ci: at.ci, pi: at.pi, value: contours[at.ci].points[at.pi].name ?? "" });
+      }
+      case "path.nameContour": {
+        const ci = onePickedContour(contours, sel);
+        if (ci == null) {
+          useApp.setState({ error: "Select one contour to name, or a point on it." });
+          return;
+        }
+        return setNaming({ point: false, ci, pi: -1, value: contours[ci].name ?? "" });
       }
       case "path.join": {
         const next = joinEnds(contours, sel);
@@ -1494,6 +1513,18 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     <section className="editor">
       {numeric ? (
         <TransformDialog op={numeric.op} origin={numeric.origin} canCopy={wholeContours()} onApply={applyNumeric} onClose={() => setNumeric(null)} />
+      ) : null}
+      {naming ? (
+        <NameDialog
+          point={naming.point}
+          value={naming.value}
+          onClose={() => setNaming(null)}
+          onApply={(name) => {
+            if (name === naming.value || !contours[naming.ci]) return;
+            const next = naming.point ? namePoint(contours, naming.ci, naming.pi, name) : nameContour(contours, naming.ci, name);
+            commit(next, naming.point ? "Name point" : "Name contour");
+          }}
+        />
       ) : null}
       <div className="editor-bar">
         {/* The bar is in zones, each one job: the glyph, the tool's options, the picked points, the stroke, new shapes. */}
