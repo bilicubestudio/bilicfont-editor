@@ -1602,3 +1602,33 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .instr-maxp { display: grid; grid-template-columns: max-content 72px; gap: 6px 10px; align-content: start; padding: 10px 12px; }
 .instr-maxp label { display: contents; }
 .instr-maxp span { align-self: center; }
+
+/* Grid fit preview and Histogram (M20.3). */
+.dialog.grid-fit { width: min(860px, 92vw); }
+.gf-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.gf-size { display: flex; align-items: center; gap: 4px; }
+.gf-size input.num { width: 44px; text-align: center; }
+.gf-unit { color: var(--muted); }
+.gf-glyphs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; height: 420px; overflow: auto; padding: 8px;
+  border: 1px solid var(--rule); border-radius: 2px; background: var(--grid-bg); align-content: flex-start; }
+.gf-glyph { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.gf-glyph canvas { border: 1px solid var(--cell-border); display: block; }
+.gf-glyph figcaption { font-size: 11px; color: var(--muted); }
+.gf-glyph figcaption span { color: var(--faint); }
+.gf-missing { padding: 24px 12px; color: var(--faint); border: 1px dashed var(--cell-border); }
+.gf-widths { height: 420px; overflow: auto; border: 1px solid var(--rule); border-radius: 2px; }
+.gf-widths .bf-table { width: 100%; }
+.gf-widths td, .gf-widths th { text-align: right; font-variant-numeric: tabular-nums; }
+.gf-widths td:first-child, .gf-widths th:first-child { color: var(--muted); }
+.gf-widths td.gf-off { background: var(--error-bg); color: var(--error-ink); }
+.dialog.histogram { width: min(720px, 92vw); }
+.hg-kinds { width: max-content; margin-bottom: 8px; }
+.hg-chart { display: flex; align-items: flex-end; gap: 2px; height: 220px; overflow-x: auto; padding: 8px 8px 0;
+  border: 1px solid var(--rule); border-radius: 2px; background: var(--canvas); }
+.hg-bar { flex: 0 0 32px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch;
+  padding: 0; border: none; background: none; border-radius: 0; }
+.hg-fill { display: block; background: var(--faint); border-radius: 1px 1px 0 0; }
+.hg-bar:hover .hg-fill { background: var(--muted); }
+.hg-bar.on .hg-fill { background: var(--select); }
+.hg-value { font-size: 10px; color: var(--muted); text-align: center; padding: 2px 0 4px; font-variant-numeric: tabular-nums; }
+.hg-bar.on .hg-value { color: var(--select); }

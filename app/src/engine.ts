@@ -370,6 +370,21 @@ export interface GlyphData {
 
 /** Stem hints as [start, width] in font units: h are horizontal stems (a y range), v vertical ones (an x range).
  * A width of -20 or -21 marks a ghost hint at a top or bottom edge. */
+/** One glyph grid-fitted by FreeType (M20.3): pixel coverage rows (hex, top down) and the fitted outline in pixels. */
+export interface GridFitGlyph {
+  name: string;
+  missing?: boolean;
+  advance?: number;
+  linearAdvance?: number;
+  bitmap?: { left: number; top: number; width: number; rows: string[] };
+  outline?: { points: [number, number, 0 | 1 | 2][] }[];
+}
+export interface HintedWidths {
+  sizes: number[];
+  glyphs: { name: string; widths: { ppem: number; hinted: number; unhinted: number }[] }[];
+}
+export interface Histogram { kind: string; glyphs: number; hintedForCount: number; values: [number, number][]; most: number | null }
+
 /** TrueType instruction tables (M20.2): fpgm and prep as instruction text, null when the font has none. */
 export interface InstrTables {
   fpgm: string | null;
@@ -905,6 +920,12 @@ export const engine = {
   instrTables: (fontId: string) => call<InstrTables>("instr.tables", { fontId }),
   setInstrTables: (fontId: string, change: { fpgm?: string; prep?: string; cvt?: number[]; maxp?: Record<string, number>; remove?: ("fpgm" | "prep" | "cvt")[] }) =>
     call<InstrTables & { history: History }>("instr.setTables", { fontId, ...change }),
+  gridFit: (fontId: string, names: string[], ppem: number, mode: "mono" | "gray" | "none") =>
+    call<{ ppem: number; mode: string; unitsPerEm: number; hinting: "truetype" | "postscript"; glyphs: GridFitGlyph[] }>("hints.gridFit", { fontId, names, ppem, mode }),
+  hintedWidths: (fontId: string, names: string[], mode: "mono" | "gray") =>
+    call<HintedWidths>("hints.hintedWidths", { fontId, names, mode }),
+  histogram: (fontId: string, kind: "hstem" | "vstem" | "blues", names?: string[]) =>
+    call<Histogram>("hints.histogram", names ? { fontId, kind, names } : { fontId, kind }),
   removeInstrTables: (fontId: string) =>
     call<InstrTables & { changed: string[]; history: History }>("instr.removeTables", { fontId }),
   clearInstructions: (fontId: string, names?: string[]) =>

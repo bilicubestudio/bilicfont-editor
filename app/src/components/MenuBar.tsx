@@ -38,8 +38,10 @@ import { useDistortDialog, useInsertTextDialog } from "./DistortDialogs";
 import { buildDuplicates, copiedHere, copyReference, pasteAsComponent, sameGlyphAs, some, useCopiedRefs, useDependents } from "../references";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
-import { autoHint, autoInstruct, clearHints, clearHintsOf, clearInstructions, removeInstructionTables, toggleDontAutohint, useHintReview, useHintsDialog, useOpenHints } from "../hints";
+import { autoHint, autoInstruct, clearHints, clearHintsOf, clearInstructions, hintTargets, removeInstructionTables, toggleDontAutohint, useHintReview, useHintsDialog, useOpenHints } from "../hints";
 import { useInstructions } from "./InstructionsDialog";
+import { useGridFit } from "./GridFitDialog";
+import { useHistogram } from "./HistogramDialog";
 import { GRID_LABELS, GRID_LINES, useGridView } from "../gridView";
 import { useCombinations } from "./CombinationsDialog";
 import { useGuide } from "./GuideDialog";
@@ -440,6 +442,9 @@ export function useMenus(): Menu[] {
         "sep",
         { label: "Show hints", run: toggleHints, checked: hintsOn, disabled: !editorOpen },
         { label: "Hinting values…", run: () => useHintsDialog.getState().show(true), disabled: !hasDoc },
+        // What the hints do at screen sizes (FreeType), and which stems and heights the font uses most.
+        { label: "Grid fit preview…", run: () => { const n = hintTargets(); if (n?.length) useGridFit.getState().show(n.slice(0, 24)); }, disabled: !editorOpen && !hasSelection },
+        { label: "Histogram…", run: () => useHistogram.getState().show(true), disabled: !hasGlyphs },
       ],
     },
     {
