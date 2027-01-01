@@ -132,7 +132,7 @@ def test_sfd_rewrite_renumbers_references_and_kerning():
         "", "StartChar: .notdef", "Encoding: 0 -1 1", "Width: 500", "EndChar",
         "", "StartChar: Agrave", "Encoding: 192 192 2", "Refer: 0 65 N 1 0 0 1 0 0 2", "EndChar",
         "EndChars", "EndSplineFont", ""])
-    sfd, count = to_cid_sfd(text, "Adobe", "Identity", 0, 1000)
+    sfd, count, _ = to_cid_sfd(text, "Adobe", "Identity", 0, 1000)
     assert count == 3
     assert "Encoding: 0 -1 0" in sfd and "Encoding: 1 65 1" in sfd and "Encoding: 2 192 2" in sfd
     assert "Refer: 1 65 N" in sfd  # A moved from 0 to 1

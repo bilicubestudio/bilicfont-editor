@@ -50,6 +50,7 @@ import { useGuide } from "./GuideDialog";
 import { usePrefsDialog } from "../prefs";
 import { useWarnings } from "../warnings";
 import { addSubfont, flattenCid, insertFont, removeSubfont, selectSubfont, useCidDialog, useCidInfo } from "../cid";
+import { startByCMap } from "./CmapDialog";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
   setMarkColor, stepGlyph,
@@ -627,7 +628,9 @@ export function useMenus(): Menu[] {
       title: "CID",
       items: [
         { label: "Convert to CID…", run: () => useCidDialog.getState().show("convert"), disabled: !hasGlyphs || isCid },
+        { label: "Convert by CMap…", run: () => void startByCMap("convert"), disabled: !hasGlyphs || isCid },
         { label: "Flatten", run: flattenCid, disabled: !isCid },
+        { label: "Flatten by CMap…", run: () => void startByCMap("flatten"), disabled: !isCid },
         "sep",
         {
           label: "Subfont",

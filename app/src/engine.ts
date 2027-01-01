@@ -535,6 +535,28 @@ export interface PrivateDict {
   BlueFuzz: number | null;
 }
 
+/** A CMap file (cid.readCMap): which codes map to which CIDs of a character collection. */
+export interface CMapInfo {
+  name: string;
+  registry: string;
+  ordering: string;
+  supplement: number;
+  vertical: boolean;
+  unicode: boolean;
+  codes: number;
+  cids: number;
+  maxCid: number;
+}
+/** How a Convert or Flatten by CMap places the glyphs: those the CMap maps, and those it doesn't (kept). */
+export interface CMapReport {
+  cmap: CMapInfo;
+  mapped: number;
+  unmapped: number;
+  unmappedNames: string[];
+  /** Flatten: the CMap is for another collection than the font's ("Adobe-Japan1"). */
+  rosMismatch?: string;
+}
+
 /** A CID-keyed font's character collection (ROS) and subfonts; isCid false for an ordinary font. */
 export type CidInfo =
   | { isCid: false }
@@ -1012,6 +1034,11 @@ export const engine = {
   cidAddSubfont: (fontId: string) => call<{ cid: CidInfo; history: History }>("cid.addSubfont", { fontId }),
   cidRemoveSubfont: (fontId: string, index: number) => call<{ cid: CidInfo; history: History }>("cid.removeSubfont", { fontId, index }),
   cidFlatten: (fontId: string) => call<{ cid: CidInfo; history: History }>("cid.flatten", { fontId }),
+  cidReadCMap: (path: string) => call<CMapInfo>("cid.readCMap", { path }),
+  cidByCMapPreview: (fontId: string, mode: "convert" | "flatten", path: string) =>
+    call<CMapReport & { dryRun: true }>(mode === "convert" ? "cid.convertByCMap" : "cid.flattenByCMap", { fontId, path, dryRun: true }),
+  cidByCMap: (fontId: string, mode: "convert" | "flatten", path: string) =>
+    call<CMapReport & { cid: CidInfo; history: History }>(mode === "convert" ? "cid.convertByCMap" : "cid.flattenByCMap", { fontId, path }),
   setPalettes: (fontId: string, palettes: string[][]) => call<ColorInfo & { history: History }>("color.setPalettes", { fontId, palettes }),
   removeColor: (fontId: string, index: number) => call<ColorInfo & { history: History }>("color.removeColor", { fontId, index }),
   addColorLayer: (fontId: string, glyph: string, opts: { color?: number | null; copyOutline?: boolean } = {}) =>

@@ -53,6 +53,7 @@ import HistogramDialog from "./components/HistogramDialog";
 import FontInfoDialog, { useFontInfoDialog } from "./components/FontInfoDialog";
 import StyleDialog from "./components/StyleDialog";
 import CidDialog from "./components/CidDialog";
+import CmapDialog from "./components/CmapDialog";
 import GotoDialog from "./components/GotoDialog";
 import FindReplaceDialog from "./components/FindReplaceDialog";
 import SelectByNameDialog from "./components/SelectByNameDialog";
@@ -840,6 +841,7 @@ export default function App() {
       <GuideDialog />
       <StyleDialog />
       <CidDialog />
+      <CmapDialog />
       <GotoDialog />
       <FindReplaceDialog />
       <SelectByNameDialog />

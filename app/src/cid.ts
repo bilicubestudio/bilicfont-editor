@@ -54,6 +54,9 @@ export const convertToCid = (registry: string, ordering: string, supplement: num
 export const setCidInfo = (registry: string, ordering: string, supplement: number) =>
   cidCommand("Changing CID font info", (id) => engine.cidSetInfo(id, registry, ordering, supplement));
 export const flattenCid = () => cidCommand("Flattening", (id) => engine.cidFlatten(id));
+/** CID > Convert by CMap / Flatten by CMap, once the dialog has shown how the glyphs go. */
+export const byCMap = (mode: "convert" | "flatten", path: string) =>
+  cidCommand(mode === "convert" ? "Converting by CMap" : "Flattening by CMap", (id) => engine.cidByCMap(id, mode, path));
 export const addSubfont = () => cidCommand("Adding a subfont", (id) => engine.cidAddSubfont(id));
 export const selectSubfont = (index: number) => cidCommand("Showing a subfont", (id) => engine.cidSelectSubfont(id, index));
 

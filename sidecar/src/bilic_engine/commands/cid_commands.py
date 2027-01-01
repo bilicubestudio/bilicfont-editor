@@ -22,6 +22,7 @@ import tempfile
 from typing import Any
 
 from ..model import ensure_cid_subfonts_safe, save_copy
+from .cmap_file import CMap, read as read_cmap
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -95,9 +96,29 @@ def _renumber_kerns(rest: str, new: dict[int, int]) -> str:
     return "".join(out)
 
 
-def to_cid_sfd(text: str, registry: str, ordering: str, supplement: int, em: int) -> tuple[str, int]:
-    """A font's .sfd text as a CID-keyed one, and its glyph count (CIDs): .notdef becomes CID 0, the other glyphs
-    follow in their order, and components and kerning are renumbered to match."""
+_ALTUNI = re.compile(r"^AltUni2:(.*)$", re.M)
+
+
+def _unicodes(block: str, main: int) -> list[int]:
+    """A glyph's Unicode values in its .sfd block: its own, then its alternates (AltUni2: uni.vs.flag …)."""
+    out = [main] if main >= 0 else []
+    m = _ALTUNI.search(block)
+    if m:
+        for item in m.group(1).split():
+            u = int(item.split(".")[0], 16)
+            if u not in out:
+                out.append(u)
+    return out
+
+
+def to_cid_sfd(text: str, registry: str, ordering: str, supplement: int, em: int,
+               by_unicode: dict[int, int] | None = None) -> tuple[str, int, dict[str, list[str]]]:
+    """A font's .sfd text as a CID-keyed one, its glyph count and how glyphs were placed: .notdef becomes CID 0, and
+    components and kerning are renumbered to match.
+
+    Without `by_unicode` the other glyphs follow in their order. With it (Unicode value -> CID, from a CMap) each glyph
+    takes the CID of its first Unicode value the CMap knows; glyphs it doesn't know, and glyphs whose CID another
+    glyph already has, follow after the highest CID, so nothing is lost."""
     head, sep, rest = text.partition("\nBeginChars: ")
     if not sep:
         raise EngineError("the font has no glyphs to convert", "no_glyphs")
@@ -121,7 +142,30 @@ def to_cid_sfd(text: str, registry: str, ordering: str, supplement: int, em: int
     notdef = names.index(".notdef") if ".notdef" in names else None
     seq = ([notdef] if notdef is not None else []) + [k for k in order if k != notdef]
     base = 0 if notdef is not None else 1  # no .notdef: a blank one is added as CID 0
-    new = {olds[k]: base + i for i, k in enumerate(seq)}
+    placed: dict[str, list[str]] = {"mapped": [], "unmapped": []}
+    if by_unicode is None:
+        new = {olds[k]: base + i for i, k in enumerate(seq)}
+    else:
+        new, taken = {}, {0}
+        later = []
+        for k in seq:
+            if k == notdef:
+                new[olds[k]] = 0
+                continue
+            m = _ENC.search(glyphs[k])
+            cid = next((by_unicode[u] for u in _unicodes(glyphs[k], int(m.group(2))) if u in by_unicode), None)
+            if cid is None or cid in taken:
+                later.append(k)
+                continue
+            new[olds[k]] = cid
+            taken.add(cid)
+            placed["mapped"].append(names[k])
+        nxt = max([*by_unicode.values(), *taken]) + 1
+        for k in later:
+            new[olds[k]] = nxt
+            nxt += 1
+            placed["unmapped"].append(names[k])
+        seq = [k for k in seq if k == notdef] + sorted((k for k in seq if k != notdef), key=lambda k: new[olds[k]])
 
     out = []
     if notdef is None:
@@ -131,7 +175,8 @@ def to_cid_sfd(text: str, registry: str, ordering: str, supplement: int, em: int
         g = _REFER.sub(lambda m: f"Refer: {new[int(m.group(1))]} ", g)
         g = _KERNS.sub(lambda m: m.group(1) + _renumber_kerns(m.group(2), new), g)
         out.append(g if g.endswith("\n") else g + "\n")
-    count = len(seq) + base
+    count = len(seq) + base  # glyphs written
+    slots = max([count, *(c + 1 for c in new.values())])  # CIDs: a CMap leaves gaps
 
     lines = head.split("\n")
     if not lines[0].startswith("SplineFontDB:"):
@@ -140,10 +185,10 @@ def to_cid_sfd(text: str, registry: str, ordering: str, supplement: int, em: int
                                                          "CIDVersion:"))]
     ros = [f"Registry: {registry}", f"Ordering: {ordering}", f"Supplement: {supplement}", "CIDVersion: 1"]
     sfd = "\n".join(
-        [lines[0], *keep, *ros, f"BeginSubFonts: 1 {count}", *keep, "Encoding: Custom",
-         f"BeginChars: {count} -1", lead.rstrip("\n"), "".join(out).rstrip("\n"),
+        [lines[0], *keep, *ros, f"BeginSubFonts: 1 {slots}", *keep, "Encoding: Custom",
+         f"BeginChars: {slots} -1", lead.rstrip("\n"), "".join(out).rstrip("\n"),
          "EndChars", "EndSubSplineFont", "EndSubFonts", "EndSplineFont", ""])
-    return sfd, count
+    return sfd, count, placed
 
 
 # -- history: swapping the whole font -----------------------------------------------------
@@ -217,7 +262,7 @@ def cid_convert(session: Session, fontId: str, registry: str = "Adobe", ordering
         before.save(src)  # as autosave does: the app saves to entry.save_path, not the file FontForge remembers
         with open(src, encoding="utf-8", errors="surrogateescape") as fh:
             text = fh.read()
-        sfd, count = to_cid_sfd(text, registry, ordering, supplement, int(before.em))
+        sfd, count, _ = to_cid_sfd(text, registry, ordering, supplement, int(before.em))
         dst = os.path.join(d, "cid.sfd")
         with open(dst, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as fh:
             fh.write(sfd)
@@ -327,3 +372,122 @@ def cid_flatten(session: Session, fontId: str) -> dict[str, Any]:
                           "flatten_failed", {"expected": expected, "kept": got})
     _swap(session, entry, "Flatten CID font", before, after)
     return _result(entry)
+
+
+# -- by CMap (M20.6) -------------------------------------------------------------------------
+# FontForge's own cidConvertByCmap and cidFlattenByCMap are not used: a CMap file they cannot parse crashes the
+# engine, Convert matches glyphs by their place in the font's encoding (so a font in any other order loses every
+# glyph but .notdef), and Flatten gives the glyphs it cannot map the code of another glyph. The CMap is read and
+# checked here (cmap_file), and glyphs are matched by their Unicode values.
+
+SAMPLE = 12  # glyph names listed in a result
+
+
+def _unicode_cmap(path: str) -> CMap:
+    cm = read_cmap(path)
+    if cm.unicode is None:
+        raise EngineError(f"{cm.name} maps a legacy encoding, not Unicode: pick a Unicode CMap (its name starts with "
+                          "Uni, like UniJIS-UTF32-H)", "not_unicode_cmap", cm.info())
+    return cm
+
+
+@command("cid.readCMap", "Read a CMap file (like UniJIS-UTF32-H from Adobe's cmap-resources): its name, ROS, "
+         "whether it is vertical and Unicode, and how many codes and CIDs it maps", path=Param(str))
+def cid_read_cmap(session: Session, path: str) -> dict[str, Any]:
+    return read_cmap(path).info()
+
+
+@command(
+    "cid.convertByCMap", "Convert the font to a CID-keyed font ordered by a Unicode CMap: each glyph takes the CID "
+    "its Unicode value maps to, and the font takes the CMap's ROS. Glyphs the CMap doesn't map are kept after the "
+    "last CID. dryRun reports the placing without changing the font", mutates=True,
+    fontId=Param(str), path=Param(str), dryRun=Param(bool, False),
+)
+def cid_convert_by_cmap(session: Session, fontId: str, path: str, dryRun: bool = False) -> dict[str, Any]:
+    entry = session.get(fontId)
+    before = entry.font
+    if before.is_cid:
+        raise EngineError("the font is already CID-keyed", "already_cid")
+    cm = _unicode_cmap(path)
+    registry, ordering, supplement = _check_ros(cm.registry or "Adobe", cm.ordering or "Identity", cm.supplement)
+    expected = _glyph_count(before)
+    if expected == 0:
+        raise EngineError("the font has no glyphs to convert", "no_glyphs")
+    with tempfile.TemporaryDirectory(prefix="bilic-cid-") as d:
+        src = os.path.join(d, "font.sfd")
+        before.save(src)
+        with open(src, encoding="utf-8", errors="surrogateescape") as fh:
+            text = fh.read()
+        sfd, count, placed = to_cid_sfd(text, registry, ordering, supplement, int(before.em), cm.by_unicode())
+        report = {"cmap": cm.info(), "mapped": len(placed["mapped"]), "unmapped": len(placed["unmapped"]),
+                  "unmappedNames": placed["unmapped"][:SAMPLE]}
+        if dryRun:
+            return {"dryRun": True, **report}
+        dst = os.path.join(d, "cid.sfd")
+        with open(dst, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as fh:
+            fh.write(sfd)
+        after = session.fontforge.open(dst)
+    got = _glyph_count(after) if after.is_cid else -1
+    if got != count or count < expected:
+        session.close_font(after)
+        raise EngineError(f"converting kept {max(got, 0)} of {expected} glyphs, so the font was left as it was",
+                          "convert_failed", {"expected": expected, "kept": got})
+    _swap(session, entry, "Convert to CID by CMap", before, after)
+    return {**_result(entry), **report}
+
+
+def _cids_by_name(font) -> dict[str, int]:
+    """Each glyph's CID (its place in its subfont) by glyph name, over every subfont."""
+    current = font.cidsubfont
+    out: dict[str, int] = {}
+    try:
+        for i in range(font.cidsubfontcnt):
+            font.cidsubfont = i
+            for g in font.glyphs():
+                out[g.glyphname] = g.encoding
+    finally:
+        font.cidsubfont = current
+    return out
+
+
+@command(
+    "cid.flattenByCMap", "Turn a CID-keyed font into an ordinary font and give each glyph the Unicode values a "
+    "Unicode CMap maps to its CID (the first as its code, others as alternates). Glyphs the CMap doesn't map keep "
+    "what they had. Use a horizontal (-H) CMap: a vertical one gives the codes to the vertical forms. dryRun reports "
+    "without changing the font", mutates=True, fontId=Param(str), path=Param(str), dryRun=Param(bool, False),
+)
+def cid_flatten_by_cmap(session: Session, fontId: str, path: str, dryRun: bool = False) -> dict[str, Any]:
+    entry = session.get(fontId)
+    if not entry.font.is_cid:
+        raise EngineError("the font is not CID-keyed", "not_cid")
+    cm = _unicode_cmap(path)
+    by_cid = cm.by_cid()
+    names = _cids_by_name(entry.font)
+    mapped = sorted((n for n, c in names.items() if c in by_cid and c != 0), key=lambda n: names[n])
+    unmapped = sorted((n for n, c in names.items() if c not in by_cid and c != 0), key=lambda n: names[n])
+    report = {"cmap": cm.info(), "mapped": len(mapped), "unmapped": len(unmapped),
+              "unmappedNames": unmapped[:SAMPLE]}
+    if cm.registry and (cm.registry, cm.ordering) != (entry.font.cidregistry, entry.font.cidordering):
+        report["rosMismatch"] = f"{cm.registry}-{cm.ordering}"
+    if dryRun:
+        return {"dryRun": True, **report}
+    expected = _glyph_count(entry.font)
+    before = entry.font
+    after = _copy(session, entry)
+    after.cidFlatten()
+    got = _glyph_count(after)
+    if after.is_cid or got < expected:
+        session.close_font(after)
+        raise EngineError(f"flattening kept {got} of {expected} glyphs, so the font was left as it was",
+                          "flatten_failed", {"expected": expected, "kept": got})
+    wide = False
+    for g in after.glyphs():
+        codes = by_cid.get(names.get(g.glyphname, -1))
+        if not codes or g.glyphname == ".notdef":
+            continue
+        g.unicode = codes[0]
+        g.altuni = tuple((u, -1, 0) for u in codes[1:]) or None
+        wide = wide or max(codes) > 0xFFFF
+    after.encoding = "UnicodeFull" if wide else "UnicodeBmp"
+    _swap(session, entry, "Flatten CID font by CMap", before, after)
+    return {**_result(entry), **report}

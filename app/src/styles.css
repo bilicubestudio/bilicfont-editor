@@ -1220,6 +1220,13 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .hint-values .field input { min-width: 0; }
 .dialog-buttons button.left { margin-right: auto; }
 .dialog.cid-dialog { width: 400px; }
+.dialog.cmap-dialog { width: 440px; }
+.cmap-file { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cmap-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--canvas); }
+.cmap-file button { border-color: var(--rule); background: var(--canvas); padding: 4px 12px; }
+.cmap-line { margin: 8px 0 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cmap-plan { margin-top: 10px; min-height: 60px; }
+.cmap-plan p { margin: 0 0 6px; }
 .cid-ros { display: grid; grid-template-columns: 1fr 1fr 80px; gap: 8px; }
 .cid-ros .field { margin: 0; min-width: 0; }
 .cid-ros .field input { min-width: 0; }
