@@ -642,9 +642,9 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .rename-fields .find-row input:not([type]) { width: 120px; }
 /* Export: how colour glyphs go in. */
 .export-color { margin: 4px 0 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
-.export-color .field-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.export-color .field-row span { flex: 0 0 auto; }
-.export-color .field-row select { flex: 1 1 auto; min-width: 0; }
+.export-color .field-row, .dialog > .field-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.export-color .field-row span, .dialog > .field-row span { flex: 0 0 auto; }
+.export-color .field-row select, .dialog > .field-row select { flex: 1 1 auto; min-width: 0; }
 .export-color .hint { margin: 0; color: var(--muted); }
 .dialog p.hint { color: var(--muted); }
 /* A part of the app that failed to draw: a plain message in its place, the rest keeps working. */
@@ -1415,3 +1415,7 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .check-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid var(--hair); }
 .check-foot > span { flex: 1 1 auto; }
 .check-foot button { border-color: var(--rule); background: var(--bar); }
+/* Export dialog (M17.11): extra tables fold open under a link; errors that break the font are listed. */
+.export-tables { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 4px 0; }
+.export-errors ul { margin: 2px 0 6px; padding-left: 18px; max-height: 110px; overflow: auto; color: var(--ink); user-select: text; }
+.export-errors li { margin: 2px 0; }

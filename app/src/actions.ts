@@ -1,5 +1,6 @@
 // File-level actions shared by the toolbar, keyboard shortcuts and menus.
 
+import type { ExportOptions } from "./exportOptions";
 import { selectionAfterAdding } from "./gridSelection";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 import { useFamily } from "./family";
@@ -144,7 +145,7 @@ export const EXPORT_FORMATS = [
   { ext: "ufo", label: "UFO (.ufo)", hint: "Other font editors" },
 ] as const;
 
-export async function exportAs(ext: string, opts: { autohint: boolean; round: boolean; colorFormat?: ColorFormat; svgGlyphs?: boolean }) {
+export async function exportAs(ext: string, opts: { autohint: boolean; round: boolean; colorFormat?: ColorFormat; svgGlyphs?: boolean } & Partial<ExportOptions>) {
   const doc = active();
   if (!doc) return null;
   const format = EXPORT_FORMATS.find((f) => f.ext === ext);

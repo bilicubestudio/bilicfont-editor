@@ -9,6 +9,7 @@ from typing import Any
 from .. import __version__, bfp
 from ..model import font_to_dict, glyph_summary, is_skeleton
 from ..nesting import ring_inside
+from . import export_options
 from .color_export import COLOR_FORMATS, COLR_VERSIONS, add_color_tables
 from .fontinfo_extra import apply_os2_ranges
 from .registry import REGISTRY, EngineError, Param, command
@@ -213,10 +214,17 @@ def font_save(session: Session, fontId: str, path: str | None = None) -> dict[st
     colorFormat=Param(str, False, "colour glyphs (OTF, TTF, WOFF, WOFF2): auto (default: COLR version 1 when a layer "
                       "has a gradient, else version 0), colr0, colr1 or none"),
     svgGlyphs=Param(bool, False, "also add SVG-in-OpenType colour glyphs built from the same layers; default false"),
+    glyphNames=Param(str, False, "keep (default) the font's glyph names, or production: Adobe Glyph List names and "
+                     "uniXXXX for the rest (the font keeps its own names)"),
+    dsig=Param(bool, False, "add a dummy DSIG table; default false"),
+    oldKern=Param(bool, False, "also write an old-style kern table from the GPOS kerning; default false"),
+    shortPost=Param(bool, False, "leave glyph names out of the post table (smaller TrueType); default false"),
+    omitFFTM=Param(bool, False, "leave out the FFTM table FontForge adds; default false"),
 )
 def font_export(session: Session, fontId: str, path: str, autohint: bool = False,
                 round: bool = True, correctDirection: bool = True, colorFormat: str = "auto",
-                svgGlyphs: bool = False) -> dict[str, Any]:
+                svgGlyphs: bool = False, glyphNames: str = "keep", dsig: bool = False, oldKern: bool = False,
+                shortPost: bool = False, omitFFTM: bool = False) -> dict[str, Any]:
     # FontForge's 'no-hints' flag writes unreadable fonts (20251009), so hints already in
     # the font are always written; autohint replaces them with fresh ones.
     entry = session.get(fontId)
@@ -226,15 +234,14 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
         raise EngineError(f"unsupported export format '{ext}'", "invalid_params", {"formats": sorted(EXPORT_FORMATS)})
     if colorFormat not in COLR_VERSIONS:
         raise EngineError(f"colorFormat is one of {', '.join(COLR_VERSIONS)}", "invalid_params")
+    namelist = export_options.namelist_for(glyphNames)
     if autohint and ext not in (".ufo", ".svg"):
         font.selection.all()
         font.autoHint()
         if font.is_quadratic or ext == ".ttf":
             font.autoInstr()
         font.selection.none()
-    flags = ["opentype"]
-    if round:
-        flags.append("round")
+    flags = export_options.flags_for(round, dsig, oldKern, shortPost, omitFFTM)
     # Stroke skeletons not yet expanded are left out of the exported font, and with correctDirection every contour is
     # turned the way its nesting asks; the glyphs are put back as they were afterwards, so the font itself is unchanged.
     held = _hold_skeletons(session.fontforge, font)
@@ -245,7 +252,10 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
                 held.setdefault(g.glyphname, g.foreground.dup())
                 g.foreground = _orient_by_nesting(session.fontforge, g.foreground)
     try:
-        font.generate(path, flags=tuple(flags))
+        if namelist and ext not in (".ufo", ".svg"):
+            font.generate(path, flags=flags, namelist=namelist)
+        else:
+            font.generate(path, flags=flags)
     except OSError as exc:
         raise EngineError(f"could not export {path}: {exc}", "export_failed", {"path": path}) from exc
     finally:
@@ -261,6 +271,8 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
     # Custom OS/2 Unicode ranges and code pages (Font Info): FontForge always works its own out, so they go in now.
     if ext in (".otf", ".ttf", ".woff", ".woff2"):
         apply_os2_ranges(font, path)
+    if ext == ".woff2":
+        export_options.woff2_metadata(font, path)
     session.emit("font.exported", fontId=entry.id, path=path)
     return {
         "fontId": entry.id, "path": path, "format": ext[1:],

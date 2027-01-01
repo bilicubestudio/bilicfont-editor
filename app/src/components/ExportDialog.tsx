@@ -3,6 +3,7 @@ import { EXPORT_FORMATS, exportAs } from "../actions";
 import { engine, type ColorExport, type ColorFormat } from "../engine";
 import { useApp } from "../store";
 import { useColorInfo } from "../colorView";
+import { TABLES, issueText, optionsFor, storeOptions, storedOptions, takesOptions, type ExportCheck, type ExportOptions } from "../exportOptions";
 
 export default function ExportDialog() {
   const open = useApp((s) => s.exportOpen);
@@ -15,7 +16,9 @@ export default function ExportDialog() {
   const [colorFormat, setColorFormat] = useState<ColorFormat>(() => (localStorage.getItem("bilicfont.colorFormat") as ColorFormat) ?? "auto");
   const [svgGlyphs, setSvgGlyphs] = useState(() => localStorage.getItem("bilicfont.svgGlyphs") === "1");
   const info = useColorInfo((s) => (doc ? s.byFont[doc.summary.id] : undefined));
-  const [problems, setProblems] = useState<number | null>(null);
+  const [opts, setOpts] = useState<ExportOptions>(storedOptions);
+  const [showTables, setShowTables] = useState(false);
+  const [check, setCheck] = useState<ExportCheck | null>(null);
   const [result, setResult] = useState<{ path: string; size: number | null; skipped: string[]; color: ColorExport | null } | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -24,13 +27,21 @@ export default function ExportDialog() {
     if (!d) return;
     if (open && !d.open) {
       setResult(null);
-      setProblems(null);
       d.showModal();
       if (doc) useColorInfo.getState().load(doc.summary.id);
-      if (doc) engine.validate(doc.summary.id).then((r) => setProblems(r.glyphs.length)).catch(() => setProblems(null));
     }
     if (!open && d.open) d.close();
   }, [open, doc]);
+
+  // The check before exporting runs again when the glyph names choice changes (production names are always valid).
+  const fontId = doc?.summary.id;
+  useEffect(() => {
+    if (!open || !fontId) return;
+    setCheck(null);
+    let live = true;
+    engine.exportCheck(fontId, opts.glyphNames).then((r) => live && setCheck(r)).catch(() => {});
+    return () => { live = false; };
+  }, [open, fontId, opts.glyphNames]);
 
   if (!doc) return null;
   const hintable = format !== "ufo";
@@ -38,12 +49,18 @@ export default function ExportDialog() {
   const colorable = !["ufo", "svg"].includes(format);
   const hasColor = (info?.colorGlyphs.length ?? 0) > 0;
   const graded = info ? Object.values(info.layers).some((s) => s.some((l) => l.paint)) : false;
+  const optionable = takesOptions(format);
+  const tablesOn = TABLES.filter((t) => opts[t.key]).length;
+  const errors = check?.errors ?? [];
+  const warned = (check?.warningGlyphs ?? 0) + (check?.fontWarnings ?? 0);
+  const review = () => { setOpen(false); setView("validation"); };
 
   const go = async () => {
     localStorage.setItem("bilicfont.exportFormat", format);
     localStorage.setItem("bilicfont.colorFormat", colorFormat);
     localStorage.setItem("bilicfont.svgGlyphs", svgGlyphs ? "1" : "0");
-    const r = await exportAs(format, { autohint: hintable && autohint, round, colorFormat, svgGlyphs });
+    storeOptions(opts);
+    const r = await exportAs(format, { autohint: hintable && autohint, round, colorFormat, svgGlyphs, ...optionsFor(format, opts) });
     if (r) setResult({ path: r.path, size: r.size, skipped: r.skippedSkeletons ?? [], color: r.color ?? null });
   };
 
@@ -120,15 +137,50 @@ export default function ExportDialog() {
               {!colorable ? <p className="hint">This format carries no colour; the glyphs export as plain outlines.</p> : null}
             </div>
           ) : null}
-          {problems ? (
-            <p className="dialog-warning">
-              {problems} glyph{problems === 1 ? " has" : "s have"} outline problems.{" "}
-              <button className="link" onClick={() => { setOpen(false); setView("validation"); }}>Review them</button>
-            </p>
+          <label className="field-row">
+            <span>Glyph names</span>
+            <select value={opts.glyphNames} disabled={!optionable} onChange={(e) => setOpts({ ...opts, glyphNames: e.target.value as ExportOptions["glyphNames"] })}>
+              <option value="keep">Keep the font's names</option>
+              <option value="production">Production names (AGL, uniXXXX for the rest)</option>
+            </select>
+          </label>
+          {optionable ? (
+          <div className="export-tables">
+            <button className="link" onClick={() => setShowTables(!showTables)} aria-expanded={showTables}>
+              {showTables ? "Hide extra tables" : `Extra tables${tablesOn ? ` (${tablesOn} on)` : ""}`}
+            </button>
+            {showTables
+              ? TABLES.map((t) => (
+                  <label key={t.key} className="bar-check">
+                    <input type="checkbox" checked={opts[t.key]} onChange={(e) => setOpts({ ...opts, [t.key]: e.target.checked })} />
+                    {t.label}
+                  </label>
+                ))
+              : null}
+          </div>
           ) : null}
+          {format === "woff" || format === "woff2" ? <p className="hint">WOFF metadata and version come from Font info, WOFF tab.</p> : null}
+          {check === null ? (
+            <p className="hint">Checking the font…</p>
+          ) : errors.length ? (
+            <div className="export-errors" role="alert">
+              <p className="dialog-warning">
+                {errors.length === 1 ? "1 problem" : `${errors.length} problems`} will break the exported font.{" "}
+                <button className="link" onClick={review}>Review them</button>
+              </p>
+              <ul>{errors.map((e) => <li key={e.code}>{issueText(e)}</li>)}</ul>
+            </div>
+          ) : warned ? (
+            <p className="hint">
+              No problems that break the font; {warned === 1 ? "1 smaller issue" : `${warned} smaller issues`} to look at.{" "}
+              <button className="link" onClick={review}>Review them</button>
+            </p>
+          ) : (
+            <p className="hint">No problems found.</p>
+          )}
           <div className="dialog-buttons">
-            <button onClick={() => setOpen(false)}>Cancel</button>
-            <button className="default" onClick={go} autoFocus>Export…</button>
+            <button onClick={() => setOpen(false)} autoFocus={errors.length > 0}>Cancel</button>
+            <button className="default" onClick={go} autoFocus={!errors.length}>{errors.length ? "Export anyway…" : "Export…"}</button>
           </div>
         </>
       )}

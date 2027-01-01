@@ -4,6 +4,7 @@ import type { CompositeReport } from "./composites";
 import type { RenamedGlyph } from "./renamedGlyphs";
 import type { Changes as GlyphInfoChanges, GlyphInfo } from "./glyphInfoForm";
 import type { ProblemCheck } from "./problemChecks";
+import type { ExportCheck, ExportOptions } from "./exportOptions";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -763,7 +764,8 @@ export const engine = {
   setInfo: (fontId: string, fields: { familyName?: string; fontName?: string; fullName?: string; weight?: string }) =>
     call<FontSummary>("font.setInfo", { fontId, ...fields }),
   save: (fontId: string, path?: string) => call<FontSummary>("font.save", { fontId, path }),
-  exportFont: (fontId: string, path: string, opts: { autohint?: boolean; round?: boolean; colorFormat?: ColorFormat; svgGlyphs?: boolean } = {}) =>
+  exportCheck: (fontId: string, glyphNames: string = "keep") => call<ExportCheck>("font.exportCheck", { fontId, glyphNames }),
+  exportFont: (fontId: string, path: string, opts: { autohint?: boolean; round?: boolean; colorFormat?: ColorFormat; svgGlyphs?: boolean } & Partial<ExportOptions> = {}) =>
     call<{ fontId: string; path: string; format: string; size: number | null; skippedSkeletons?: string[]; color?: ColorExport | null }>("font.export", { fontId, path, ...opts }),
   setMetrics: (fontId: string, change: MetricsChange) => call<FontSummary>("font.setMetrics", { fontId, ...change }),
   setSidebearings: (fontId: string, name: string, side: { left?: number; right?: number }) =>
