@@ -1452,6 +1452,20 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .dialog.simplify-dialog { width: 420px; }
 /* Copy layer / Compare layers (M18.6): each differing glyph a link with why beside it. */
 .dialog.layer-tools-dialog { width: 440px; }
+.dialog.between-fonts-dialog { width: 520px; }
+.bf-check { margin: 0 0 8px; }
+.bf-here { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-other { display: flex; gap: 6px; min-width: 0; }
+.bf-other select { flex: 1 1 auto; min-width: 0; }
+.bf-other button { flex: none; white-space: nowrap; border-color: var(--rule); background: var(--bar); }
+.bf-results .lt-results { max-height: none; overflow: visible; }
+.bf-results { max-height: 44vh; overflow: auto; margin: 4px 0 6px; padding-right: 4px; }
+.bf-results section { margin-top: 10px; }
+.bf-results h3 { font-size: 12px; font-weight: 600; margin: 0 0 4px; }
+.bf-table { width: 100%; border-collapse: collapse; }
+.bf-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 0 8px 3px 0; border-bottom: 1px solid var(--hair); }
+.bf-table td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--hair); }
+.dialog p.bf-names { margin: 0 0 4px; overflow-wrap: anywhere; user-select: text; }
 .lt-results { list-style: none; margin: 0 0 6px; padding: 0; max-height: 240px; overflow: auto; }
 .lt-results li { display: flex; gap: 12px; align-items: baseline; padding: 2px 0; }
 .lt-results li > button { flex: 0 0 96px; text-align: left; overflow: hidden; text-overflow: ellipsis; }

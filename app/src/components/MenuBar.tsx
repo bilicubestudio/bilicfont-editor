@@ -10,6 +10,7 @@ import { label, type ActionId } from "../editor/keymap";
 import { GLYPH_CLEANUPS, PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
 import { useSimplifyDialog } from "./SimplifyDialog";
 import { clearBackground, useLayerTools } from "./LayerToolsDialog";
+import { useBetweenFonts } from "./BetweenFontsDialog";
 import { glyphsCleanup } from "../contourTools";
 import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
@@ -281,6 +282,10 @@ export function useMenus(): Menu[] {
         { label: "Glyph info…", shortcut: "Ctrl+I", run: () => openGlyphInfo(), disabled: !glyphTarget },
         { label: "Find problems…", run: () => useApp.getState().setView("validation"), disabled: !hasDoc },
         { label: `Compare layers${layerScope}…`, run: () => useLayerTools.getState().open("compare", layerGlyphs), disabled: !hasGlyphs },
+        "sep",
+        { label: "Merge fonts…", run: () => useBetweenFonts.getState().open("merge", useApp.getState().activeId), disabled: !hasDoc },
+        { label: "Compare fonts…", run: () => useBetweenFonts.getState().open("compare", useApp.getState().activeId), disabled: !hasDoc },
+        { label: "Interpolate fonts…", run: () => useBetweenFonts.getState().open("interpolate", useApp.getState().activeId), disabled: !hasDoc },
         "sep",
         {
           label: "Transformations",

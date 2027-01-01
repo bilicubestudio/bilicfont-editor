@@ -20,7 +20,7 @@ MAX_RESULT_TEXT = 60_000
 
 READ = [
     "font.info", "glyph.get", "designkit.get", "designkit.parts", "qa.report", "qa.measureGlyph",
-    "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate", "font.problemChecks", "font.exportCheck", "glyph.dependents", "glyphs.compareLayers",
+    "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate", "font.problemChecks", "font.exportCheck", "glyph.dependents", "glyphs.compareLayers", "font.compare",
     "color.info", "fontInfo.get", "glyph.find", "glyph.select",
 ]
 DESIGN = READ + [
@@ -40,7 +40,7 @@ DESIGN = READ + [
     "glyphInfo.set",
     "glyph.replaceShapes", "glyph.replaceWithReference",
     "glyph.massRename", "glyph.applyNamelist", "glyph.detachUnicode",
-    "font.addLayer", "font.removeLayer", "font.removeLookups",
+    "font.addLayer", "font.removeLayer", "font.removeLookups", "font.merge", "font.interpolate",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

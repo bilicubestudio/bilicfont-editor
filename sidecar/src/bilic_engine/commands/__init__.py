@@ -41,5 +41,6 @@ from . import transform_commands as _transform_commands  # noqa: F401,E402
 from . import reference_commands as _reference_commands  # noqa: F401,E402
 from . import contour_order as _contour_order  # noqa: F401,E402
 from . import layer_tools as _layer_tools  # noqa: F401,E402
+from . import font_merge as _font_merge  # noqa: F401,E402
 
 __all__ = ["REGISTRY", "Command", "EngineError", "Registry", "Session", "command"]

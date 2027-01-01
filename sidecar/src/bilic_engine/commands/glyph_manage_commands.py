@@ -61,9 +61,26 @@ def _record(session: Session, entry: OpenFont, label: str, glyphs: list[str], un
 
 
 def _new_glyph(font, name: str, unicode: int | None, width: float):
-    glyph = font.createChar(unicode if unicode is not None else -1, name)
-    glyph.width = width
+    if unicode is None and _owner_of_name(font, name):
+        # Asked for a glyph named B with no Unicode value, FontForge hands back the glyph that has U+0042 and
+        # renames it. Make the glyph under a name of its own, then give it its name, without a Unicode value.
+        glyph = font.createChar(-1, "__bilic_new_glyph")
+        glyph.glyphname = name
+        glyph.unicode = -1
+    else:
+        glyph = font.createChar(unicode if unicode is not None else -1, name)
+    glyph.width = int(round(width))  # FontForge takes whole units only
     return glyph
+
+
+def _owner_of_name(font, name: str) -> str | None:
+    """Another glyph holding the Unicode value FontForge reads from this name (B → U+0042), if any."""
+    from ..ffloader import load_fontforge
+
+    value = load_fontforge().unicodeFromName(name)
+    if value < 0:
+        return None
+    return next((g.glyphname for g in font.glyphs() if g.unicode == value and g.glyphname != name), None)
 
 
 @command(

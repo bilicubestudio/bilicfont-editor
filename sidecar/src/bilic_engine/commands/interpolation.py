@@ -263,14 +263,32 @@ def family_preview(session: Session, familyId: str, text: str, location: dict | 
 
 # -- static instances -------------------------------------------------------------------
 
+class PairInterpolator(Interpolator):
+    """Two fonts that are not a family (Element > Interpolate fonts): the first one is the default."""
+
+    def __init__(self, a, b):  # noqa: super().__init__ needs a family; only the fonts are used here
+        self.fonts = [a, b]
+        self.default = a
+        self._kerners = None
+
+
 def build_instance(session: Session, fam: Family, location: dict[str, float], style: str):
     """A FontForge font at this location: a copy of the default master with every compatible glyph, width,
     anchor and kerning value interpolated. Returns (font, glyphs kept from the default master)."""
     ip = Interpolator(session, fam)
-    w = ip.weights(location)
+    font, skipped = interpolated_font(session, ip, ip.weights(location))
+    _name_font(font, fam.family_name, style, fam, location)
+    return font, skipped
+
+
+def interpolated_font(session: Session, ip: Interpolator, w: list[float]):
+    """A copy of ip's default font with every compatible glyph, width, anchor and kerning value mixed by the
+    weights w. Returns (font, glyphs kept from the default font)."""
+    from ..model import save_copy
+
     tmpdir = tempfile.mkdtemp(prefix="bilic-instance-")
     src = os.path.join(tmpdir, "default.sfd")
-    ip.default.save(src)
+    save_copy(ip.default, src)  # a plain save would link the default font to this temporary file
     copy = os.path.join(tmpdir, "instance.sfd")
     shutil.copyfile(src, copy)
     font = session.fontforge.open(copy)
@@ -305,7 +323,6 @@ def build_instance(session: Session, fam: Family, location: dict[str, float], st
     _interpolate_kerning(font, ip, w)
     for attr in ("os2_xheight", "os2_capheight"):
         setattr(font, attr, int(round(mix(w, [getattr(f, attr) for f in ip.fonts]))))
-    _name_font(font, fam.family_name, style, fam, location)
     return font, skipped
 
 
@@ -331,18 +348,11 @@ def _interpolate_kerning(font, ip: Interpolator, w: list[float]) -> None:
             pairs = _pairs_of(g, sub)
             if not pairs:
                 continue
-            new = {}
-            for right, value in pairs.items():
-                vals = []
-                for f in ip.fonts:
-                    v = 0
-                    if g.glyphname in f:
-                        try:
-                            v = _pairs_of(f[g.glyphname], sub).get(right, 0)
-                        except (OSError, EnvironmentError, TypeError):
-                            v = 0
-                    vals.append(v)
-                new[right] = int(round(mix(w, vals)))
+            # Each font's value for the pair as a shaper finds it: the fonts may keep their pairs in subtables with
+            # other names (or have none at all).
+            if ip._kerners is None:
+                ip._kerners = [Kerner(f) for f in ip.fonts]
+            new = {right: int(round(mix(w, [k.value(g.glyphname, right) for k in ip._kerners]))) for right in pairs}
             _write_pairs(g, sub, new)
 
 

@@ -376,6 +376,24 @@ export interface MarkClass { name: string; glyphs: string[] }
 /** Bit numbers: Unicode ranges 0–127, code pages 0–63. */
 export interface Os2Ranges { unicode: number[]; codePages: number[] }
 export interface FontLayer { name: string; background: boolean; builtIn: boolean }
+/** Element > Merge fonts. */
+export interface MergeResult {
+  added: string[]; replaced: string[]; kept: string[]; unicodeDropped: string[]; kerningPairs: number; scaled: boolean;
+  history: History;
+}
+/** Element > Compare fonts: lists stop at 500 entries, counts are complete. */
+export interface CompareResult {
+  onlyHere: string[]; onlyThere: string[]; differ: { name: string; what: string[] }[];
+  counts: { onlyHere: number; onlyThere: number; differ: number; same: number };
+  info: { field: string; here: unknown; there: unknown }[];
+  scaled: boolean;
+  kerning?: {
+    onlyHere: { left: string; right: string; here: number }[];
+    onlyThere: { left: string; right: string; there: number }[];
+    differ: { left: string; right: string; here: number; there: number }[];
+    counts: { onlyHere: number; onlyThere: number; differ: number; same: number };
+  };
+}
 export type FontInfoChanges = Partial<Omit<FontInfo, "created" | "isQuadratic" | "nameIds" | "derivedNameIds" | "languages"
   | "autoOs2Ranges" | "unicodeRangeNames" | "codePageNames" | "gaspFlags" | "styleSetTags" | "layers">>;
 
@@ -912,6 +930,14 @@ export const engine = {
     call<{ left: string; right: string; value: number; history: History }>("kerning.set", { fontId, left, right, value }),
   preview: (fontId: string, text: string, kerning = true) => call<Preview>("font.preview", { fontId, text, kerning }),
   features: (fontId: string) => call<{ lookups: Lookup[] }>("font.features", { fontId }),
+  /** Element > Merge fonts: glyphs of another open font come into this one; one undo step. */
+  mergeFonts: (fontId: string, sourceId: string, replace: boolean, kerning: boolean) =>
+    call<MergeResult>("font.merge", { fontId, sourceId, replace, kerning }),
+  compareFonts: (fontId: string, otherId: string, tolerance: number) =>
+    call<CompareResult>("font.compare", { fontId, otherId, tolerance }),
+  /** Element > Interpolate fonts: a new unsaved font between (or beyond) two fonts. */
+  interpolateFonts: (fontId: string, otherId: string, amount: number, style?: string) =>
+    call<{ font: FontSummary; skipped: string[] }>("font.interpolate", { fontId, otherId, amount, ...(style ? { style } : {}) }),
   /** Font Info → Lookups: remove lookups; one undo step. */
   removeLookups: (fontId: string, names: string[]) => call<{ lookups: Lookup[]; history: History }>("font.removeLookups", { fontId, names }),
   /** Font Info → Layers. */
