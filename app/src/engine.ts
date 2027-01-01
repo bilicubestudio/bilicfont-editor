@@ -680,6 +680,12 @@ export const engine = {
   glyphs: (fontId: string, names?: string[], outlines = true) =>
     call<GlyphGrid>("font.glyphs", { fontId, names, ...(outlines ? {} : { outlines: false }) }),
   layers: (fontId: string) => call<LayerInfo[]>("font.layers", { fontId }),
+  copyLayer: (fontId: string, source: string, target: string, glyphs: string[] | undefined, mode: "replace" | "add") =>
+    call<{ changed: string[]; history: History }>("glyphs.copyLayer", { fontId, source, target, mode, ...(glyphs ? { glyphs } : {}) }),
+  clearLayer: (fontId: string, layer: string, glyphs: string[] | undefined) =>
+    call<{ changed: string[]; history: History }>("glyphs.clearLayer", { fontId, layer, ...(glyphs ? { glyphs } : {}) }),
+  compareLayers: (fontId: string, a: string, b: string, glyphs: string[] | undefined, tolerance: number) =>
+    call<{ differ: { glyph: string; why: string }[]; same: number; compared: number }>("glyphs.compareLayers", { fontId, a, b, tolerance, ...(glyphs ? { glyphs } : {}) }),
   glyph: (fontId: string, name: string, layer?: string) => call<GlyphData>("glyph.get", { fontId, name, layer }),
   setOutline: (fontId: string, name: string, contours: Contour[], opts: { layer?: string; width?: number; label?: string } = {}) =>
     call<GlyphData>("glyph.setOutline", { fontId, name, contours, ...opts }),

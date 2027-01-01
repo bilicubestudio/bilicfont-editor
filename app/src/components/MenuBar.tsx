@@ -9,6 +9,7 @@ import { useUpdater } from "../updater";
 import { label, type ActionId } from "../editor/keymap";
 import { GLYPH_CLEANUPS, PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
 import { useSimplifyDialog } from "./SimplifyDialog";
+import { clearBackground, useLayerTools } from "./LayerToolsDialog";
 import { glyphsCleanup } from "../contourTools";
 import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
@@ -127,6 +128,9 @@ export function useMenus(): Menu[] {
   });
   // A clean-up on the open glyph, or in the grid on the picked glyphs (all glyphs when none is picked).
   const gridAll = inGrid && !selection.length;
+  // Layer tools: the open glyph, the picked glyphs, or every glyph (undefined).
+  const layerGlyphs = gridAll || !targets.length ? undefined : targets;
+  const layerScope = editorOpen ? "" : !layerGlyphs ? " (all glyphs)" : layerGlyphs.length > 1 ? ` (${layerGlyphs.length} glyphs)` : ` (${layerGlyphs[0]})`;
   const cleanup = (op: PathOp): Item =>
     editorOpen || !GLYPH_CLEANUPS.includes(op)
       ? pathOp(op)
@@ -228,6 +232,9 @@ export function useMenus(): Menu[] {
           run: replaceWithReference,
           disabled: !hasGlyphs,
         },
+        "sep",
+        { label: `Copy layer to layer${layerScope}…`, run: () => useLayerTools.getState().open("copy", layerGlyphs), disabled: !hasGlyphs },
+        { label: `Clear background${layerScope}`, run: () => clearBackground(layerGlyphs), disabled: !hasGlyphs },
       ],
     },
     {
@@ -273,6 +280,7 @@ export function useMenus(): Menu[] {
         { label: "Font info…", shortcut: "Ctrl+Shift+F", run: () => useFontInfoDialog.getState().show(true), disabled: !hasDoc },
         { label: "Glyph info…", shortcut: "Ctrl+I", run: () => openGlyphInfo(), disabled: !glyphTarget },
         { label: "Find problems…", run: () => useApp.getState().setView("validation"), disabled: !hasDoc },
+        { label: `Compare layers${layerScope}…`, run: () => useLayerTools.getState().open("compare", layerGlyphs), disabled: !hasGlyphs },
         "sep",
         {
           label: "Transformations",
