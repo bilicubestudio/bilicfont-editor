@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import license from "../../../LICENSE?raw";
+import notices from "../../../THIRD-PARTY-NOTICES.md?raw";
 import AppMark from "./AppMark";
-import { COPYRIGHT, FONTFORGE_URL, GPL_URL, SOURCE_URL, useAbout } from "../about";
+import { COPYRIGHT, FONTFORGE_URL, GPL_URL, parseComponents, SOURCE_URL, useAbout } from "../about";
+
+const COMPONENTS = parseComponents(notices);
 import { useApp } from "../store";
 import { useUpdater } from "../updater";
 
@@ -27,13 +30,14 @@ function Address({ url }: { url: string }) {
 /**
  * Help > About: name, version, copyright, the GPL notice with the full license, where the source is, and credit for
  * FontForge, the engine. These are the "Appropriate Legal Notices" GPLv3 asks an interactive program to show.
+ * The components the installers bundle, with their licenses, come from THIRD-PARTY-NOTICES.md.
  */
 export default function AboutDialog() {
   const open = useAbout((s) => s.open);
   const setOpen = useAbout((s) => s.setOpen);
   const appVersion = useUpdater((s) => s.appVersion);
   const fontforge = useApp((s) => s.fontforgeVersion);
-  const [showLicense, setShowLicense] = useState(false);
+  const [shown, setShown] = useState<"license" | "components" | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -41,13 +45,13 @@ export default function AboutDialog() {
     if (!d) return;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
-    if (!open) setShowLicense(false);
+    if (!open) setShown(null);
   }, [open]);
 
   return (
     <dialog
       ref={ref}
-      className={`dialog about-dialog${showLicense ? " wide" : ""}`}
+      className={`dialog about-dialog${shown ? " wide" : ""}`}
       onClose={() => setOpen(false)}
       aria-labelledby="about-title"
     >
@@ -87,10 +91,28 @@ export default function AboutDialog() {
         </div>
       </section>
 
-      {showLicense ? <pre className="about-license">{license}</pre> : null}
+      {shown === "license" ? <pre className="about-license">{license}</pre> : null}
+      {shown === "components" ? (
+        <div className="about-license about-components">
+          <p>The installers bundle these components. Their full license texts are in the engine's licenses folder.</p>
+          <table>
+            <thead>
+              <tr><th>Component</th><th>Used for</th><th>License</th></tr>
+            </thead>
+            <tbody>
+              {COMPONENTS.map((c) => (
+                <tr key={c.name}><td>{c.name}</td><td>{c.use}</td><td>{c.license}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
 
       <div className="dialog-buttons">
-        <button onClick={() => setShowLicense((v) => !v)}>{showLicense ? "Hide license" : "View license"}</button>
+        <button onClick={() => setShown((v) => (v === "components" ? null : "components"))}>
+          {shown === "components" ? "Hide components" : "Components"}
+        </button>
+        <button onClick={() => setShown((v) => (v === "license" ? null : "license"))}>{shown === "license" ? "Hide license" : "View license"}</button>
         <button className="default" autoFocus onClick={() => setOpen(false)}>
           Close
         </button>

@@ -28,7 +28,7 @@
     "targets": ["msi", "app", "dmg", "appimage", "deb"],
     "createUpdaterArtifacts": true,
     "publisher": "Bilicube Studio",
-    "copyright": "Copyright 2026 Bilicube Studio. Free software under the GNU GPL v3 or later.",
+    "copyright": "Copyright 2026–2027 Bilicube Studio. Free software under the GNU GPL v3 or later.",
     "license": "GPL-3.0-or-later",
     "licenseFile": "../../LICENSE",
     "category": "GraphicsAndDesign",
