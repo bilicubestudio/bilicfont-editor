@@ -141,11 +141,15 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const handlesShown = useEditorBus((s) => s.handles);
   // The tool rail in one column or two, for screens where one column runs off the bottom. Remembered between sessions.
   const [railTwo, setRailTwo] = useState(() => localStorage.getItem("bilic.railColumns") === "2");
-  const toggleRail = () =>
+  // Two columns as well whenever one column would not fit the editor's height, so the rail never scrolls.
+  const [railForced, setRailForced] = useState(false);
+  const toggleRail = () => {
+    setRailForced(false); // one column measures itself again
     setRailTwo((two) => {
       localStorage.setItem("bilic.railColumns", two ? "1" : "2");
       return !two;
     });
+  };
   const showHandles = (on: boolean) => {
     useEditorBus.getState().setHandles(on);
     // Hidden handles can't stay selected: they could be moved without being seen.
@@ -1983,8 +1987,8 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         <button onClick={fit} title={`Fit glyph (${label("view.fit")})`}>Fit</button>
         <button onClick={() => zoomBy(1.25)} title={`Zoom in (${label("view.zoomIn")})`} aria-label="Zoom in">+</button>
       </div>
-      <div className={railTwo ? "editor-body rail-two" : "editor-body"}>
-      <ToolRail tool={tool} chooseTool={chooseTool} done={() => canvasRef.current?.focus()} two={railTwo} toggleTwo={toggleRail} />
+      <div className={railTwo || railForced ? "editor-body rail-two" : "editor-body"}>
+      <ToolRail tool={tool} chooseTool={chooseTool} done={() => canvasRef.current?.focus()} two={railTwo || railForced} toggleTwo={toggleRail} forced={railForced && !railTwo} onFit={setRailForced} />
       <div className="editor-canvas" ref={wrapRef}>
         <canvas
           ref={canvasRef}

@@ -38,8 +38,29 @@ export function ToolRail(props: {
   done: () => void;
   two: boolean;
   toggleTwo: () => void;
+  /** Two columns because one does not fit the height (the toggle can't go back to one then). */
+  forced?: boolean;
+  /** Called when one column stops fitting the rail's height, or fits again. */
+  onFit?: (needsTwo: boolean) => void;
 }) {
-  const { tool, chooseTool, done, two, toggleTwo } = props;
+  const { tool, chooseTool, done, two, toggleTwo, forced, onFit } = props;
+  // One column that runs past the bottom switches to two; the height one column needs is kept to switch back.
+  const nav = useRef<HTMLElement>(null);
+  const oneHeight = useRef(0);
+  useEffect(() => {
+    const el = nav.current;
+    if (!el || !onFit) return;
+    const check = () => {
+      if (!two) {
+        oneHeight.current = el.scrollHeight;
+        if (el.scrollHeight > el.clientHeight + 1) onFit(true);
+      } else if (forced && oneHeight.current && el.clientHeight >= oneHeight.current) onFit(false);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [two, forced, onFit]);
   const [shown, setShown] = useState(loadShown);
   const [open, setOpen] = useState<{ slot: string; x: number; y: number } | null>(null);
   const hold = useRef<number | null>(null);
@@ -155,14 +176,15 @@ export function ToolRail(props: {
   const openSlot = open ? slots.find((s) => s.id === open.slot) : undefined;
   return (
     <>
-    <nav className="tool-rail" role="radiogroup" aria-label="Tools" aria-orientation="vertical">
+    <nav ref={nav} className="tool-rail" role="radiogroup" aria-label="Tools" aria-orientation="vertical">
       <button
         className="rail-toggle"
+        disabled={forced}
         onClick={() => {
           toggleTwo();
           done();
         }}
-        title={two ? "Show the tools in one column" : "Show the tools in two columns"}
+        title={forced ? "Two columns: the window is too short for one" : two ? "Show the tools in one column" : "Show the tools in two columns"}
         aria-label={two ? "Tools in one column" : "Tools in two columns"}
       >
         {two ? <ChevronsLeft size={14} strokeWidth={1.5} aria-hidden="true" /> : <ChevronsRight size={14} strokeWidth={1.5} aria-hidden="true" />}

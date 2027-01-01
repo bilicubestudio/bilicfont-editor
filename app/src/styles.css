@@ -930,7 +930,9 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .tool-rail {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   padding: 6px 0; background: var(--bar); border-right: 1px solid var(--rule); overflow-y: auto;
+  scrollbar-width: none; /* never a scrollbar: one column turns into two when it does not fit */
 }
+.tool-rail::-webkit-scrollbar { display: none; }
 .tool-rail button {
   display: inline-flex; align-items: center; justify-content: center;
   width: 30px; height: 30px; padding: 0; border-color: transparent; background: none; color: var(--ink);
