@@ -32,7 +32,7 @@ import { canonicalOrder, canonicalStart, remapSelection, reorder, setDirection, 
 import { averagePoints, IDENTITY, repeatTransform, type RepeatTransform, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
-import type { PathOp } from "../engine";
+import type { PathOp, PathOpOptions } from "../engine";
 import { useEditorBus, type EditorCommand } from "../editorBus";
 
 import { TOOLS } from "./glyphEditor/tools";
@@ -40,7 +40,7 @@ import { ToolRail } from "./glyphEditor/ToolRail";
 import TransformDialog from "./glyphEditor/TransformDialog";
 import NameDialog from "./glyphEditor/NameDialog";
 import InsertPointDialog from "./glyphEditor/InsertPointDialog";
-import { centerBetweenHandles, hvCurve, insertPointAt, makeArc, makeLine, openContourKeys, pickedSegments, stepPoint, tangent } from "../editor/pointOps";
+import { centerBetweenHandles, findIntersections, hvCurve, insertPointAt, makeArc, makeLine, mergeToLine, openContourKeys, pickedSegments, stepPoint, tangent } from "../editor/pointOps";
 import { useFindReplace } from "../findReplace";
 import { nameContour, namePoint, onePickedContour, onePickedPoint } from "../editor/names";
 import { numericLabel, type NumericOp } from "../editor/numericTransform";
@@ -733,6 +733,25 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         setSel(new Set());
         return commit(next, action === "path.makeLine" ? "Make line" : "Make arc");
       }
+      case "path.findIntersections": {
+        // On the picked contours, or all when none is picked.
+        const r = findIntersections(contours, selectedContours(sel));
+        if (!r) {
+          useApp.setState({ error: "No segments cross here, so no points were added." });
+          return;
+        }
+        setSel(new Set(r.added));
+        return commit(r.contours, "Find intersections");
+      }
+      case "path.mergeToLine": {
+        const next = mergeToLine(contours, sel);
+        if (!next) {
+          useApp.setState({ error: "Select two or more points in a row on a contour to merge them into a line (Direct Selection, A)." });
+          return;
+        }
+        setSel(new Set());
+        return commit(next, "Merge to line");
+      }
       case "path.insertPoint": {
         const n = pickedSegments(contours, sel).length;
         if (!n) {
@@ -900,11 +919,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     if (next) commit(next, stroke ? "Make stroke" : "Make shape");
   };
   const canPathfind = pickedContours.length >= 2 && pickedContours.every((ci) => fills(contours[ci]));
-  const runPathOp = (op: PathOp) => {
+  const runPathOp = (op: PathOp, options?: PathOpOptions) => {
     const target = pickedContours.length ? pickedContours : undefined; // the Path menu works on all when none is picked
     commitChain.current = commitChain.current.then(async () => {
       try {
-        const g = await engine.pathOp(fontId, glyphName, op, { contours: target, layer });
+        const g = await engine.pathOp(fontId, glyphName, op, { contours: target, layer, options });
         setData(g);
         setContours(g.contours);
         setHistory(fontId, g.history);
@@ -1462,7 +1481,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   // The menu bar sends its commands here and reads what is possible.
   const busRef = useRef<(c: EditorCommand) => void>(() => {});
   busRef.current = (c) =>
-    c.kind === "action" ? runAction(c.id) : c.kind === "pathOp" ? runPathOp(c.op) : runOffset(c.kind === "outlineStroke");
+    c.kind === "action" ? runAction(c.id) : c.kind === "pathOp" ? runPathOp(c.op, c.options) : runOffset(c.kind === "outlineStroke");
   useEffect(() => {
     useEditorBus.setState({ handler: (c) => busRef.current(c) });
     return () => useEditorBus.setState({ handler: null, tool: null, canPathfind: false, hasContours: false, status: null });

@@ -38,6 +38,8 @@ const NAMES: Record<Exclude<ActionId, `tool.${string}`>, string> = {
   "path.makeArc": "Make arc",
   "path.centerHandles": "Center between control points",
   "path.insertPoint": "Insert point at",
+  "path.findIntersections": "Find intersections",
+  "path.mergeToLine": "Merge to line",
   "edit.nextPoint": "Next point",
   "edit.prevPoint": "Previous point",
   "edit.selectOpen": "Select open contours",

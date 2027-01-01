@@ -338,15 +338,62 @@ def glyph_set_width(session: Session, fontId: str, name: str, width: float) -> d
 
 
 PATHFINDER = {"unite", "minusFront", "intersect", "exclude"}
-CLEANUPS = {"removeOverlap", "addExtrema", "simplify", "correctDirection", "reverse", "round"}
+CLEANUPS = {"removeOverlap", "addExtrema", "simplify", "correctDirection", "reverse", "round",
+            "addInflections", "roundHundredths", "cluster", "cleanup"}
+# Simplify's choices, as FontForge names them (Element → Simplify → Simplify more…).
+SIMPLIFY_FLAGS = {"ignoreslopes", "ignoreextrema", "smoothcurves", "choosehv", "forcelines", "nearlyhvlines",
+                  "mergelines", "setstarttoextremum", "removesingletonpoints"}
 PATH_LABELS = {
     "unite": "Unite", "minusFront": "Minus front", "intersect": "Intersect", "exclude": "Exclude overlap",
     "removeOverlap": "Remove overlap", "addExtrema": "Add extrema", "simplify": "Simplify",
     "correctDirection": "Correct direction", "reverse": "Reverse direction", "round": "Round to integers",
+    "addInflections": "Add points of inflection", "roundHundredths": "Round to hundredths", "cluster": "Cluster",
+    "cleanup": "Cleanup glyph",
 }
 
 
-def _path_op(ff, op: str, picked: list, quadratic: bool) -> list:
+def _check_options(op: str, options: dict | None) -> dict:
+    """Validated options for simplify (error, flags, tanBounds, lineLengthMax) and cluster (within, max)."""
+    o = dict(options or {})
+    if op == "simplify":
+        flags = o.get("flags", [])
+        if not isinstance(flags, list) or not set(flags) <= SIMPLIFY_FLAGS:
+            raise EngineError(f"simplify flags are {', '.join(sorted(SIMPLIFY_FLAGS))}", "invalid_params")
+        for k, lo in (("error", 0.0), ("tanBounds", 0.0), ("lineLengthMax", 0.0)):
+            if k in o and (not isinstance(o[k], (int, float)) or o[k] < lo):
+                raise EngineError(f"{k} must be a number of 0 or more", "invalid_params")
+    if op == "cluster":
+        for k in ("within", "max"):
+            if k in o and (not isinstance(o[k], (int, float)) or o[k] <= 0):
+                raise EngineError(f"{k} must be above 0", "invalid_params")
+    return o
+
+
+def _drop_collinear(c: dict) -> dict:
+    """A contour without on-curve points that sit on a straight line between straight neighbours."""
+    pts = c["points"]
+    closed = c.get("closed")
+    changed = True
+    while changed and len(pts) > 3:
+        changed = False
+        n = len(pts)
+        for i, p in enumerate(pts):
+            if p.get("type") != "line" or (not closed and i in (0, n - 1)):
+                continue
+            a, b = pts[i - 1], pts[(i + 1) % n]
+            # Both neighbours on-curve and the segment after a straight line too.
+            if "type" not in a or b.get("type") != "line" or p.get("name"):
+                continue
+            cross = (p["x"] - a["x"]) * (b["y"] - a["y"]) - (p["y"] - a["y"]) * (b["x"] - a["x"])
+            between = min(a["x"], b["x"]) <= p["x"] <= max(a["x"], b["x"]) and min(a["y"], b["y"]) <= p["y"] <= max(a["y"], b["y"])
+            if abs(cross) < 1e-6 and between:
+                pts = pts[:i] + pts[i + 1:]
+                changed = True
+                break
+    return {**c, "points": pts}
+
+
+def _path_op(ff, op: str, picked: list, quadratic: bool, options: dict | None = None) -> list:
     """Run one Pathfinder or clean-up operation on a list of contour dicts; returns contour dicts."""
 
     def layer(contours):
@@ -376,10 +423,32 @@ def _path_op(ff, op: str, picked: list, quadratic: bool) -> list:
         out = shapes(picked)
         out.intersect()
         out.exclude(union)
+    elif op == "simplify" and options:
+        out = layer(picked)
+        out.simplify(float(options.get("error", 1.0)), tuple(options.get("flags", ())),
+                     float(options.get("tanBounds", 0.2)), 0, float(options.get("lineLengthMax", 0)))
+    elif op == "cleanup":
+        # Cleanup glyph: drop points that add nothing. FontForge's cleanup takes out doubled points; points in the
+        # middle of a straight run are taken out here. The shape stays exactly the same.
+        out = layer(picked)
+        out.simplify(0.25, ("cleanup",))
+        out = layer([_drop_collinear(contour_to_dict(c)) for c in out])
+    elif op == "cluster":
+        # FontForge clusters only inside a glyph (on a free layer it fails), so lend it a scratch glyph.
+        scratch = ff.font()
+        g = scratch.createChar(-1, "scratch")
+        g.layers[1] = layer(picked)
+        o = options or {}
+        g.cluster(float(o.get("within", 0.1)), float(o.get("max", 0.5)))
+        out = g.layers[1]
+        result = [contour_to_dict(c) for c in out]
+        scratch.close()
+        return result
     else:
         out = layer(picked)
         {"removeOverlap": out.removeOverlap, "addExtrema": out.addExtrema, "simplify": out.simplify,
-         "correctDirection": out.correctDirection, "reverse": out.reverseDirection, "round": out.round}[op]()
+         "correctDirection": out.correctDirection, "reverse": out.reverseDirection, "round": out.round,
+         "addInflections": out.addInflections, "roundHundredths": lambda: out.round(100)}[op]()
     if op in PATHFINDER:
         out.correctDirection()
         out.round()
@@ -390,14 +459,19 @@ def _path_op(ff, op: str, picked: list, quadratic: bool) -> list:
     "glyph.pathOp",
     "Pathfinder and path clean-ups on some contours of a glyph layer, in one undo step. op: unite, minusFront "
     "(the last selected contour is cut out of the others), intersect, exclude (keep areas covered once), "
-    "removeOverlap, addExtrema, simplify, correctDirection, reverse, round. contours: indices to work on, "
-    "default all; Pathfinder needs at least two. The results replace them at the end of the contour list",
+    "removeOverlap, addExtrema, addInflections, simplify, cleanup (drop points that add nothing), correctDirection, "
+    "reverse, round, roundHundredths, cluster (snap points that nearly coincide). options: for simplify {error "
+    "(font units, default 1), flags [ignoreslopes, ignoreextrema, smoothcurves, choosehv, forcelines, nearlyhvlines, "
+    "mergelines, setstarttoextremum, removesingletonpoints], tanBounds, lineLengthMax}; for cluster {within, max}. "
+    "contours: indices to work on, default all; Pathfinder needs at least two. The results replace them at the end "
+    "of the contour list",
     mutates=True,
     fontId=Param(str), name=Param(str), op=Param(str),
     contours=Param(list, False, "contour indices, default all"), layer=Param(str, False, "default Fore"),
+    options=Param(dict, False, "simplify or cluster options"),
 )
 def glyph_path_op(session: Session, fontId: str, name: str, op: str, contours: list | None = None,
-                  layer: str | None = None) -> dict[str, Any]:
+                  layer: str | None = None, options: dict | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
     layer = _check_layer(entry.font, layer or DEFAULT_LAYER)
     glyph = _glyph(entry, name)
@@ -413,7 +487,7 @@ def glyph_path_op(session: Session, fontId: str, name: str, op: str, contours: l
     if op in PATHFINDER and not all(c.get("closed") for c in picked):
         raise EngineError("Pathfinder works on closed contours only", "invalid_params")
     quadratic = bool(glyph.layers[layer].is_quadratic)
-    result = _path_op(session.fontforge, op, picked, quadratic)
+    result = _path_op(session.fontforge, op, picked, quadratic, _check_options(op, options))
     kept = [c for i, c in enumerate(current) if i not in set(indices)]
 
     before = _snapshot(glyph, layer)
@@ -425,6 +499,50 @@ def glyph_path_op(session: Session, fontId: str, name: str, op: str, contours: l
     payload = _glyph_payload(entry, name, layer)
     payload["resultContours"] = list(range(len(kept), len(kept) + len(result)))
     return payload
+
+
+GLYPHS_OPS = CLEANUPS - {"reverse"}
+
+
+@command(
+    "glyphs.pathOp",
+    "A path clean-up on whole glyphs at once, in one undo step: removeOverlap, addExtrema, addInflections, "
+    "simplify, cleanup, correctDirection, round, roundHundredths or cluster (options as in glyph.pathOp). Glyphs "
+    "without an outline are skipped; glyphs: default every glyph",
+    mutates=True,
+    fontId=Param(str), op=Param(str), glyphs=Param(list, False), options=Param(dict, False),
+    layer=Param(str, False, "default Fore"),
+)
+def glyphs_path_op(session: Session, fontId: str, op: str, glyphs: list | None = None, options: dict | None = None,
+                   layer: str | None = None) -> dict[str, Any]:
+    if op not in GLYPHS_OPS:
+        raise EngineError(f"unknown op '{op}'; use {sorted(GLYPHS_OPS)}", "invalid_params")
+    entry = session.get(fontId)
+    font = entry.font
+    layer = _check_layer(font, layer or DEFAULT_LAYER)
+    opts = _check_options(op, options)
+    names = list(dict.fromkeys(glyphs)) if glyphs else [g.glyphname for g in font.glyphs()]
+    for n in names:
+        _glyph(entry, n)
+    befores: dict[str, dict] = {}
+    for n in names:
+        snap = _snapshot(font[n], layer)
+        if not snap["contours"]:
+            continue
+        new = _path_op(session.fontforge, op, snap["contours"], bool(font[n].layers[layer].is_quadratic), opts)
+        if new != snap["contours"]:
+            befores[n] = snap
+            _write(session, entry, n, layer, new)
+    if befores:
+        afters = {n: _snapshot(font[n], layer) for n in befores}
+        changed = list(befores)
+
+        def put(states: dict[str, dict]):
+            return lambda: [_restore(session, entry, n, s) for n, s in states.items() if n in font]
+
+        label = PATH_LABELS[op] + (f" in {changed[0]}" if len(changed) == 1 else f" in {len(changed)} glyphs")
+        _commit(session, entry, label, changed, put(befores), put(afters))
+    return {"changed": list(befores), "history": entry.history()}
 
 
 def _transform_matrix(scale_x: float, scale_y: float, flip: str | None, skew_x: float, skew_y: float,

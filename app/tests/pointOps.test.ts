@@ -74,3 +74,30 @@ test("quadratic contours: arcs of quadratic pieces, splits at one control point"
   assert.equal(r.contours[0].points.length, 7);
 });
 
+
+test("find intersections puts a point of each contour where they cross", async () => {
+  const { findIntersections, mergeToLine } = await import("../src/editor/pointOps.ts");
+  const a: Contour = { closed: true, points: [{ x: 0, y: 0, type: "line" }, { x: 0, y: 100, type: "line" }, { x: 100, y: 100, type: "line" }, { x: 100, y: 0, type: "line" }] };
+  const b: Contour = { closed: true, points: [{ x: 50, y: 50, type: "line" }, { x: 50, y: 150, type: "line" }, { x: 150, y: 150, type: "line" }, { x: 150, y: 50, type: "line" }] };
+  const r = findIntersections([a, b], new Set())!;
+  assert.equal(r.added.length, 4);
+  assert.equal(r.contours[0].points.length, 6);
+  assert.ok(r.contours[0].points.some((p) => p.x === 50 && p.y === 100));
+  assert.ok(r.contours[1].points.some((p) => p.x === 50 && p.y === 100));
+  assert.equal(findIntersections([a], new Set()), null);
+  // Merge to line: picking (0,100), (100,100) and (100,0) keeps the ends and drops the corner between.
+  const m = mergeToLine([a], new Set(["0:1", "0:2", "0:3"]))!;
+  assert.deepEqual(m[0].points.map((p) => [p.x, p.y]), [[0, 0], [0, 100], [100, 0]]);
+});
+
+test("points added on several segments of one contour all come back selected", async () => {
+  const { findIntersections } = await import("../src/editor/pointOps.ts");
+  const sq: Contour = { closed: true, points: [{ x: 0, y: 0, type: "line" }, { x: 0, y: 100, type: "line" }, { x: 100, y: 100, type: "line" }, { x: 100, y: 0, type: "line" }] };
+  const bar: Contour = { closed: true, points: [{ x: -10, y: 40, type: "line" }, { x: -10, y: 60, type: "line" }, { x: 110, y: 60, type: "line" }, { x: 110, y: 40, type: "line" }] };
+  const r = findIntersections([sq, bar], new Set())!;
+  assert.equal(r.added.length, 8);
+  assert.ok(r.added.every((k) => !k.endsWith(":-1")));
+  const ins = insertPointAt([sq], new Set(["0:0", "0:1", "0:2", "0:3"]), { t: 0.5 })!;
+  assert.equal(ins.added.length, 4);
+});
+

@@ -60,6 +60,8 @@ export type ActionId =
   | "path.makeArc"
   | "path.centerHandles"
   | "path.insertPoint"
+  | "path.findIntersections"
+  | "path.mergeToLine"
   | "edit.nextPoint"
   | "edit.prevPoint"
   | "edit.selectOpen"
@@ -148,6 +150,8 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "path.makeArc": [],
   "path.centerHandles": [],
   "path.insertPoint": [],
+  "path.findIntersections": [],
+  "path.mergeToLine": [],
   "edit.nextPoint": ["."],
   "edit.prevPoint": [","],
   "edit.selectOpen": [],

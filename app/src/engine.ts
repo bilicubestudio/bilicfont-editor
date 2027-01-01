@@ -267,7 +267,16 @@ export type GlyphAnchor = { name: string; type: string; x: number; y: number };
 export type StrokeJoin = "round" | "miter" | "bevel";
 export type PathOp =
   | "unite" | "minusFront" | "intersect" | "exclude"
-  | "removeOverlap" | "addExtrema" | "simplify" | "correctDirection" | "reverse" | "round";
+  | "removeOverlap" | "addExtrema" | "simplify" | "correctDirection" | "reverse" | "round"
+  | "addInflections" | "roundHundredths" | "cluster" | "cleanup";
+/** Simplify's choices (Simplify more…) and Cluster's distances; see glyph.pathOp. */
+export interface PathOpOptions {
+  error?: number;
+  flags?: string[];
+  lineLengthMax?: number;
+  within?: number;
+  max?: number;
+}
 
 /** An endless guideline through (x, y) at `angle` degrees (0 horizontal, 90 vertical). */
 export interface Guide {
@@ -675,8 +684,10 @@ export const engine = {
   setOutline: (fontId: string, name: string, contours: Contour[], opts: { layer?: string; width?: number; label?: string } = {}) =>
     call<GlyphData>("glyph.setOutline", { fontId, name, contours, ...opts }),
   setWidth: (fontId: string, name: string, width: number) => call<GlyphData>("glyph.setWidth", { fontId, name, width }),
-  pathOp: (fontId: string, name: string, op: PathOp, opts: { contours?: number[]; layer?: string } = {}) =>
+  pathOp: (fontId: string, name: string, op: PathOp, opts: { contours?: number[]; layer?: string; options?: PathOpOptions } = {}) =>
     call<GlyphData & { resultContours: number[] }>("glyph.pathOp", { fontId, name, op, ...opts }),
+  glyphsPathOp: (fontId: string, glyphs: string[] | undefined, op: PathOp, options?: PathOpOptions) =>
+    call<{ changed: string[]; history: History }>("glyphs.pathOp", { fontId, op, ...(glyphs ? { glyphs } : {}), ...(options ? { options } : {}) }),
   setGuides: (fontId: string, name: string, scope: GuideScope, guides: Guide[]) =>
     call<GlyphData>("guides.set", { fontId, name, scope, guides }),
   svgToContours: (svg: string, quadratic: boolean) => call<{ contours: Contour[] }>("svg.toContours", { svg, quadratic }),

@@ -286,6 +286,13 @@ export function crossings(nodes: ReturnType<typeof toNodes>, k: number, axis: "x
   return out.filter((t) => t > 1e-6 && t < 1 - 1e-6);
 }
 
+/** Keys of on-curve points at these places. Each split copies the contours, so new points are found again by place. */
+function keysAt(contours: Contour[], at: { ci: number; x: number; y: number }[]): PointKey[] {
+  const out = new Set<PointKey>();
+  for (const a of at) contours[a.ci].points.forEach((p, pi) => isOn(p) && p.x === a.x && p.y === a.y && out.add(key(a.ci, pi)));
+  return [...out];
+}
+
 /**
  * Insert point at: on each picked segment, a new point at parameter t, or where the segment crosses x = v or y = v
  * (every crossing). The shape does not change. Returns the contours and the new points' keys, or null.
@@ -293,7 +300,7 @@ export function crossings(nodes: ReturnType<typeof toNodes>, k: number, axis: "x
 export function insertPointAt(contours: Contour[], sel: Set<PointKey>, where: InsertAt): { contours: Contour[]; added: PointKey[] } | null {
   const segs = pickedSegments(contours, sel).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   let next = contours;
-  const addedOn: { ci: number; p: OutlinePoint }[] = [];
+  const addedOn: { ci: number; x: number; y: number }[] = [];
   for (const [ci, k] of segs) {
     const nodes = toNodes(next[ci]);
     const quad = isQuadratic(next[ci]);
@@ -304,13 +311,13 @@ export function insertPointAt(contours: Contour[], sel: Set<PointKey>, where: In
     for (const t of ts.sort((a, b) => b - a)) {
       const r = quad && nodes[k].handles.length === 1 ? splitQuad(next, ci, k, t / span) : addAnchor(next, ci, k, t / span);
       next = r.contours;
-      addedOn.push({ ci, p: next[ci].points[r.point] });
+      const np = next[ci].points[r.point];
+      addedOn.push({ ci, x: np.x, y: np.y });
       span = t;
     }
   }
   if (!addedOn.length) return null;
-  const added = addedOn.map(({ ci, p }) => key(ci, next[ci].points.indexOf(p))).filter((k) => !k.endsWith(":-1"));
-  return { contours: next, added };
+  return { contours: next, added: keysAt(next, addedOn) };
 }
 
 /** Next / previous point: the on-curve point after (or before) the one picked, round its contour. */
@@ -349,4 +356,117 @@ export function openContourKeys(contours: Contour[]): Set<PointKey> {
     if (!c.closed) c.points.forEach((_, pi) => out.add(key(ci, pi)));
   });
   return out;
+}
+
+/** A new point on the segment ending at node k at t: a cubic or line split, or a quadratic one (one control point). */
+function insertOn(contours: Contour[], ci: number, k: number, t: number): { contours: Contour[]; point: number } {
+  const nodes = toNodes(contours[ci]);
+  return isQuadratic(contours[ci]) && nodes[k].handles.length === 1 ? splitQuad(contours, ci, k, t) : addAnchor(contours, ci, k, t);
+}
+
+/**
+ * Find intersections: where two segments cross (of the picked contours, or all), both get a point there, at the
+ * same spot, so the crossing is a point of each. The shape stays the same. Null when nothing crosses.
+ */
+export function findIntersections(contours: Contour[], picked: Set<number>): { contours: Contour[]; added: PointKey[] } | null {
+  const N = 64;
+  type Seg = { ci: number; k: number; pts: Pt[]; box: [number, number, number, number] };
+  const segs: Seg[] = [];
+  contours.forEach((c, ci) => {
+    if (picked.size && !picked.has(ci)) return;
+    const nodes = toNodes(c);
+    const quad = isQuadratic(c);
+    nodes.forEach((nd, k) => {
+      if ((!c.closed && k === 0) || nodes.length < 2 || (quad && nd.handles.length > 1)) return;
+      const pts = Array.from({ length: N + 1 }, (_, i) => pointOn(nodes, k, i / N));
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+      segs.push({ ci, k, pts, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+    });
+  });
+  const hits = new Map<string, { ci: number; k: number; cuts: { t: number; p: Pt }[] }>();
+  const add = (s: Seg, t: number, p: Pt) => {
+    const id = `${s.ci}:${s.k}`;
+    const h = hits.get(id) ?? { ci: s.ci, k: s.k, cuts: [] };
+    if (!h.cuts.some((c) => Math.abs(c.t - t) < 1e-3)) h.cuts.push({ t, p });
+    hits.set(id, h);
+  };
+  for (let i = 0; i < segs.length; i++) {
+    for (let j = i + 1; j < segs.length; j++) {
+      const a = segs[i], b = segs[j];
+      if (a.box[0] > b.box[2] || b.box[0] > a.box[2] || a.box[1] > b.box[3] || b.box[1] > a.box[3]) continue;
+      for (let m = 0; m < N; m++) {
+        const p1 = a.pts[m], p2 = a.pts[m + 1];
+        for (let n = 0; n < N; n++) {
+          const q1 = b.pts[n], q2 = b.pts[n + 1];
+          const d = (p2.x - p1.x) * (q2.y - q1.y) - (p2.y - p1.y) * (q2.x - q1.x);
+          if (Math.abs(d) < 1e-12) continue;
+          const u = ((q1.x - p1.x) * (q2.y - q1.y) - (q1.y - p1.y) * (q2.x - q1.x)) / d;
+          const v = ((q1.x - p1.x) * (p2.y - p1.y) - (q1.y - p1.y) * (p2.x - p1.x)) / d;
+          if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+          const ta = (m + u) / N, tb = (n + v) / N;
+          // Crossings at a segment's own ends are points already (where neighbours meet).
+          if (ta < 1e-3 || ta > 1 - 1e-3 || tb < 1e-3 || tb > 1 - 1e-3) continue;
+          const p = { x: p1.x + (p2.x - p1.x) * u, y: p1.y + (p2.y - p1.y) * u };
+          add(a, ta, p);
+          add(b, tb, p);
+        }
+      }
+    }
+  }
+  if (!hits.size) return null;
+  let next = contours;
+  const addedOn: { ci: number; x: number; y: number }[] = [];
+  const order = [...hits.values()].sort((a, b) => a.ci - b.ci || b.k - a.k);
+  for (const h of order) {
+    let span = 1;
+    for (const cut of h.cuts.sort((a, b) => b.t - a.t)) {
+      const r = insertOn(next, h.ci, h.k, cut.t / span);
+      next = r.contours;
+      const p = next[h.ci].points[r.point];
+      p.x = round(cut.p.x);
+      p.y = round(cut.p.y);
+      addedOn.push({ ci: h.ci, x: p.x, y: p.y });
+      span = cut.t;
+    }
+  }
+  return { contours: next, added: keysAt(next, addedOn) };
+}
+
+/**
+ * Merge to line: in each run of picked points along a contour, the first and last stay, the points between go, and
+ * the two are joined by a straight line.
+ */
+export function mergeToLine(contours: Contour[], sel: Set<PointKey>): Contour[] | null {
+  let changed = false;
+  const next = contours.map((c, ci) => {
+    const nodes = toNodes(c);
+    const m = nodes.length;
+    const s = nodes.map((nd) => sel.has(key(ci, nd.index)));
+    if (m < 2 || !s.some(Boolean) || (c.closed && s.every(Boolean))) return c;
+    const start = c.closed ? s.findIndex((x) => !x) : 0;
+    const order = Array.from({ length: m }, (_, i) => (start + i) % m);
+    const drop = new Set<number>();
+    let edited = false;
+    for (let i = 0; i < m; ) {
+      if (!s[order[i]]) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j + 1 < m && s[order[j + 1]]) j++;
+      if (j > i) {
+        for (let x = i + 1; x < j; x++) drop.add(order[x]);
+        const last = nodes[order[j]];
+        last.handles = [];
+        last.on = { ...last.on, type: "line", smooth: false };
+        nodes[order[i]].on = { ...nodes[order[i]].on, smooth: false };
+        edited = true;
+      }
+      i = j + 1;
+    }
+    if (!edited) return c;
+    changed = true;
+    return { ...c, ...fromNodes(c.closed, nodes.filter((_, k) => !drop.has(k))) };
+  });
+  return changed ? next : null;
 }

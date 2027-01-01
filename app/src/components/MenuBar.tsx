@@ -7,7 +7,9 @@ import { useRecent } from "../recentFonts";
 import { useApp, type FontView } from "../store";
 import { useUpdater } from "../updater";
 import { label, type ActionId } from "../editor/keymap";
-import { PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
+import { GLYPH_CLEANUPS, PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEditorBus } from "../editorBus";
+import { useSimplifyDialog } from "./SimplifyDialog";
+import { glyphsCleanup } from "../contourTools";
 import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
 import { centerInWidth, useSpacingDialog } from "./SpacingDialog";
@@ -123,6 +125,16 @@ export function useMenus(): Menu[] {
   const pathOp = (op: PathOp, disabled = !editing): Item => ({
     label: opName(op), run: () => sendEditorCommand({ kind: "pathOp", op }), disabled,
   });
+  // A clean-up on the open glyph, or in the grid on the picked glyphs (all glyphs when none is picked).
+  const gridAll = inGrid && !selection.length;
+  const cleanup = (op: PathOp): Item =>
+    editorOpen || !GLYPH_CLEANUPS.includes(op)
+      ? pathOp(op)
+      : {
+          label: `${opName(op)}${gridAll ? " (all glyphs)" : targets.length > 1 ? ` (${targets.length} glyphs)` : ""}`,
+          run: () => glyphsCleanup(gridAll ? undefined : targets, op),
+          disabled: !hasGlyphs || (!gridAll && !targets.length),
+        };
 
   return [
     {
@@ -288,20 +300,39 @@ export function useMenus(): Menu[] {
         "sep",
         {
           label: "Overlap",
-          disabled: !editing,
+          disabled: !editing && !hasGlyphs,
           sub: [
-            pathOp("removeOverlap"),
+            cleanup("removeOverlap"),
             "sep",
             ...PATHFINDER_OPS.map(({ op, name }): Item => ({
               label: name, run: () => sendEditorCommand({ kind: "pathOp", op }), disabled: !canPathfind,
             })),
           ],
         },
-        pathOp("simplify"),
-        pathOp("addExtrema"),
-        pathOp("round"),
+        {
+          label: "Simplify",
+          disabled: !editing && !hasGlyphs,
+          sub: [
+            cleanup("simplify"),
+            {
+              label: "Simplify more…",
+              run: () => useSimplifyDialog.getState().open(editorOpen ? "editor" : gridAll ? doc!.grid!.glyphs.map((g) => g.name) : targets),
+              disabled: editorOpen ? !editing : !hasGlyphs,
+            },
+            cleanup("cleanup"),
+            { label: "Merge to line", shortcut: label("path.mergeToLine"), run: act("path.mergeToLine"), disabled: !editing },
+          ],
+        },
+        cleanup("addExtrema"),
+        cleanup("addInflections"),
+        { label: "Find intersections", shortcut: label("path.findIntersections"), run: act("path.findIntersections"), disabled: !editing },
+        {
+          label: "Round",
+          disabled: !editing && !hasGlyphs,
+          sub: [cleanup("round"), cleanup("roundHundredths"), cleanup("cluster")],
+        },
         "sep",
-        pathOp("correctDirection"),
+        cleanup("correctDirection"),
         pathOp("reverse"),
         { label: "Clockwise", run: act("path.clockwise"), disabled: !editing },
         { label: "Counter-clockwise", run: act("path.counterClockwise"), disabled: !editing },

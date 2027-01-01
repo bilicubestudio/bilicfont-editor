@@ -1,11 +1,11 @@
 // Lets the menu bar drive the open glyph editor, and shows the menu what the editor can do right now.
 import { create } from "zustand";
-import type { PathOp } from "./engine";
+import type { PathOp, PathOpOptions } from "./engine";
 import type { ActionId, ToolId } from "./editor/keymap";
 
 export type EditorCommand =
   | { kind: "action"; id: ActionId }
-  | { kind: "pathOp"; op: PathOp }
+  | { kind: "pathOp"; op: PathOp; options?: PathOpOptions }
   | { kind: "offset" }
   | { kind: "outlineStroke" };
 
@@ -23,7 +23,14 @@ export const PATH_MENU_OPS: { op: PathOp; name: string }[] = [
   { op: "correctDirection", name: "Correct direction" },
   { op: "reverse", name: "Reverse direction" },
   { op: "round", name: "Round to integers" },
+  { op: "roundHundredths", name: "Round to hundredths" },
+  { op: "addInflections", name: "Add points of inflection" },
+  { op: "cleanup", name: "Cleanup glyph" },
+  { op: "cluster", name: "Cluster" },
 ];
+
+/** The clean-ups that also work on whole glyphs picked in the grid (glyphs.pathOp). */
+export const GLYPH_CLEANUPS: PathOp[] = ["removeOverlap", "simplify", "cleanup", "addExtrema", "addInflections", "round", "roundHundredths", "cluster", "correctDirection"];
 
 /** What the open glyph editor tells the status bar. */
 export interface EditorStatus {
