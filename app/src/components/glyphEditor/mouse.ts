@@ -441,7 +441,7 @@ const onMouseDown = (e: React.MouseEvent) => {
     const press = pressPoint(sel, key(...hit), isOn(contours[hit[0]].points[hit[1]]), e.shiftKey);
     setSel(press.sel);
     if (press.drag === "handle") setDrag({ kind: "handle", ci: hit[0], pi: hit[1], base: contours, moved: false });
-    else if (press.drag === "move") setDrag({ kind: "move", sx, sy, base: contours, moved: false });
+    else if (press.drag === "move") setDrag({ kind: "move", sx, sy, base: contours, moved: false, solo: press.solo });
     return;
   }
   // The advance width moves by its handle under the line only, so it isn't dragged by accident.
@@ -493,6 +493,8 @@ const onMouseMove = (e: React.MouseEvent) => {
       setView({ ...view, ox: drag.ox + sx - drag.sx, oy: drag.oy + sy - drag.sy });
       break;
     case "move": {
+      // A wobble of a few pixels is still a click, not a move.
+      if (!drag.moved && Math.hypot(sx - drag.sx, sy - drag.sy) < 3) break;
       let dx = (sx - drag.sx) / view.scale;
       let dy = (drag.sy - sy) / view.scale;
       // Shift keeps the move at a multiple of 45°; it then isn't snapped, which would bend it off that line.
@@ -661,6 +663,9 @@ const onMouseUp = (e: React.MouseEvent) => {
   if (drag.kind === "move" && !drag.moved && drag.revert) {
     setContours(drag.revert);
     setSel(new Set());
+  } else if (drag.kind === "move" && !drag.moved && drag.solo) {
+    // A click (no drag) on one of several picked anchors keeps only that one, as in Illustrator.
+    setSel(new Set([drag.solo]));
   } else if ((drag.kind === "move" || drag.kind === "handle") && drag.moved) {
     const label = drag.kind === "handle" ? "Move handle" : drag.revert ? "Duplicate contours" : tool === "selection" ? "Move contours" : "Move points";
     commit(contours, label);

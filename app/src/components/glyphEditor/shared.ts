@@ -14,7 +14,7 @@ export interface View {
 export type Drag =
   // `revert` is the outline before an Alt+drag duplicate, restored when the mouse doesn't move.
   // `grab` is the on-curve point that snaps: the one under the pointer when the drag started, or the nearest selected one.
-  | { kind: "move"; sx: number; sy: number; base: Contour[]; moved: boolean; revert?: Contour[]; grab?: Pt | null }
+  | { kind: "move"; sx: number; sy: number; base: Contour[]; moved: boolean; revert?: Contour[]; grab?: Pt | null; solo?: string }
   // `independent` (Anchor Point tool) moves one handle without its smooth partner.
   | { kind: "handle"; ci: number; pi: number; base: Contour[]; moved: boolean; independent?: boolean }
   | { kind: "anchor"; ci: number; pi: number; base: Contour[]; moved: boolean }

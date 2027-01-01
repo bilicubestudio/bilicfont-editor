@@ -10,8 +10,9 @@ test("a handle is grabbed on its own even when the whole contour is picked", () 
   assert.deepEqual([...r.sel], ["0:1"]);
 });
 
-test("an anchor already picked moves with the others; one not picked becomes the only one", () => {
-  assert.deepEqual(pressPoint(all, "0:3", true, false), { sel: all, drag: "move" });
+test("an anchor already picked moves with the others (a plain click keeps only it); one not picked becomes the only one", () => {
+  assert.deepEqual(pressPoint(all, "0:3", true, false), { sel: all, drag: "move", solo: "0:3" });
+  assert.deepEqual(pressPoint(new Set(["0:3"]), "0:3", true, false), { sel: new Set(["0:3"]), drag: "move" });
   assert.deepEqual(pressPoint(new Set(["0:0"]), "0:3", true, false), { sel: new Set(["0:3"]), drag: "move" });
 });
 
