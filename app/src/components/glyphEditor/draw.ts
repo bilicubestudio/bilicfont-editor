@@ -17,6 +17,7 @@ import { CORNER_WIDGET_OFFSET, cornerWidgets, widgetAnchor } from "../../editor/
 import { widthMarks } from "../../editor/widthStroke";
 import { fills, isPlain, isSkeleton } from "../../editor/stroke";
 import { almostLevel, inflections, missingExtrema, pointInfo, pointNumbers, pointsAtExtrema, type QaFlags } from "../../editor/qa";
+import type { PointSnap } from "../../editor/snap";
 
 /**
  * On-canvas point markers, in CSS pixels: anchors one size (selected ones a little bigger), handles smaller; points
@@ -48,7 +49,7 @@ export interface DrawState {
   shift: { dx: number; dy: number } | null;
   /** Shift held: the pen preview snaps to 45° steps like the click will. */
   shiftDown: boolean;
-  snapLine: { x: number | null; y: number | null } | null;
+  snapLine: { x: number | null; y: number | null; point?: PointSnap } | null;
   ascent: Summary["ascent"];
   descent: Summary["descent"];
   unitsPerEm: Summary["unitsPerEm"];
@@ -955,6 +956,33 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
   }
 
   // What a dragged point snapped to.
+  // What a point snapped onto on the outline: a mark and its name beside it (Illustrator's smart guides).
+  if (snapLine?.point && (drag || tool === "pen")) {
+    const p = snapLine.point;
+    const x = Math.round(X(p.x)) + 0.5;
+    const y = Math.round(Y(p.y)) + 0.5;
+    ctx.strokeStyle = c.guide;
+    ctx.fillStyle = c.guide;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (p.kind === "anchor") ctx.rect(x - 5, y - 5, 10, 10);
+    else if (p.kind === "intersection") {
+      ctx.moveTo(x - 5, y - 5);
+      ctx.lineTo(x + 5, y + 5);
+      ctx.moveTo(x + 5, y - 5);
+      ctx.lineTo(x - 5, y + 5);
+    } else if (p.kind === "midpoint") {
+      ctx.moveTo(x, y - 6);
+      ctx.lineTo(x + 5, y + 4);
+      ctx.lineTo(x - 5, y + 4);
+      ctx.closePath();
+    } else ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(p.kind, x + 9, y - 8);
+  }
   if (snapLine && drag) {
     ctx.strokeStyle = c.guide;
     ctx.lineWidth = 1;

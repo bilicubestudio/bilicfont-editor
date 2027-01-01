@@ -4,7 +4,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { pressPoint } from "./pointPress";
 import type { Contour, GlyphAnchor, GlyphData, Guide, GuideScope } from "../../engine";
 import { dragTunni, type Cubic } from "../../editor/curves";
-import { constrainMove } from "../../editor/snap";
+import { constrainMove, type PointSnap } from "../../editor/snap";
 import { continueStroke, fitPencil } from "../../editor/pencil";
 import {
   addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
@@ -60,7 +60,7 @@ export interface MouseContext {
   setHover: Set<{ sx: number; sy: number } | null>;
   setMeasure: Set<{ a: Pt; b: Pt } | null>;
   setShift: Set<{ dx: number; dy: number } | null>;
-  setSnapLine: Set<{ x: number | null; y: number | null } | null>;
+  setSnapLine: Set<{ x: number | null; y: number | null; point?: PointSnap } | null>;
   setRefPoint: Set<Pt | null>;
   /** Opens the dialog for exact Rotate, Reflect or Scale values around `origin`. */
   setNumeric: Set<{ op: "rotate" | "reflect" | "scale"; origin: Pt } | null>;
@@ -487,6 +487,8 @@ const onMouseMove = (e: React.MouseEvent) => {
   const f = toFont(sx, sy);
   setCursor({ x: Math.round(f.x), y: Math.round(f.y) });
   setHover({ sx, sy });
+  // the Pen shows what its next click would snap onto
+  if (!drag && tool === "pen") snapAt(f, new Set(), contours);
   if (!drag) return;
   switch (drag.kind) {
     case "pan":

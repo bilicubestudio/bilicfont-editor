@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { cursorsFor, type CursorTheme } from "../editor/cursors";
 import { fills, isPlain, isStroked, loadStroke, openPaths, saveStroke, setSkeletons, skeletonState, toggleSkeletons, type StrokeStyle } from "../editor/stroke";
 import { profiled, widthOutlines, widthPreview } from "../editor/widthStroke";
-import { snapPoint, snapTargets, snapToGrid } from "../editor/snap";
+import { pathTargets, snapPoint, snapTargets, snapToGrid, snapToOutline, type PathTargets, type PointSnap } from "../editor/snap";
 import { balanceHandles, cubicSegments, harmonize, tunniLine, type Cubic } from "../editor/curves";
 import { onWidthHandle } from "../editor/widthHandle";
 import { cornerWidgets, inkTraps, liveCorners, roundCorners, setCornerRadius as reroundCorners } from "../editor/corners";
@@ -229,7 +229,9 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const boundingBox = useEditorBus((s) => s.boundingBox);
   const strokeMode = useEditorBus((s) => s.strokeMode);
   const [combScale, setCombScale] = useState(() => Number(localStorage.getItem("bilic.combScale")) || 1);
-  const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null } | null>(null);
+  const [snapLine, setSnapLine] = useState<{ x: number | null; y: number | null; point?: PointSnap } | null>(null);
+  /** The outline targets of the last snap, kept while the same outline and moving points are snapped again. */
+  const outlineSnap = useRef<{ base: Contour[]; moving: string; t: PathTargets } | null>(null);
   const guides: Record<GuideScope, Guide[]> = data?.guides ?? { glyph: [], font: [] };
   const [reduceSize, setReduceSize] = useState(32);
   const [reduceTol, setReduceTol] = useState(2);
@@ -1327,6 +1329,17 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     const targets = snapOn
       ? snapTargets({ contours: base, moving, guides: [...guides.glyph, ...guides.font], metrics, width })
       : { xs: [], ys: [] };
+    // the outline first: anchors, crossings, segment middles, path edges
+    if (snapOn) {
+      const mk = [...moving].sort().join(",");
+      let c = outlineSnap.current;
+      if (!c || c.base !== base || c.moving !== mk) c = outlineSnap.current = { base, moving: mk, t: pathTargets(base, moving) };
+      const o = snapToOutline(p, c.t, view.scale);
+      if (o) {
+        setSnapLine({ x: null, y: null, point: o });
+        return { x: o.x, y: o.y };
+      }
+    }
     let s = snapPoint(p, targets, 6, view.scale);
     setSnapLine(s.snapX == null && s.snapY == null ? null : { x: s.snapX, y: s.snapY });
     if (gridOn) s = snapToGrid(s, gridStep);
@@ -1959,6 +1972,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
             setCursor(null);
             setHover(null);
             if (drag) onMouseUp(e);
+            else setSnapLine(null);
           }}
           onDoubleClick={onDoubleClick}
           onContextMenu={(e) => {
