@@ -35,3 +35,30 @@ test("an object drawn counter-clockwise turns with everything inside it", () => 
   assert.equal(sign(o), -1); // clockwise, y up
   assert.notEqual(sign(o), sign(hole));
 });
+
+test("a picked shape drawn counter-clockwise keeps its fill when moved inside another", async () => {
+  const { keepFill, contourKeys, moveSelection } = await import("../src/editor/geometry.ts");
+  // a big square and, apart from it, a small one drawn the other way: on its own it fills
+  const before = [reverseContour(box(0, 0, 300, 300)), box(400, 100, 450, 150)]; // box() runs counter-clockwise
+  const sel = contourKeys(before, [1]);
+  const moved = moveSelection(before, sel, -300, 0); // now wholly inside the big square
+  const next = keepFill(before, moved, sel);
+  assert.equal(sign(next[1]), sign(next[0])); // the same way as the square: filled, not a hole
+  // and the other way round: a shape moved into one drawn counter-clockwise
+  const ccw = [box(0, 0, 300, 300), reverseContour(box(400, 100, 450, 150))];
+  const csel = contourKeys(ccw, [1]);
+  const inside = keepFill(ccw, moveSelection(ccw, csel, -300, 0), csel);
+  assert.equal(sign(inside[1]), sign(inside[0]));
+  // a counter (inside and the other way already before) is left a counter
+  const o = [reverseContour(box(0, 0, 300, 300)), box(100, 100, 200, 200)];
+  const osel = contourKeys(o, [1]);
+  assert.notEqual(sign(keepFill(o, moveSelection(o, osel, 10, 0), osel)[1]), sign(o[0]));
+});
+
+test("joining the two ends of an open path closes it clockwise", async () => {
+  const { joinEnds, key } = await import("../src/editor/geometry.ts");
+  // drawn counter-clockwise, left open
+  const open: Contour = { closed: false, points: [{ x: 0, y: 0, type: "move" }, { x: 100, y: 0, type: "line" }, { x: 100, y: 100, type: "line" }, { x: 0, y: 100, type: "line" }] };
+  const [c] = joinEnds([open], new Set([key(0, 0), key(0, 3)]))!;
+  assert.equal(sign(c), -1);
+});

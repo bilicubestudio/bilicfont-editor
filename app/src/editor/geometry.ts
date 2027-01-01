@@ -1131,6 +1131,7 @@ export function joinEnds(contours: Contour[], sel: Set<PointKey>): Contour[] | n
     if (first.x === last.x && first.y === last.y) c.points.pop(); // the ends meet: merge them
     first.type = "line";
     c.closed = true;
+    next[ca] = clockwiseContour(c); // a new closed shape adds, as in Illustrator
     return next;
   }
   // Orient so contour A ends at its selected point and contour B starts at its selected point.
@@ -1657,6 +1658,28 @@ export function fillOriented(contours: Contour[]): Contour[] {
     // clockwise (negative area with y up) is how an object runs; a root drawn the other way turns with all inside it
     return area(rings[root]) > 0 ? reverseContour(c) : c;
   });
+}
+
+/**
+ * `next` with every shape that was a filled object drawn counter-clockwise in `before` turned clockwise, with what is
+ * inside it, so the fill `before` showed stays. Without it a shape drawn the other way looks filled on its own but
+ * becomes a hole once moved inside another (or a shape moved into it does), which Illustrator never does. A contour
+ * with only some of its points picked is left as it is, so the picked points stay the same; `next` must have the same
+ * contours as `before`.
+ */
+export function keepFill(before: Contour[], next: Contour[], sel: Set<PointKey>): Contour[] {
+  if (before.length !== next.length) return next;
+  const shown = fillOriented(before);
+  let out: Contour[] | null = null;
+  next.forEach((c, ci) => {
+    const b = before[ci];
+    if (shown[ci] === b || !b.closed || !c.closed || b.stroke === true || c.points.length !== b.points.length) return;
+    const picked = c.points.filter((_, pi) => sel.has(key(ci, pi))).length;
+    if (picked && picked !== c.points.length) return;
+    out ??= [...next];
+    out[ci] = reverseContour(c);
+  });
+  return out ?? next;
 }
 
 /**

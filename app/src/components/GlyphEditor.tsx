@@ -32,7 +32,7 @@ import { moveObject, renameObject, setFlag } from "../editor/objects";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
 import { canonicalOrder, canonicalStart, remapSelection, reorder, setDirection, type Order } from "../editor/contourOrder";
-import { groupContours, regroupCopies, ungroupContours, averagePoints, IDENTITY, repeatTransform, type RepeatTransform, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { keepFill, groupContours, regroupCopies, ungroupContours, averagePoints, IDENTITY, repeatTransform, type RepeatTransform, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp, PathOpOptions } from "../engine";
@@ -400,8 +400,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const actualSize = () => view && zoomAt(1 / view.scale);
 
   // -- committing ---------------------------------------------------------------
+  // What commit compares against: the outline before the change (before a drag began, as a drag shows its moves
+  // live) and the selection now.
+  const beforeCommit = useRef({ contours, sel });
+  beforeCommit.current = { contours: drag ? beforeCommit.current.contours : contours, sel };
   const commit = useCallback(
-    (next: Contour[], label: string) => {
+    (changed: Contour[], label: string) => {
+      // A picked shape drawn counter-clockwise is turned first, so moving it into another keeps it filled.
+      const next = keepFill(beforeCommit.current.contours, changed, beforeCommit.current.sel);
       setContours(next);
       commitChain.current = commitChain.current.then(async () => {
         try {
