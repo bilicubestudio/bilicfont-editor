@@ -337,19 +337,41 @@ function Width() {
   );
 }
 
+/**
+ * Two overlapping circles, their three regions shown: the drag lights each region as the pointer crosses it (left,
+ * the overlap, right), and on release the lines between them go, leaving one joined outline.
+ */
 function ShapeBuilder() {
-  const union = "M100 37.39 A28 28 0 1 0 100 62.61 A28 28 0 1 0 100 37.39 Z";
+  const top = "100 27.64";
+  const bottom = "100 72.36";
+  const regions = [
+    { d: `M${top} A30 30 0 1 0 ${bottom} A30 30 0 0 1 ${top} Z`, at: 0.15 },
+    { d: `M${top} A30 30 0 0 1 ${bottom} A30 30 0 0 1 ${top} Z`, at: 0.3 },
+    { d: `M${top} A30 30 0 1 1 ${bottom} A30 30 0 0 0 ${top} Z`, at: 0.43 },
+  ];
+  const union = `M${top} A30 30 0 1 0 ${bottom} A30 30 0 1 0 ${top} Z`;
+  const drag = "M60 53 C85 47 115 55 140 47";
+  const release = 0.62;
   return (
     <>
       <g>
-        {anim("opacity", [1, 1, 0, 0, 1], [0, 0.6, 0.66, 0.94, 1], false)}
-        <circle cx={75} cy={50} r={28} className="tp-glyph" />
-        <circle cx={125} cy={50} r={28} className="tp-glyph" />
+        {anim("opacity", [1, 1, 0, 0, 1], [0, release, release + 0.02, 0.96, 1], false)}
+        <circle cx={80} cy={50} r={30} className="tp-glyph" />
+        <circle cx={120} cy={50} r={30} className="tp-glyph" />
       </g>
-      <path d={union} className="tp-region">{anim("opacity", [0, 0, 1, 1, 0], [0, 0.2, 0.55, 0.62, 0.66], false)}</path>
-      <path d={union} className="tp-glyph">{shown(0.62)}</path>
-      <path d="M56 52 C80 46 120 56 146 48" pathLength={1} strokeDasharray="1 1" className="tp-drag">{drawn(0.16, 0.58, 0.62)}</path>
-      <g>{along("M56 52 C80 46 120 56 146 48", 0.16, 0.58)}{shown(0.08, 0.9)}<Arrow /></g>
+      <path d={union} className="tp-glyph">{shown(release)}</path>
+      {regions.map((r) => (
+        <path key={r.at} d={r.d} className="tp-pick">
+          {anim("opacity", [0, 0, 1, 1, 0, 0], [0, r.at, r.at + 0.04, release, release + 0.12, 1], false)}
+        </path>
+      ))}
+      <path d={drag} pathLength={1} strokeDasharray="1 1" className="tp-drag">{drawn(0.14, 0.56, release)}</path>
+      <g>
+        {along(drag, 0.14, 0.56)}
+        {shown(0.06, 0.9)}
+        <Arrow />
+        <path d="M11 14 h6 M14 11 v6" className="tp-mark" />
+      </g>
     </>
   );
 }

@@ -985,6 +985,7 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .tool-preview-art .tp-paint { fill: none; stroke: var(--path); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
 .tool-preview-art .tp-ghost { fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 3; }
 .tool-preview-art .tp-region { fill: var(--select-soft); stroke: none; }
+.tool-preview-art .tp-pick { fill: var(--select); fill-opacity: .32; stroke: none; }
 .tool-preview-art .tp-drag { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-linecap: round; }
 .tool-preview-art .tp-box { fill: none; stroke: var(--select); stroke-width: 1; }
 .tool-preview-art .tp-pt { fill: var(--canvas); stroke: var(--select); stroke-width: 1; }
