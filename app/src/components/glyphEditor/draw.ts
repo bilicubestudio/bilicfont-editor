@@ -32,6 +32,8 @@ import { RULER, RULER_STEPS, TRANSFORM_TOOLS, css, type Drag, type Pt, type Tool
 type Summary = OpenDoc["summary"];
 
 export interface DrawState {
+  /** Isolation mode: the group whose shapes can be picked; the others are dimmed behind a veil. */
+  isolated?: string | null;
   size: { w: number; h: number };
   view: View | null;
   tool: Tool;
@@ -472,6 +474,20 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.setLineDash([6, 3]);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  if (s.isolated) {
+    // Isolation mode, as in Illustrator: what is outside the group fades behind a veil of the canvas colour.
+    const outside = contours.filter((ct) => ct.group !== s.isolated);
+    ctx.beginPath();
+    outside.forEach((ct) => traceContour(ctx, ct, tx));
+    ctx.save();
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = c.canvas;
+    ctx.fill("nonzero");
+    ctx.strokeStyle = c.canvas;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Sidebearings under the descender.

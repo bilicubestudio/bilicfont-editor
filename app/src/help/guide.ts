@@ -39,7 +39,7 @@ export const GUIDE: GuideTopic[] = [
 - Click to select, Shift-click for a range, Ctrl-click to add one glyph. Right-click opens the actions for the selection.
 - \`View > Glyph grid\` sets each cell's caption (character and name, glyph name, Unicode value or glyph index) and the lines drawn in it.
 - The slider at the right of the bar changes the cell size.
-- \`View > Go to glyph\` (Ctrl+Shift+G) finds a glyph by name, by character or by code point such as U+00E9.`,
+- \`View > Go to glyph\` (Ctrl+Alt+G) finds a glyph by name, by character or by code point such as U+00E9.`,
   },
   {
     id: "drawing",

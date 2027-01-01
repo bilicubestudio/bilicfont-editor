@@ -378,6 +378,13 @@ input {
   padding: 4px 10px; background: var(--bar); border: 1px solid var(--rule); border-radius: 3px; color: var(--muted);
   pointer-events: none;
 }
+.isolation-bar {
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 2;
+  display: flex; align-items: center; gap: 10px; padding: 3px 4px 3px 10px;
+  background: var(--bar); border: 1px solid var(--select); border-radius: 3px; color: var(--muted); font-size: 11px;
+}
+.isolation-bar b { color: var(--ink); font-weight: 600; }
+.isolation-bar button { height: 20px; padding: 0 10px; }
 .grid-empty p { margin: 0 0 10px; }
 .grid-empty button.default { border-color: var(--select); background: var(--bar); padding: 5px 14px; margin-bottom: 10px; }
 

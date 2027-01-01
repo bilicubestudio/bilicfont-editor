@@ -47,6 +47,8 @@ export type ActionId =
   | "edit.cut"
   | "edit.paste"
   | "path.join"
+  | "edit.group"
+  | "edit.ungroup"
   | "path.balance"
   | "path.harmonize"
   | "path.toCorner"
@@ -139,6 +141,9 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "edit.cut": ["Ctrl+x"],
   "edit.paste": ["Ctrl+v"],
   "path.join": ["Ctrl+j"],
+  // As in Illustrator; View > Go to glyph moved to Ctrl+Alt+G for it.
+  "edit.group": ["Ctrl+g"],
+  "edit.ungroup": ["Ctrl+Shift+g"],
   "path.balance": [],
   "path.harmonize": [],
   "path.toCorner": [],

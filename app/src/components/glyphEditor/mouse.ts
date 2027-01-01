@@ -8,7 +8,7 @@ import { constrainMove, type PointSnap } from "../../editor/snap";
 import { continueStroke, fitPencil } from "../../editor/pencil";
 import {
   addAnchor, anchorOf, clockwiseContour, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
-  bendSegment, moveSelection, nearestOnContour, segmentPoints, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
+  bendSegment, moveSelection, nearestOnContour, segmentPoints, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters, withGroups,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
   IDENTITY, moveOffset, repeatTransform, scissorsAt, type RepeatTransform,
 } from "../../editor/geometry";
@@ -81,6 +81,8 @@ export interface MouseContext {
   regionsAlong: (points: Pt[]) => number[];
   snapAt: (p: Pt, moving: globalThis.Set<PointKey>, base: Contour[]) => Pt;
   snapBox: (base: Contour[], dx: number, dy: number) => { dx: number; dy: number } | null;
+  isolated: string | null;
+  setIsolated: (g: string | null) => void;
   grabPoint: (base: Contour[], f: Pt) => Pt | null;
   transformFor: (d: Extract<Drag, { kind: "transform" }>, f: Pt, e: React.MouseEvent) => Transform | null;
   brushPoints: (base: Contour[], ax: number, ay: number, sx: number, sy: number, picked: globalThis.Set<PointKey>) => globalThis.Set<PointKey>;
@@ -102,7 +104,7 @@ export interface MouseContext {
 
 export function createMouseHandlers(ctx: MouseContext) {
   const {
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, snapBox, spaceDown, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, snapBox, spaceDown, isolated, setIsolated, toFont, toScreenPt, tool, transformFor, tunniAt, tunniOn, view, width, zoomAt
   } = ctx;
 
   // The Point Reduce and Smooth brushes: what the outline becomes with the points swept so far.
@@ -361,12 +363,16 @@ const onMouseDown = (e: React.MouseEvent) => {
   }
 
   if (picksContours(tool)) {
-    const ci = hit ? hit[0] : hitContour(sx, sy);
+    let ci = hit ? hit[0] : hitContour(sx, sy);
+    // In isolation mode only the isolated group's shapes can be picked.
+    if (ci != null && isolated && contours[ci].group !== isolated) ci = null;
     if (ci != null) {
       const current = selectedContours(sel);
       let chosen = new Set(current);
-      // A shape comes with its counters, so an O moves whole; a click on a counter takes just the counter.
-      const whole = withCounters(contours, ci);
+      // A shape comes with its counters, so an O moves whole; a click on a counter takes just the counter. A shape in
+      // a group takes the whole group, as in Illustrator, unless the group is isolated (double-click).
+      const own = withCounters(contours, ci);
+      const whole = isolated ? own : withGroups(contours, own);
       if (e.shiftKey) {
         if (chosen.has(ci)) {
           whole.forEach((i) => chosen.delete(i));
@@ -784,13 +790,29 @@ const onMouseUp = (e: React.MouseEvent) => {
         if (px >= x0 && px <= x1 && py >= y0 && py <= y1) next.add(key(ci, pi));
       }),
     );
-    // The Selection tool takes every contour the marquee touches as a whole.
-    setSel(picksContours(tool) ? contourKeys(contours, selectedContours(next)) : next);
+    // The Selection tool takes every contour the marquee touches as a whole, and every group as a whole; in isolation
+    // mode, only the isolated group's shapes.
+    if (picksContours(tool)) {
+      const touched = [...selectedContours(next)].filter((ci) => !isolated || contours[ci].group === isolated);
+      setSel(contourKeys(contours, isolated ? touched : withGroups(contours, touched)));
+    } else setSel(next);
   }
   setDrag(null);
 };
 
 const onDoubleClick = (e: React.MouseEvent) => {
+  if (tool === "selection") {
+    // Double-click a group to isolate it and pick its shapes one by one; double-click outside it to leave.
+    const { sx, sy } = pos(e);
+    const hit = hitPoint(sx, sy);
+    const ci = hit ? hit[0] : hitContour(sx, sy);
+    const g = ci != null ? contours[ci].group : undefined;
+    if (g && g !== isolated) {
+      setIsolated(g);
+      setSel(contourKeys(contours, withCounters(contours, ci!)));
+    } else if (!g || ci == null) setIsolated(null);
+    return;
+  }
   if (tool !== "direct") return;
   const { sx, sy } = pos(e);
   const hit = hitPoint(sx, sy);

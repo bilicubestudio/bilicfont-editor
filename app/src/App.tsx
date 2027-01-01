@@ -187,8 +187,8 @@ function useShortcuts() {
         usePalette.getState().show(key === "k" ? "palette" : "shortcuts");
         return;
       }
-      // Ctrl+Shift+G: View → Go to glyph.
-      if (key === "g" && e.shiftKey && doc && !inDialog && !e.altKey) {
+      // Ctrl+Alt+G: View → Go to glyph (Ctrl+Shift+G is Ungroup, as in Illustrator).
+      if (key === "g" && e.altKey && doc && !inDialog && !e.shiftKey) {
         e.preventDefault();
         openGoto();
         return;

@@ -158,3 +158,15 @@ def test_unite_keeps_a_crossbar_laid_over_a_counter(session, font):
     assert filled(out, 150, 125)      # the bar over the counter
     assert not filled(out, 150, 200)  # the counter above the bar stays open
     assert not filled(out, 150, 75)   # and below it
+
+
+def test_group_is_kept_in_the_font(session, font):
+    # Element > Group (M21.1): the group name rides on a point tag, so saving, undo and reopening keep it.
+    grouped = [dict(square(0, 0, 100, 100), group="Group1"), dict(square(200, 0, 300, 100), group="Group1"),
+               square(400, 0, 500, 100)]
+    setup(session, font, grouped)
+    out = call(session, "glyph.get", fontId=font, name="A")["contours"]
+    assert [c.get("group") for c in out] == ["Group1", "Group1", None]
+    assert all("name" not in p for c in out for p in c["points"])  # the tag is no point name
+    with pytest.raises(EngineError):
+        setup(session, font, [dict(square(0, 0, 100, 100), group="two words")])

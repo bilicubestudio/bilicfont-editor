@@ -25,6 +25,8 @@ const NAMES: Record<Exclude<ActionId, `tool.${string}`>, string> = {
   "edit.selectContour": "Select whole contour",
   "edit.repeatTransform": "Repeat transform",
   "path.join": "Join",
+  "edit.group": "Group",
+  "edit.ungroup": "Ungroup",
   "path.balance": "Balance handles",
   "path.harmonize": "Harmonize",
   "path.toCorner": "Convert to corner",

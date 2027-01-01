@@ -527,13 +527,77 @@ export function contourKeys(contours: Contour[], indices: Iterable<number>): Set
 export function duplicateContours(contours: Contour[], indices: Iterable<number>): { contours: Contour[]; copies: number[] } {
   const next = clone(contours);
   const copies: number[] = [];
+  const added: Contour[] = [];
   for (const ci of [...indices].sort((a, b) => a - b)) {
     const c = contours[ci];
     if (!c) continue;
-    next.push({ ...c, points: c.points.map((p) => ({ ...p })) });
+    added.push({ ...c, points: c.points.map((p) => ({ ...p })) });
+  }
+  // A copied group is a new group of its own, as in Illustrator.
+  for (const c of regroupCopies(contours, added)) {
+    next.push(c);
     copies.push(next.length - 1);
   }
   return { contours: next, copies };
+}
+
+// -- groups (Element > Group) ----------------------------------------------------
+
+/** The contours in the same group as contour `ci` (just `ci` when it is in none). */
+export function groupMembers(contours: Contour[], ci: number): number[] {
+  const g = contours[ci]?.group;
+  if (!g) return [ci];
+  return contours.flatMap((c, i) => (c.group === g ? [i] : []));
+}
+
+/** `picked` with every group any of them is in, whole: what the Selection tool picks with a click. */
+export function withGroups(contours: Contour[], picked: Iterable<number>): number[] {
+  const out = new Set<number>();
+  for (const ci of picked) groupMembers(contours, ci).forEach((i) => out.add(i));
+  return [...out].sort((a, b) => a - b);
+}
+
+/** A group name not yet used in `contours`: Group1, Group2, … */
+export function freshGroupName(contours: Contour[], taken: Iterable<string> = []): string {
+  const used = new Set([...contours.map((c) => c.group).filter((g): g is string => !!g), ...taken]);
+  let n = 1;
+  while (used.has(`Group${n}`)) n++;
+  return `Group${n}`;
+}
+
+/** Copies about to join `existing`: each group among them gets a new name, so a copy is a new group. */
+export function regroupCopies(existing: Contour[], copies: Contour[]): Contour[] {
+  const names = new Map<string, string>();
+  const taken: string[] = [];
+  return copies.map((c) => {
+    if (!c.group) return c;
+    let name = names.get(c.group);
+    if (!name) {
+      name = freshGroupName(existing, taken);
+      names.set(c.group, name);
+      taken.push(name);
+    }
+    return { ...c, group: name };
+  });
+}
+
+/** The picked contours made one group (groups among them are merged into it); null with fewer than two contours. */
+export function groupContours(contours: Contour[], picked: Iterable<number>): { contours: Contour[]; name: string } | null {
+  const chosen = new Set(withGroups(contours, picked));
+  if (chosen.size < 2) return null;
+  const name = freshGroupName(contours);
+  return { contours: contours.map((c, i) => (chosen.has(i) ? { ...c, group: name } : c)), name };
+}
+
+/** Every group any picked contour is in, taken apart; null when none of them is in a group. */
+export function ungroupContours(contours: Contour[], picked: Iterable<number>): Contour[] | null {
+  const groups = new Set([...picked].map((i) => contours[i]?.group).filter((g): g is string => !!g));
+  if (!groups.size) return null;
+  return contours.map((c) => {
+    if (!c.group || !groups.has(c.group)) return c;
+    const { group: _dropped, ...rest } = c;
+    return rest;
+  });
 }
 
 // -- constraints ---------------------------------------------------------------

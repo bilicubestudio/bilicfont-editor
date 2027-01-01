@@ -54,6 +54,8 @@ export function usable(items: Item[]): Item[] {
 const CANVAS_SELECTED: (Path | "sep")[] = [
   ["Edit", "Cut"], ["Edit", "Copy"], ["Edit", "Paste"],
   "sep",
+  ["Element", "Group"], ["Element", "Ungroup"],
+  "sep",
   ["Point", "Convert to corner"], ["Point", "Convert to smooth"], ["Point", "Join"],
   ["Point", "Cut at selected anchors"], ["Point", "Remove selected anchors"], ["Point", "Make first"], ["Point", "Average points"],
   "sep",

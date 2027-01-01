@@ -30,7 +30,7 @@ import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
 import { canonicalOrder, canonicalStart, remapSelection, reorder, setDirection, type Order } from "../editor/contourOrder";
-import { averagePoints, IDENTITY, repeatTransform, type RepeatTransform, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
+import { groupContours, regroupCopies, ungroupContours, averagePoints, IDENTITY, repeatTransform, type RepeatTransform, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
 import type { PathOp, PathOpOptions } from "../engine";
@@ -188,6 +188,12 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     };
   }, [bgFile]);
   const [selComp, setSelComp] = useState<number | null>(null);
+  /** Isolation mode (double-click a group, as in Illustrator): only this group's shapes can be picked one by one. */
+  const [isolated, setIsolated] = useState<string | null>(null);
+  // A group that is gone (ungrouped, undone, another glyph) ends isolation.
+  useEffect(() => {
+    if (isolated && !contours.some((c) => c.group === isolated)) setIsolated(null);
+  }, [contours, isolated]);
   const [selAnchor, setSelAnchor] = useState<number | null>(null);
   // The dock shows how many components and anchors there are, and opens their panel when one gets selected.
   useEffect(() => {
@@ -633,6 +639,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       if (measure) setMeasure(null);
       else if (pen.contour >= 0) setPen(NO_PEN);
       else if (sel.size) setSel(new Set());
+      else if (isolated) setIsolated(null);
       else showGrid();
       return;
     }
@@ -713,6 +720,24 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
       case "edit.invert":
         return setSel(new Set(contours.flatMap((c, ci) => c.points.map((_, pi) => key(ci, pi))).filter((k) => !sel.has(k))));
       case "edit.selectContour": return setSel(contourKeys(contours, selectedContours(sel)));
+      case "edit.group": {
+        const r = groupContours(contours, selectedContours(sel));
+        if (!r) {
+          useApp.setState({ error: "To group, select two or more shapes (Selection tool, Shift+click or drag a box)." });
+          return;
+        }
+        setSel(contourKeys(r.contours, r.contours.flatMap((c, i) => (c.group === r.name ? [i] : []))));
+        return commit(r.contours, "Group");
+      }
+      case "edit.ungroup": {
+        const next = ungroupContours(contours, selectedContours(sel));
+        if (!next) {
+          useApp.setState({ error: "To ungroup, select a group first." });
+          return;
+        }
+        setIsolated(null);
+        return commit(next, "Ungroup");
+      }
       case "path.makeFirst": {
         const next = makeFirst(contours, sel);
         if (!next) {
@@ -937,7 +962,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   useLayoutEffect(() => {
     drawGlyphCanvas(canvasRef.current, {
-      size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, pointerContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, hintsOn, qa: qaMarks, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
+      isolated, size, view, tool: effTool, drag, cursor, contours, width, sel, pen, data, bg, bgImg, gridOn, gridStep, shift, shiftDown, snapLine, ascent, descent, unitsPerEm, xHeight, capHeight, altDown, spaceDown, selComp, selAnchor, otherLayerContours, masterOutlines: preview ? [] : masterOutlines, colorStack: layer === "Fore" ? colorStack : [], colorPreview, measure, hover, eraserSize, brushSize, reduceSize, builder, builderRemove: builderRemove.current, tunniOn, handlesShown, hoverContour, pointerContour, strokePreview, strokeWidth: strokeStyle.width, combOn, combScale, hintsOn, qa: qaMarks, sample: sampleOn ? sampleChar : null, preview, refPoint, guides, regionAt, regionsAlong, boxOn: boxShown, liveTransform: drag?.kind === "transform" ? (dragTransform.current?.m ?? null) : null
     });
   });
 
@@ -1253,9 +1278,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
 
   // -- Clipboard: SVG both ways, so shapes travel between glyphs and to and from vector apps ----
   const pickedForCopy = () => [...selectedContours(sel)].filter((ci) => contours[ci]).sort((a, b) => a - b);
+  /** The groups of what was last copied here, by shape, so pasting it back keeps them as new groups. */
+  const lastCopy = useRef<{ svg: string; groups: (string | undefined)[] } | null>(null);
   const copyText = (): string | null => {
     const picked = pickedForCopy();
-    return picked.length ? contoursToSvg(picked.map((ci) => contours[ci])) : null;
+    if (!picked.length) return null;
+    const svg = contoursToSvg(picked.map((ci) => contours[ci]));
+    lastCopy.current = { svg, groups: picked.map((ci) => contours[ci].group) };
+    return svg;
   };
   const removeCopied = () => {
     const picked = pickedForCopy();
@@ -1276,7 +1306,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         useApp.setState({ error: "The SVG has no shapes to paste." });
         return;
       }
-      const placed = placePasted(pasted, isOwnSvg(text));
+      let placed = placePasted(pasted, isOwnSvg(text));
+      const copied = lastCopy.current;
+      if (copied && text.slice(at) === copied.svg.slice(copied.svg.indexOf("<svg")) && copied.groups.length === placed.length) {
+        placed = regroupCopies(contours, placed.map((c, i) => (copied.groups[i] ? { ...c, group: copied.groups[i] } : c)));
+      }
       const next = [...contours, ...placed];
       setPen(NO_PEN);
       setSel(contourKeys(next, placed.map((_, i) => contours.length + i)));
@@ -1680,7 +1714,7 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
   const backLayer = layers.find((l) => l.background && l.name !== layer);
 
   const mouse = createMouseHandlers({
-    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, snapBox, spaceDown, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn, unitsPerEm, view, width, zoomAt
+    anchorAt, boxShown, brushPoints, builderRemove, canvasRef, changeAnchor, commit, commitWidth, dragTransform, remember, smoothTol, componentAt, contours, data, descent, drag, grabPoint, guideAt, guides, hitContour, hitPoint, measure, moveComponent, pen, pencilSmooth, pos, reduceTol, refPoint, regionsAlong, runBrush, runBuild, runCut, saveGuides, sel, selBox, setContours, setCursor, setDrag, setHover, setMeasure, setPen, setNumeric, setRefPoint, setSel, setSelAnchor, setSelComp, setShift, setSnapLine, setView, setWidth, shift, snapAt, snapBox, spaceDown, isolated, setIsolated, toFont, toScreenPt, tool: effTool, transformFor, tunniAt, tunniOn, unitsPerEm, view, width, zoomAt
   });
   const syncMods = (e: React.MouseEvent) => {
     if (e.shiftKey !== shiftDown) setShiftDown(e.shiftKey);
@@ -2030,6 +2064,14 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
           }}
           aria-label={`Outline of ${glyphName}`}
         />
+        {isolated ? (
+          <div className="isolation-bar" role="status">
+            <span>Isolated group <b>{isolated}</b>: pick its shapes one by one</span>
+            <button onMouseDown={(e) => e.preventDefault()} onClick={() => setIsolated(null)} title="Leave the group (Esc, or double-click outside it)">
+              Exit
+            </button>
+          </div>
+        ) : null}
         {data ? (
           <DockPortals
             panels={{

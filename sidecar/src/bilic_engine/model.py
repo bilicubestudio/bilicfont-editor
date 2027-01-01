@@ -84,6 +84,9 @@ def contour_to_dict(contour) -> dict[str, Any]:
     result: dict[str, Any] = {"closed": closed, "points": out}
     if getattr(contour, "name", None):
         result["name"] = contour.name
+    group = group_of(contour)
+    if group:
+        result["group"] = group
     if closed and is_skeleton(contour):
         result["stroke"] = True
     elif not closed and any(PLAIN in _name_tags(p) for p in contour if p.on_curve):
@@ -98,10 +101,11 @@ ROUND_START = "rc"  # Round corners: a rounded corner's curve starts here, so it
 TRAP_PREFIX = "it:"  # Ink trap: the trap's deepest point with its size and depth ("it:20,15"), so it stays re-editable
 SKELETON = "sk"  # On the first on-curve point of a closed contour: it is a stroke skeleton, not an outline
 PLAIN = "pl"  # On the first on-curve point of an open path: a plain path (drawn in Shape mode), not stroked
+GROUP_PREFIX = "g:"  # On the first on-curve point: the contour belongs to this group (Element > Group, "g:Group1")
 
 
 _TAGS = {CORNER_JOIN, ROUND_START, SKELETON, PLAIN}
-_PREFIXES = (WIDTH_PREFIX, TRAP_PREFIX)
+_PREFIXES = (WIDTH_PREFIX, TRAP_PREFIX, GROUP_PREFIX)
 NAME_MAX = 63
 
 
@@ -123,6 +127,16 @@ def check_name(value: Any, what: str, point: bool = False) -> str | None:
     if point and (value in _TAGS or value.startswith(_PREFIXES)):
         raise OutlineError(f"{what}: '{value}' is kept for the editor's own data; pick another name")
     return value
+
+
+def group_of(contour) -> str | None:
+    """The group a contour belongs to (Element > Group), or None."""
+    for p in contour:
+        if p.on_curve:
+            for tag in _name_tags(p):
+                if tag.startswith(GROUP_PREFIX) and len(tag) > len(GROUP_PREFIX):
+                    return tag[len(GROUP_PREFIX):]
+    return None
 
 
 def is_skeleton(contour) -> bool:
@@ -429,6 +443,7 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
     skeleton = closed and cd.get("stroke") is True
     plain = not closed and cd.get("stroke") is False
     contour_name = check_name(cd.get("name"), f"contour {index}")
+    group = check_name(cd.get("group"), f"contour {index} group")
     for j, p in enumerate(points):
         pt = ff.point(p["x"], p["y"], "type" in p)
         tags = []
@@ -442,6 +457,9 @@ def dict_to_contour(ff, index: int, cd: Any, quadratic: bool):
             if plain:
                 tags.append(PLAIN)
                 plain = False
+            if group:
+                tags.append(f"{GROUP_PREFIX}{group}")
+                group = None
             w = p.get("w")
             if isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0:
                 tags.append(f"{WIDTH_PREFIX}{_num(round(float(w), 2))}")

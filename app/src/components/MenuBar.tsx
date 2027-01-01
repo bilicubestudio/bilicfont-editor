@@ -319,6 +319,9 @@ export function useMenus(): Menu[] {
         { label: "Compare fonts…", run: () => useBetweenFonts.getState().open("compare", useApp.getState().activeId), disabled: !hasDoc },
         { label: "Interpolate fonts…", run: () => useBetweenFonts.getState().open("interpolate", useApp.getState().activeId), disabled: !hasDoc },
         "sep",
+        { label: "Group", shortcut: label("edit.group"), run: act("edit.group"), disabled: !editing },
+        { label: "Ungroup", shortcut: label("edit.ungroup"), run: act("edit.ungroup"), disabled: !editing },
+        "sep",
         {
           label: "Transformations",
           disabled: !hasDoc,
@@ -526,7 +529,7 @@ export function useMenus(): Menu[] {
         { label: "Next defined glyph", run: () => stepGlyph(1, true), disabled: !hasGlyphs },
         { label: "Previous defined glyph", run: () => stepGlyph(-1, true), disabled: !hasGlyphs },
         { label: former ? `Former glyph (${former})` : "Former glyph", run: goToFormerGlyph, disabled: !former },
-        { label: "Go to glyph…", shortcut: "Ctrl+Shift+G", run: openGoto, disabled: !hasGlyphs },
+        { label: "Go to glyph…", shortcut: "Ctrl+Alt+G", run: openGoto, disabled: !hasGlyphs },
         "sep",
         {
           label: "Show",

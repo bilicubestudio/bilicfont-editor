@@ -3,7 +3,7 @@ import { formatUnicode } from "../glyphNames";
 import { findGlyph, goToGlyph, suggestGlyphs, useGotoDialog } from "../goto";
 import { useApp } from "../store";
 
-/** View → Go to glyph (Ctrl+Shift+G): type a name, a character or a code point; Enter goes to the glyph picked. */
+/** View → Go to glyph (Ctrl+Alt+G): type a name, a character or a code point; Enter goes to the glyph picked. */
 export default function GotoDialog() {
   const open = useGotoDialog((s) => s.open);
   const show = useGotoDialog((s) => s.show);

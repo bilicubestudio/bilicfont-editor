@@ -105,6 +105,8 @@ export interface Contour {
   stroke?: boolean;
   /** Path → Name contour: the user's name for the contour (one word), kept in the font file. */
   name?: string;
+  /** Element → Group: the group the contour belongs to (one word, e.g. "Group1"); contours sharing it move as one. */
+  group?: string;
 }
 
 /** How loosely Find / Replace matches a shape: tolerance in font units; mirrored, rotated, scaled copies too. */
