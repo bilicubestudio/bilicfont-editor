@@ -29,6 +29,8 @@ DESIGN = READ + [
     "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyph.knife", "glyph.erase", "glyph.brush", "shapes.regions", "shapes.build", "glyph.offset", "glyph.outlineStroke", "glyph.setComponents", "glyph.addComponent", "glyph.decompose", "glyph.setAnchors", "glyph.buildComposites", "glyph.setBackground", "guides.set", "svg.toContours", "font.addGlyphs", "glyph.create", "glyph.rename", "glyph.setUnicode", "glyph.duplicate", "glyph.delete", "glyph.setColor", "glyph.pasteOutline", "kerning.set", "kerning.remove", "kerning.setGroups", "kerning.setGroupPair", "kerning.setAt", "metrics.setKey", "metrics.update", "spacing.center", "spacing.setWidth", "spacing.fromControls", "kerning.applySuggestions", "family.create", "family.addMaster", "family.update", "family.fixCompatibility", "family.copyGlyph",
     "color.setPalettes", "color.addLayer", "color.removeLayer", "color.moveLayer", "color.setLayerColor",
     "color.setLayerPaint", "color.removeColor", "fontInfo.set",
+    "style.changeWeight", "style.condenseExtend", "style.oblique", "style.italic", "style.changeXHeight",
+    "style.changeGlyph",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

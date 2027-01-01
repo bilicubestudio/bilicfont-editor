@@ -1,0 +1,136 @@
+"""Element → Style (M17.1): weight, condense/extend, oblique, italic, x-height and generic glyph change."""
+
+from __future__ import annotations
+
+import pytest
+
+from bilic_engine.commands import EngineError
+from bilic_engine.commands.style_commands import xheight_map
+from test_m8_path_ops import call, session, square  # noqa: F401
+
+H = [square(50, 0, 130, 700), square(370, 0, 450, 700), square(130, 320, 370, 400)]
+N = [square(50, 0, 130, 500), square(370, 0, 450, 500), square(50, 420, 450, 500)]
+
+
+def hole(x0, y0, x1, y1):
+    s = square(x0, y0, x1, y1)
+    return {**s, "points": s["points"][::-1]}
+
+
+O = [square(50, 0, 450, 500), hole(130, 80, 370, 420)]
+B = [square(50, 0, 130, 740), square(50, 0, 450, 80), square(370, 0, 450, 500), square(50, 420, 450, 500)]
+
+
+@pytest.fixture
+def font(session):
+    fid = call(session, "font.new")["id"]
+    call(session, "font.addGlyphs", fontId=fid, unicodes=[0x48, 0x6E, 0x6F, 0x62, 0x2E])
+    for name, contours in (("H", H), ("n", N), ("o", O), ("b", B), ("period", [square(200, 0, 300, 100)])):
+        call(session, "glyph.setOutline", fontId=fid, name=name, contours=contours)
+        call(session, "glyph.pathOp", fontId=fid, name=name, op="removeOverlap")
+        call(session, "glyph.setWidth", fontId=fid, name=name, width=500)
+    call(session, "fontInfo.set", fontId=fid, changes={"xHeight": 500, "capHeight": 700})
+    return fid
+
+
+def box(session, fid, name):
+    g = call(session, "glyph.get", fontId=fid, name=name)
+    pts = [(p["x"], p["y"]) for c in g["contours"] for p in c["points"]]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys), g["width"]
+
+
+def outline(session, fid, name):
+    return call(session, "glyph.get", fontId=fid, name=name)["contours"]
+
+
+def test_change_weight_thickens_and_undoes(session, font):
+    before = box(session, font, "H")
+    r = call(session, "style.changeWeight", fontId=font, amount=40, names=["H", "n"])
+    assert r["changed"] == 2
+    after = box(session, font, "H")
+    assert after[2] - after[0] > before[2] - before[0]  # wider stems make a wider glyph
+    assert call(session, "font.history", fontId=font)["undoLabel"] == "Change weight"
+    call(session, "font.undo", fontId=font)
+    assert box(session, font, "H") == before
+    call(session, "font.redo", fontId=font)
+    assert box(session, font, "H") == after
+
+
+def test_condense_narrows_the_glyph(session, font):
+    before = box(session, font, "H")
+    call(session, "style.condenseExtend", fontId=font, names=["H"], counterScale=70)
+    after = box(session, font, "H")
+    assert after[4] < before[4]  # narrower advance
+    assert call(session, "font.history", fontId=font)["undoLabel"] == "Condense"
+
+
+def test_oblique_skews_and_sets_the_italic_angle(session, font):
+    call(session, "style.oblique", fontId=font, angle=12)
+    x0, _, x1, _, _ = box(session, font, "H")
+    assert x1 > 450 + 100  # the top of a 700-high H leans right by about 149
+    assert call(session, "fontInfo.get", fontId=font)["italicAngle"] == -12
+    call(session, "font.undo", fontId=font)
+    assert call(session, "fontInfo.get", fontId=font)["italicAngle"] == 0
+    assert box(session, font, "H")[2] == 450
+
+
+def test_italic_slants_and_sets_the_angle(session, font):
+    before = outline(session, font, "n")
+    r = call(session, "style.italic", fontId=font, angle=10, names=["n", "o"])
+    assert "n" in r["glyphs"] and "n" not in r["skipped"]
+    # A glyph FontForge's italic cannot handle is put back unchanged and reported.
+    for name in r["skipped"]:
+        assert all(isinstance(p["x"], (int, float)) for c in outline(session, font, name) for p in c["points"])
+    assert outline(session, font, "n") != before
+    assert call(session, "fontInfo.get", fontId=font)["italicAngle"] == -10
+    call(session, "font.undo", fontId=font)
+    assert outline(session, font, "n") == before
+
+
+def test_change_x_height_moves_lowercase_and_keeps_ascenders(session, font):
+    r = call(session, "style.changeXHeight", fontId=font, xHeight=550)
+    assert "period" not in r["glyphs"]  # low glyphs keep their shape
+    n = box(session, font, "n")
+    assert n[3] == 550 and n[1] == 0
+    b = box(session, font, "b")
+    assert b[3] == 740  # the ascender top stays
+    # The bar at the x-height keeps its thickness: points at 420 move with it to 470.
+    ys = sorted({p["y"] for c in outline(session, font, "n") for p in c["points"]})
+    assert 470 in ys and 420 not in ys
+    assert call(session, "fontInfo.get", fontId=font)["xHeight"] == 550
+    call(session, "font.undo", fontId=font)
+    assert box(session, font, "n")[3] == 500 and call(session, "fontInfo.get", fontId=font)["xHeight"] == 500
+
+
+def test_xheight_map_bands():
+    args = dict(xh=500, new=550, top=740, band=100, overshoot=20)
+    assert xheight_map(0, **args) == 0 and xheight_map(100, **args) == 100
+    assert xheight_map(400, **args) == 450 and xheight_map(520, **args) == 570
+    assert xheight_map(740, **args) == 740 and xheight_map(-200, **args) == -200
+    assert 100 < xheight_map(250, **args) < 300
+
+
+def test_change_glyph_scales_counters(session, font):
+    before = box(session, font, "o")
+    call(session, "style.changeGlyph", fontId=font, names=["o"], counters=150)
+    assert box(session, font, "o")[4] > before[4]
+
+
+def test_component_only_glyphs_are_skipped(session, font):
+    call(session, "font.addGlyphs", fontId=font, unicodes=[0x41])
+    call(session, "glyph.setComponents", fontId=font, name="A", components=[{"glyph": "H"}])
+    r = call(session, "style.changeWeight", fontId=font, amount=20)
+    assert "A" not in r["glyphs"] and "H" in r["glyphs"]
+
+
+@pytest.mark.parametrize("cmd,args", [
+    ("style.changeWeight", {"amount": 0}), ("style.changeWeight", {"amount": 500}),
+    ("style.changeWeight", {"amount": 10, "counters": "wide"}), ("style.oblique", {"angle": 60}),
+    ("style.italic", {"angle": 0}), ("style.italic", {"angle": 10, "serifs": "round"}),
+    ("style.condenseExtend", {"counterScale": 100}), ("style.changeXHeight", {"xHeight": 100}),
+    ("style.changeGlyph", {}), ("style.changeWeight", {"amount": 10, "names": ["nope"]}),
+])
+def test_rejects_bad_values(session, font, cmd, args):
+    with pytest.raises(EngineError):
+        call(session, cmd, fontId=font, **args)

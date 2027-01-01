@@ -18,6 +18,8 @@ import { useColorInfo, useColorView } from "../colorView";
 import { usePalette } from "../palette";
 import { useAbout } from "../about";
 import { useFontInfoDialog } from "./FontInfoDialog";
+import { useStyleDialog } from "./StyleDialog";
+import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
 import { addSubfont, flattenCid, removeSubfont, selectSubfont, useCidDialog, useCidInfo } from "../cid";
 import {
@@ -220,6 +222,11 @@ export function useMenus(): Menu[] {
           ],
         },
         { label: "Align…", run: panel("align"), disabled: !hasDoc },
+        {
+          label: "Style",
+          disabled: !hasDoc,
+          sub: STYLES.map((s): Item => ({ label: s.menu, run: () => useStyleDialog.getState().show(s.kind), disabled: !hasDoc })),
+        },
         "sep",
         {
           label: "Overlap",

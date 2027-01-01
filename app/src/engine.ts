@@ -280,6 +280,14 @@ export interface GlyphHints {
   instructions: number;
 }
 
+/** What an Element → Style command did: the glyphs it changed and those FontForge could not change. */
+export interface StyleReport {
+  changed: number;
+  glyphs: string[];
+  skipped: string[];
+  history: History;
+}
+
 export interface HintReport {
   glyphs: number;
   changed: string[];
@@ -698,6 +706,9 @@ export const engine = {
     call<{ private: PrivateDict; history: History }>("hints.setPrivate", { fontId, values }),
   /** Values guessed from the glyphs, for the dialog to show: the font is not changed. */
   guessPrivateDict: (fontId: string) => call<{ guess: Partial<PrivateDict> }>("hints.guessPrivate", { fontId }),
+  // Element → Style (M17.1): command is one of the style.* commands; names left out means every glyph.
+  style: (fontId: string, command: string, params: Record<string, unknown>, names?: string[]) =>
+    call<StyleReport>(command, names ? { fontId, names, ...params } : { fontId, ...params }),
   // Font Info (M17.7)
   fullFontInfo: (fontId: string) => call<FontInfo>("fontInfo.get", { fontId }),
   setFullFontInfo: (fontId: string, changes: FontInfoChanges) =>

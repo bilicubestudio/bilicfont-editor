@@ -43,6 +43,7 @@ import { useEditorBus } from "./editorBus";
 import { useCidInfo } from "./cid";
 import HintsDialog from "./components/HintsDialog";
 import FontInfoDialog, { useFontInfoDialog } from "./components/FontInfoDialog";
+import StyleDialog from "./components/StyleDialog";
 import CidDialog from "./components/CidDialog";
 import { label } from "./editor/keymap";
 
@@ -734,6 +735,7 @@ export default function App() {
       <SpacingDialog />
       <HintsDialog />
       <FontInfoDialog />
+      <StyleDialog />
       <CidDialog />
       <AddGlyphsDialog />
       <AiDialog />
