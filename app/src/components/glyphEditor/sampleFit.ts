@@ -39,3 +39,14 @@ export function sampleRatios(ctx: CanvasRenderingContext2D, family: string): Sam
   measured = { cap: cap > 0.3 ? cap : 0.7, x: x > 0.2 ? x : 0.52 };
   return measured;
 }
+
+/** How to fit the sample letter between the glyph's vertical guides (0 and its advance width), in any one unit:
+ *  a letter wider than the glyph (W or M in a new glyph half an em wide) is narrowed sideways only, so its height
+ *  still meets the guides, and its ink is centred (as is a narrower letter whose ink pokes past a guide). `inkLeft` and `inkRight` are how far the ink reaches either side
+ *  of the point the text is centred on, as canvas measureText gives them. A letter that fits is left as it was. */
+export function sampleSqueeze(width: number, advance: number, inkLeft: number, inkRight: number): { sx: number; dx: number } {
+  const half = width / 2;
+  if (width <= 0 || (advance <= width && inkLeft <= half && inkRight <= half)) return { sx: 1, dx: 0 };
+  // Too wide, or lopsided ink (k, ť) that pokes past a guide: centre the ink, narrowing it only if it must.
+  return { sx: Math.min(1, width / Math.max(advance, inkLeft + inkRight)), dx: (inkLeft - inkRight) / 2 };
+}

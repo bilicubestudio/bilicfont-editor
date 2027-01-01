@@ -1,6 +1,6 @@
 // Paints the glyph editor's canvas: background image, grid, metrics, guides, outlines, points and handles,
 // tool feedback, snapping hints and rulers. A pure function of the editor's state, called after every render.
-import { sampleRatios, sampleSize } from "./sampleFit";
+import { sampleRatios, sampleSize, sampleSqueeze } from "./sampleFit";
 import type { Contour, GlyphBackground, GlyphData, Guide, GuideScope } from "../../engine";
 import type { MasterOutline } from "../../masterOverlay";
 import type { StackLayer } from "./colorStack";
@@ -329,7 +329,12 @@ export function drawGlyphCanvas(canvas: HTMLCanvasElement | null, s: DrawState) 
     ctx.lineWidth = 1;
     ctx.lineJoin = "round";
     ctx.strokeStyle = css("--placeholder");
-    ctx.strokeText(s.sample, X(width / 2), Y(0));
+    const m = ctx.measureText(s.sample);
+    const fit = sampleSqueeze(width * scale, m.width, m.actualBoundingBoxLeft, m.actualBoundingBoxRight);
+    ctx.translate(X(width / 2), Y(0));
+    ctx.scale(fit.sx, 1);
+    ctx.lineWidth = 1 / Math.sqrt(fit.sx);  // narrowing thins the upright strokes: keep the outline near a hairline
+    ctx.strokeText(s.sample, fit.dx, 0);
     ctx.restore();
   }
 
