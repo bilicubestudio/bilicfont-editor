@@ -10,6 +10,7 @@ import { useApp } from "./store";
 import { useRecent } from "./recentFonts";
 import { savedAs, saveKind } from "./saveTarget";
 import { renamedGlyphsText } from "./renamedGlyphs";
+import { saveAllMessage } from "./output";
 
 const FONT_FILTERS = [
   { name: "Fonts", extensions: ["bfp", "sfd", "otf", "ttf", "woff", "woff2", "ufo", "pfa", "pfb", "designspace"] },
@@ -130,6 +131,21 @@ export async function saveFont() {
     await refreshDoc(doc.summary.id);
     await dropCopy(doc.summary.id);
   });
+}
+
+/** File > Save all: every open font with unsaved changes; one never saved asks where, as Save does. */
+export async function saveAll() {
+  const { order, docs, setActive } = useApp.getState();
+  const before = useApp.getState().activeId;
+  const dirty = order.filter((id) => docs[id]?.summary.dirty);
+  let saved = 0;
+  for (const id of dirty) {
+    setActive(id);
+    await saveFont();
+    if (!useApp.getState().docs[id]?.summary.dirty) saved++;
+  }
+  if (before && useApp.getState().docs[before]) setActive(before);
+  useApp.setState({ error: saveAllMessage(dirty.length, saved) });
 }
 
 /** Opens the export dialog; the dialog calls exportAs. */

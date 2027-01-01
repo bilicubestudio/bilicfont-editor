@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useDock } from "../dock/dockStore";
 import { BUILTIN_WORKSPACES, PANEL_TITLES, type PanelId } from "../dock/layout";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { addGlyphs, closeFont, updateMetrics, exportFont, newFont, openFont, openFontAt, saveFont, saveFontAs, stepHistory } from "../actions";
+import { addGlyphs, closeFont, updateMetrics, exportFont, newFont, openFont, openFontAt, saveAll, saveFont, saveFontAs, stepHistory } from "../actions";
+import { useProofDialog, useTtcDialog } from "./OutputDialogs";
 import { useRecent } from "../recentFonts";
 import { useApp, type FontView } from "../store";
 import { useUpdater } from "../updater";
@@ -165,6 +166,7 @@ export function useMenus(): Menu[] {
         "sep",
         { label: "Save", shortcut: "Ctrl+S", run: saveFont, disabled: !hasDoc },
         { label: "Save as…", shortcut: "Ctrl+Shift+S", run: saveFontAs, disabled: !hasDoc },
+        { label: "Save all", run: saveAll, disabled: !hasDoc },
         { label: "Revert to saved", run: revertFont, disabled: !doc?.summary.path },
         {
           label: targets.length > 1 ? `Revert ${targets.length} glyphs` : "Revert glyph",
@@ -173,6 +175,8 @@ export function useMenus(): Menu[] {
         },
         "sep",
         { label: "Export font…", shortcut: "Ctrl+E", run: exportFont, disabled: !hasDoc },
+        { label: "Export collection (.ttc)…", run: () => useTtcDialog.getState().open(useApp.getState().activeId), disabled: !hasDoc },
+        { label: "Proof / Print…", shortcut: "Ctrl+P", run: () => useProofDialog.getState().open(useApp.getState().activeId), disabled: !hasDoc || isCid },
         "sep",
         { label: "Import outlines…", run: importOutlines, disabled: !hasDoc || isCid },
         { label: "Merge feature info…", run: mergeFeatureInfo, disabled: !hasDoc },

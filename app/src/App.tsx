@@ -55,6 +55,7 @@ import SimplifyDialog from "./components/SimplifyDialog";
 import LayerToolsDialog from "./components/LayerToolsDialog";
 import BetweenFontsDialog from "./components/BetweenFontsDialog";
 import ImportOutlinesDialog from "./components/ImportOutlinesDialog";
+import { ProofDialog, TtcDialog, useProofDialog } from "./components/OutputDialogs";
 import DependentsDialog from "./components/DependentsDialog";
 import { openGoto } from "./goto";
 import { label } from "./editor/keymap";
@@ -191,6 +192,15 @@ function useShortcuts() {
         if (useApp.getState().activeId) {
           e.preventDefault();
           useFontInfoDialog.getState().show(true);
+        }
+        return;
+      }
+      if (key === "p" && !e.shiftKey && !inDialog) {
+        // File → Proof / Print, as Print in FontForge.
+        const id = useApp.getState().activeId;
+        if (id) {
+          e.preventDefault();
+          useProofDialog.getState().open(id);
         }
         return;
       }
@@ -770,6 +780,8 @@ export default function App() {
       <LayerToolsDialog />
       <BetweenFontsDialog />
       <ImportOutlinesDialog />
+      <ProofDialog />
+      <TtcDialog />
       <DependentsDialog />
       <StyleDialog />
       <CidDialog />

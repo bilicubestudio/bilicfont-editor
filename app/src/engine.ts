@@ -376,6 +376,8 @@ export interface MarkClass { name: string; glyphs: string[] }
 /** Bit numbers: Unicode ranges 0–127, code pages 0–63. */
 export interface Os2Ranges { unicode: number[]; codePages: number[] }
 export interface FontLayer { name: string; background: boolean; builtIn: boolean }
+export type ProofKind = "glyphs" | "waterfall" | "text";
+export type PageSize = "a4" | "letter" | "a5" | "legal";
 /** File > Import outlines: where a file goes (glyph), or why it cannot (why). */
 export interface ImportFile { path: string; glyph?: string; unicode?: number | null; create?: boolean; why?: string }
 /** Element > Merge fonts. */
@@ -932,6 +934,14 @@ export const engine = {
     call<{ left: string; right: string; value: number; history: History }>("kerning.set", { fontId, left, right, value }),
   preview: (fontId: string, text: string, kerning = true) => call<Preview>("font.preview", { fontId, text, kerning }),
   features: (fontId: string) => call<{ lookups: Lookup[] }>("font.features", { fontId }),
+  /** File > Export collection: open fonts as one .ttc file. */
+  exportTtc: (fontIds: string[], path: string, share: boolean) =>
+    call<{ path: string; fonts: string[]; glyphs: number[]; size: number; warnings: string[] }>("font.exportTtc", { fontIds, path, share }),
+  /** File > Proof / Print: a proof PDF; without path, a temporary file for printing. */
+  proofPdf: (fontId: string, opts: { kind: ProofKind; path?: string; size?: number; sizes?: number[]; text?: string; page?: PageSize }) =>
+    call<{ path: string; size: number }>("font.proofPdf", { fontId, ...opts }),
+  /** Open a proof the engine wrote in the system's PDF viewer. */
+  openPdf: (path: string) => call<{ opened: string }>("file.openPdf", { path }),
   /** File > Merge feature info: a .fea file, or the kerning of an .afm/.tfm/.ofm/.pfm file; one undo step. */
   mergeFeatureFile: (fontId: string, path: string) =>
     call<{ lookups: unknown[]; warnings: string[]; history: History }>("font.mergeFeatureFile", { fontId, path }),

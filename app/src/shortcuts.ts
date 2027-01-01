@@ -71,6 +71,7 @@ const GENERAL: [string, Combo[]][] = [
   ["Save", ["Ctrl+S"]],
   ["Save as…", ["Ctrl+Shift+S"]],
   ["Export…", ["Ctrl+E"]],
+  ["Proof / Print…", ["Ctrl+P"]],
   ["Undo", ["Ctrl+Z"]],
   ["Redo", ["Ctrl+Y", "Ctrl+Shift+Z"]],
   ["Close glyph tab, or the font", ["Ctrl+W"]],

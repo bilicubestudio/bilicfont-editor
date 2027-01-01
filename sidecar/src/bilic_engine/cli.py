@@ -3,6 +3,7 @@
     python -m bilic_engine dump FONT [--glyph NAME ...] [--all-glyphs] [--indent N]
     python -m bilic_engine serve                         JSON-RPC for the app
     python -m bilic_engine mcp [--standalone|--connect]  MCP for AI apps
+    python -m bilic_engine proof JOB.json                print a proof PDF (run by the engine)
 
 Prints a JSON document with the font summary and the requested glyphs.
 """
@@ -53,7 +54,14 @@ def main(argv: list[str] | None = None) -> int:
     mode = p_mcp.add_mutually_exclusive_group()
     mode.add_argument("--standalone", action="store_true", help="always run an engine of its own")
     mode.add_argument("--connect", action="store_true", help="only connect to the running app")
+    p_proof = sub.add_parser("proof", help="print a proof PDF from a job file (run by the engine)")
+    p_proof.add_argument("job", help="job file written by font.proofPdf")
     args = parser.parse_args(argv)
+
+    if args.command == "proof":
+        from .commands.output_commands import run_proof_job
+
+        return run_proof_job(args.job)
 
     if args.command == "serve":
         from .rpc import serve_stdio
