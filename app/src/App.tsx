@@ -51,6 +51,7 @@ import SelectByNameDialog from "./components/SelectByNameDialog";
 import MassRenameDialog from "./components/MassRenameDialog";
 import GlyphInfoDialog, { openGlyphInfo } from "./components/GlyphInfoDialog";
 import GlyphsTransformDialog from "./components/GlyphsTransformDialog";
+import DependentsDialog from "./components/DependentsDialog";
 import { openGoto } from "./goto";
 import { label } from "./editor/keymap";
 
@@ -761,6 +762,7 @@ export default function App() {
       <FontInfoDialog />
       <GlyphInfoDialog />
       <GlyphsTransformDialog />
+      <DependentsDialog />
       <StyleDialog />
       <CidDialog />
       <GotoDialog />

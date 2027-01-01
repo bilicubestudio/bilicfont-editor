@@ -20,13 +20,13 @@ MAX_RESULT_TEXT = 60_000
 
 READ = [
     "font.info", "glyph.get", "designkit.get", "designkit.parts", "qa.report", "qa.measureGlyph",
-    "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate", "font.problemChecks", "font.exportCheck",
+    "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate", "font.problemChecks", "font.exportCheck", "glyph.dependents",
     "color.info", "fontInfo.get", "glyph.find", "glyph.select",
 ]
 DESIGN = READ + [
     "designkit.start", "designkit.setSpec", "designkit.setRecipe", "designkit.removeRecipe",
     "designkit.definePart", "designkit.build", "glyph.setOutline", "glyph.setWidth",
-    "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyphs.transform", "glyph.knife", "glyph.erase", "glyph.brush", "shapes.regions", "shapes.build", "glyph.offset", "glyph.outlineStroke", "glyph.setComponents", "glyph.addComponent", "glyph.decompose", "glyph.setAnchors", "glyph.buildComposites", "glyph.setBackground", "guides.set", "svg.toContours", "font.addGlyphs", "glyph.create", "glyph.rename", "glyph.setUnicode", "glyph.duplicate", "glyph.delete", "glyph.setColor", "glyph.pasteOutline", "kerning.set", "kerning.remove", "kerning.setGroups", "kerning.setGroupPair", "kerning.setAt", "metrics.setKey", "metrics.update", "spacing.center", "spacing.setWidth", "spacing.fromControls", "kerning.applySuggestions", "family.create", "family.addMaster", "family.update", "family.fixCompatibility", "family.copyGlyph",
+    "glyph.setSidebearings", "glyph.fix", "glyph.pathOp", "glyph.transform", "glyphs.transform", "glyph.knife", "glyph.erase", "glyph.brush", "shapes.regions", "shapes.build", "glyph.offset", "glyph.outlineStroke", "glyph.setComponents", "glyph.addComponent", "glyph.decompose", "glyph.pasteReference", "glyph.sameAs", "glyph.buildDuplicates", "glyph.setAnchors", "glyph.buildComposites", "glyph.setBackground", "guides.set", "svg.toContours", "font.addGlyphs", "glyph.create", "glyph.rename", "glyph.setUnicode", "glyph.duplicate", "glyph.delete", "glyph.setColor", "glyph.pasteOutline", "kerning.set", "kerning.remove", "kerning.setGroups", "kerning.setGroupPair", "kerning.setAt", "metrics.setKey", "metrics.update", "spacing.center", "spacing.setWidth", "spacing.fromControls", "kerning.applySuggestions", "family.create", "family.addMaster", "family.update", "family.fixCompatibility", "family.copyGlyph",
     "color.setPalettes", "color.addLayer", "color.removeLayer", "color.moveLayer", "color.setLayerColor",
     "color.setLayerPaint", "color.removeColor", "fontInfo.set",
     "style.changeWeight", "style.condenseExtend", "style.oblique", "style.italic", "style.changeXHeight",

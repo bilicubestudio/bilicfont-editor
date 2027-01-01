@@ -826,6 +826,14 @@ export const engine = {
   centerInWidth: (fontId: string, glyphs: string[]) => call<{ changed: string[]; history: History }>("spacing.center", { fontId, glyphs }),
   setGlyphWidths: (fontId: string, glyphs: string[], width: number, align: string, mode: "set" | "increment" | "scale" = "set") =>
     call<{ changed: string[]; history: History }>("spacing.setWidth", { fontId, glyphs, width, align, mode }),
+  pasteReference: (fontId: string, sources: string[], targets: string[], replace: boolean) =>
+    call<{ pasted: { glyph: string; component: string }[]; history: History }>("glyph.pasteReference", { fontId, sources, targets, replace }),
+  sameAs: (fontId: string, source: string, targets: string[]) =>
+    call<{ source: string; removed: string[]; unicodes: number[]; history: History }>("glyph.sameAs", { fontId, source, targets }),
+  dependents: (fontId: string, name: string) =>
+    call<{ name: string; components: { glyph: string; via: string | null }[]; substitutions: { glyph: string; how: string; subtable?: string }[] }>("glyph.dependents", { fontId, name }),
+  buildDuplicates: (fontId: string, names?: string[]) =>
+    call<{ built: { glyph: string; unicode: number; component: string }[]; skipped: { glyph: string; why: string }[]; history: History }>("glyph.buildDuplicates", { fontId, names }),
   transformGlyphs: (fontId: string, glyphs: string[], steps: Record<string, unknown>[], options: { origin: string; width: boolean; kerning: boolean; background: boolean; round: boolean }) =>
     call<{ glyphs: string[]; history: History }>("glyphs.transform", { fontId, glyphs, steps, ...options }),
   spaceFromControls: (fontId: string, glyphs: string[] | undefined, values: Record<string, { straight?: number; round?: number }>, dryRun: boolean) =>

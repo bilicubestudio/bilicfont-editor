@@ -25,6 +25,7 @@ import { deselectGlyphs, formerGlyph, goToFormerGlyph, invertGlyphs, selectAllGl
 import { useFontInfoDialog } from "./FontInfoDialog";
 import { openGlyphInfo } from "./GlyphInfoDialog";
 import { useGlyphsTransform } from "./GlyphsTransformDialog";
+import { buildDuplicates, copiedHere, copyReference, pasteAsComponent, sameGlyphAs, some, useCopiedRefs, useDependents } from "../references";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
@@ -97,9 +98,11 @@ export function useMenus(): Menu[] {
   const hasContours = useEditorBus((s) => s.hasContours);
   const selectedGlyph = useApp((s) => s.selectedGlyph);
   const selection = useApp((s) => s.selection);
+  useCopiedRefs((s) => s.names);
   const glyphTarget = doc ? (doc.editing ?? selectedGlyph) : null;
   // In the grid the Glyph menu acts on every selected glyph; in the editor on the open one.
   const targets = doc?.editing ? [doc.editing] : selection.length ? selection : glyphTarget ? [glyphTarget] : [];
+  const copied = copiedHere();
   const count = targets.length > 1 ? ` ${targets.length} glyphs` : "";
   const inGrid = !!doc && !doc.editing && doc.view === "glyphs";
   const marked = !!doc?.grid?.glyphs.some((g) => g.color && targets.includes(g.name));
@@ -347,6 +350,17 @@ export function useMenus(): Menu[] {
         "sep",
         { label: "Copy outline", shortcut: inGrid ? "Ctrl+C" : undefined, run: () => copyGlyphsToClipboard(), disabled: !inGrid || !glyphTarget },
         { label: `Paste into${count || " glyph"}`, shortcut: inGrid ? "Ctrl+V" : undefined, run: () => pasteClipboardIntoGlyphs(), disabled: !inGrid || !targets.length },
+        { label: targets.length ? `Copy ${some(targets)} as reference` : "Copy as reference", run: () => copyReference(targets), disabled: !targets.length },
+        {
+          label: copied.length ? `Paste ${some(copied)} as component${doc?.editing ? "" : count}` : "Paste as component",
+          run: () => pasteAsComponent(targets),
+          disabled: !copied.length || !targets.length || (copied.length > 1 && copied.length !== targets.length),
+        },
+        { label: copied.length === 1 ? `Same glyph as ${copied[0]}${count}` : "Same glyph as", run: () => sameGlyphAs(targets), disabled: copied.length !== 1 || !targets.length || !!doc?.editing },
+        "sep",
+        { label: glyphTarget ? `Show dependents of ${glyphTarget}…` : "Show dependents…", run: () => useDependents.getState().show(glyphTarget), disabled: !glyphTarget },
+        { label: `Build duplicate${count || (targets.length ? ` (${targets[0]})` : "")}`, run: () => buildDuplicates(targets), disabled: !targets.length },
+        { label: "Build missing duplicates", run: () => buildDuplicates(), disabled: !hasDoc },
         "sep",
         {
           label: "Mark color",
