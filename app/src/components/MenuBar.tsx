@@ -24,6 +24,7 @@ import { detachUnicode, nameByUnicode, openMassRename } from "../massRename";
 import { deselectGlyphs, formerGlyph, goToFormerGlyph, invertGlyphs, selectAllGlyphs, selectBy, SELECT_KINDS, useSelectByName } from "../selectBy";
 import { useFontInfoDialog } from "./FontInfoDialog";
 import { openGlyphInfo } from "./GlyphInfoDialog";
+import { useGlyphsTransform } from "./GlyphsTransformDialog";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
@@ -245,8 +246,10 @@ export function useMenus(): Menu[] {
         "sep",
         {
           label: "Transformations",
-          disabled: !editing,
+          disabled: !hasDoc,
           sub: [
+            { label: targets.length > 1 ? `Transform ${targets.length} glyphs…` : "Transform glyphs…", run: () => useGlyphsTransform.getState().open(targets), disabled: !targets.length },
+            "sep",
             { label: "Rotate…", shortcut: label("transform.rotate"), run: act("transform.rotate"), disabled: !editing },
             { label: "Scale…", shortcut: label("transform.scale"), run: act("transform.scale"), disabled: !editing },
             { label: "Reflect…", shortcut: label("transform.reflect"), run: act("transform.reflect"), disabled: !editing },
@@ -633,7 +636,7 @@ export default function MenuBar() {
               data-sub={j}
               disabled={it.disabled}
               className={shown ? "open" : ""}
-              onClick={() => setSub(sub === j ? null : j)}
+              onClick={() => setSub(j)}
             >
               <span className="menubar-check" aria-hidden="true" />
               <span className="menubar-label">{it.label}</span>

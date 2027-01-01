@@ -1419,3 +1419,20 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .export-tables { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 4px 0; }
 .export-errors ul { margin: 2px 0 6px; padding-left: 18px; max-height: 110px; overflow: auto; color: var(--ink); user-select: text; }
 .export-errors li { margin: 2px 0; }
+/* Transform glyphs (M17.12): numbered steps, each an operation and its values, with tools at the row's end. */
+.dialog.gt-dialog { width: 540px; }
+.gt-steps { margin: 8px 0 6px; padding: 0; list-style: none; counter-reset: gt-step; display: flex; flex-direction: column; gap: 6px; }
+.gt-steps li { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.gt-steps li::before { counter-increment: gt-step; content: counter(gt-step) "."; width: 16px; text-align: right; color: var(--muted); flex: 0 0 auto; }
+.gt-steps li > select:first-of-type { width: 112px; flex: 0 0 auto; }
+.gt-values { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.gt-field { display: inline-flex; align-items: center; gap: 4px; }
+.gt-field > span:first-child { color: var(--muted); white-space: nowrap; }
+.gt-field input { width: 52px; text-align: right; }
+.gt-unit { color: var(--muted); min-width: 32px; }
+.gt-row-tools { display: inline-flex; gap: 2px; flex: 0 0 auto; }
+.gt-row-tools .icon { padding: 2px; border: 1px solid transparent; background: none; color: var(--muted); display: inline-flex; }
+.gt-row-tools .icon:hover:not(:disabled) { color: var(--ink); border-color: var(--rule); }
+.gt-row-tools .icon:disabled { opacity: 0.35; }
+.gt-add { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 10px 24px; }
+.gt-options { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }

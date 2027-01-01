@@ -157,22 +157,39 @@ def spacing_center(session: Session, fontId: str, glyphs: list) -> dict[str, Any
 
 @command(
     "spacing.setWidth",
-    "Give glyphs one width (tabular figures, monospace). align: center (outline in the middle), keep (keep the ratio "
-    "of the sidebearings), left or right (keep that sidebearing)",
+    "Change glyph widths. mode set (default): give every glyph this width (tabular figures, monospace); increment: "
+    "add width (negative narrows); scale: width percent of each glyph's own width. align: where the outline goes in "
+    "the new width: center (in the middle), keep (keep the ratio of the sidebearings), left or right (keep that "
+    "sidebearing)",
     mutates=True,
-    fontId=Param(str), glyphs=Param(list), width=Param(int), align=Param(str, False),
+    fontId=Param(str), glyphs=Param(list), width=Param(float, True, "the width, the units to add, or the percent"),
+    align=Param(str, False), mode=Param(str, False, "set, increment or scale"),
 )
-def spacing_set_width(session: Session, fontId: str, glyphs: list, width: int, align: str = "center") -> dict[str, Any]:
+def spacing_set_width(session: Session, fontId: str, glyphs: list, width: float, align: str = "center",
+                      mode: str = "set") -> dict[str, Any]:
     entry = session.get(fontId)
+    font = entry.font
     if align not in ("center", "keep", "left", "right"):
         raise EngineError("align must be center, keep, left or right", "bad_align")
-    if not 0 <= width <= 4 * entry.font.em:
-        raise EngineError(f"width {width} is out of range", "bad_width")
+    if mode not in ("set", "increment", "scale"):
+        raise EngineError("mode must be set, increment or scale", "invalid_params")
+    if mode == "scale" and width <= 0:
+        raise EngineError("scale must be above 0%", "bad_width")
     names = _targets(entry, glyphs)
-    before = _spacing_state(entry.font, names)
-    changed = [n for n in names if set_width(entry.font, n, width, align)]
+
+    def target(n: str) -> int:
+        w = font[n].width
+        return round(width if mode == "set" else w + width if mode == "increment" else w * width / 100)
+
+    wanted = {n: target(n) for n in names}
+    bad = [n for n, w in wanted.items() if not 0 <= w <= 4 * font.em]
+    if bad:
+        raise EngineError(f"width {wanted[bad[0]]} for {bad[0]} is out of range", "bad_width", {"glyphs": bad[:20]})
+    before = _spacing_state(font, names)
+    changed = [n for n in names if set_width(font, n, wanted[n], align)]
     if changed:
-        _record(session, entry, f"Width {width}", before, changed)
+        label = f"Width {round(width)}" if mode == "set" else f"Width {width:+g}" if mode == "increment" else f"Width {width:g}%"
+        _record(session, entry, label, before, changed)
     return {"changed": changed, "history": entry.history()}
 
 

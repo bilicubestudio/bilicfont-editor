@@ -37,6 +37,7 @@ export default function SpacingDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const [width, setWidth] = useState("");
   const [align, setAlign] = useState("center");
+  const [widthMode, setWidthMode] = useState<"set" | "increment" | "scale">("set");
   const [values, setValues] = useState<Values>({ upper: {}, lower: {} });
   const [report, setReport] = useState<{ changes: number; skipped: number; sides: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +54,7 @@ export default function SpacingDialog() {
       setReport(null);
       if (mode === "width") {
         const cells = doc?.grid?.glyphs.filter((g) => selection.includes(g.name)) ?? [];
+        setWidthMode("set");
         setWidth(cells.length ? String(Math.max(...cells.map((g) => g.width))) : "");
       }
       d.showModal();
@@ -91,9 +93,9 @@ export default function SpacingDialog() {
   };
   const submit = async () => {
     if (mode === "width") {
-      const w = Number(width);
-      if (!width.trim() || Number.isNaN(w) || !count) return;
-      const r = await run("Setting width", () => engine.setGlyphWidths(fontId, selection, Math.round(w), align));
+      const w = Number(width.replace(",", "."));
+      if (!width.trim() || Number.isNaN(w) || !count || (widthMode === "scale" && w <= 0)) return;
+      const r = await run("Setting width", () => engine.setGlyphWidths(fontId, selection, widthMode === "set" ? Math.round(w) : w, align, widthMode));
       if (r) setHistory(fontId, r.history);
     } else {
       const r = await run("Spacing from controls", () => engine.spaceFromControls(fontId, targets(), values, false));
@@ -131,10 +133,35 @@ export default function SpacingDialog() {
       >
         {mode === "width" ? (
           <>
-            <p>Give {scope} the same width, for tabular figures or a monospace font.</p>
+            <p>
+              {widthMode === "set"
+                ? `Give ${scope} the same width, for tabular figures or a monospace font.`
+                : widthMode === "increment"
+                  ? `Make ${scope} wider by the same amount; a negative number makes them narrower.`
+                  : `Scale the width of ${scope}, each from its own width.`}
+            </p>
             <label className="field">
-              <span>Width</span>
-              <input className="num" value={width} onChange={(e) => setWidth(e.target.value)} inputMode="numeric" autoFocus />
+              <span>Change</span>
+              <select
+                value={widthMode}
+                onChange={(e) => {
+                  const m = e.target.value as typeof widthMode;
+                  setWidthMode(m);
+                  if (m !== "set") setWidth(m === "increment" ? "0" : "100");
+                  else {
+                    const cells = doc?.grid?.glyphs.filter((g) => selection.includes(g.name)) ?? [];
+                    setWidth(cells.length ? String(Math.max(...cells.map((g) => g.width))) : "");
+                  }
+                }}
+              >
+                <option value="set">Set to</option>
+                <option value="increment">Add</option>
+                <option value="scale">Scale by</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>{widthMode === "set" ? "Width" : widthMode === "increment" ? "Units" : "Percent"}</span>
+              <input className="num" value={width} onChange={(e) => setWidth(e.target.value)} inputMode="decimal" autoFocus />
             </label>
             <label className="field">
               <span>Outline</span>

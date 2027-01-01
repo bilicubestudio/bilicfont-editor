@@ -824,8 +824,10 @@ export const engine = {
   updateMetrics: (fontId: string, glyphs?: string[]) =>
     call<MetricsKeys & { changed: string[]; history: History }>("metrics.update", { fontId, glyphs }),
   centerInWidth: (fontId: string, glyphs: string[]) => call<{ changed: string[]; history: History }>("spacing.center", { fontId, glyphs }),
-  setGlyphWidths: (fontId: string, glyphs: string[], width: number, align: string) =>
-    call<{ changed: string[]; history: History }>("spacing.setWidth", { fontId, glyphs, width, align }),
+  setGlyphWidths: (fontId: string, glyphs: string[], width: number, align: string, mode: "set" | "increment" | "scale" = "set") =>
+    call<{ changed: string[]; history: History }>("spacing.setWidth", { fontId, glyphs, width, align, mode }),
+  transformGlyphs: (fontId: string, glyphs: string[], steps: Record<string, unknown>[], options: { origin: string; width: boolean; kerning: boolean; background: boolean; round: boolean }) =>
+    call<{ glyphs: string[]; history: History }>("glyphs.transform", { fontId, glyphs, steps, ...options }),
   spaceFromControls: (fontId: string, glyphs: string[] | undefined, values: Record<string, { straight?: number; round?: number }>, dryRun: boolean) =>
     call<{
       controls: Partial<Record<"upper" | "lower", { straight?: number; round?: number }>>;
