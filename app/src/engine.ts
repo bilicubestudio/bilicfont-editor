@@ -831,6 +831,8 @@ export const engine = {
     call<{ removed: number; classesKept: number; history: History }>("kerning.removeAll", { fontId, glyphs }),
   setGlyphWidths: (fontId: string, glyphs: string[], width: number, align: string, mode: "set" | "increment" | "scale" = "set") =>
     call<{ changed: string[]; history: History }>("spacing.setWidth", { fontId, glyphs, width, align, mode }),
+  canonicalContours: (fontId: string, glyphs: string[], start: boolean, order: boolean) =>
+    call<{ changed: string[]; history: History }>("glyphs.canonical", { fontId, glyphs, start, order }),
   pasteReference: (fontId: string, sources: string[], targets: string[], replace: boolean) =>
     call<{ pasted: { glyph: string; component: string }[]; history: History }>("glyph.pasteReference", { fontId, sources, targets, replace }),
   sameAs: (fontId: string, source: string, targets: string[]) =>

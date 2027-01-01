@@ -13,6 +13,7 @@ import { GLYPH_SETS } from "../glyphSets";
 import { centerInWidth, useSpacingDialog } from "./SpacingDialog";
 import { copyMetrics, pasteMetrics, removeKerningPairs, thirdsInWidth, useCopiedMetrics } from "../metricsClipboard";
 import { pasteItems } from "../metricsBulk";
+import { canonical } from "../contourTools";
 import { useKernTab } from "./KerningPanel";
 import { exportVariableFont } from "./MastersPanel";
 import { useFontFamily } from "../family";
@@ -291,6 +292,28 @@ export function useMenus(): Menu[] {
         "sep",
         pathOp("correctDirection"),
         pathOp("reverse"),
+        { label: "Clockwise", run: act("path.clockwise"), disabled: !editing },
+        { label: "Counter-clockwise", run: act("path.counterClockwise"), disabled: !editing },
+        {
+          label: "Order",
+          disabled: !editing,
+          sub: [
+            { label: "First", run: act("path.orderFirst"), disabled: !editing },
+            { label: "Earlier", run: act("path.orderEarlier"), disabled: !editing },
+            { label: "Later", run: act("path.orderLater"), disabled: !editing },
+            { label: "Last", run: act("path.orderLast"), disabled: !editing },
+          ],
+        },
+        {
+          label: editorOpen || targets.length < 2 ? "Canonical start point" : `Canonical start point (${targets.length} glyphs)`,
+          run: editorOpen ? act("path.canonicalStart") : () => canonical(targets, true, false),
+          disabled: editorOpen ? !editing : !targets.length,
+        },
+        {
+          label: editorOpen || targets.length < 2 ? "Canonical contours" : `Canonical contours (${targets.length} glyphs)`,
+          run: editorOpen ? act("path.canonicalContours") : () => canonical(targets, false, true),
+          disabled: editorOpen ? !editing : !targets.length,
+        },
         "sep",
         { label: "Offset path…", run: () => sendEditorCommand({ kind: "offset" }), disabled: !editing },
         { label: "Expand stroke", run: () => sendEditorCommand({ kind: "outlineStroke" }), disabled: !editing },

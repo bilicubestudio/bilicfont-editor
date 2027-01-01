@@ -54,6 +54,14 @@ export type ActionId =
   | "path.removeAnchors"
   | "path.cutAtAnchors"
   | "path.makeFirst"
+  | "path.orderFirst"
+  | "path.orderEarlier"
+  | "path.orderLater"
+  | "path.orderLast"
+  | "path.clockwise"
+  | "path.counterClockwise"
+  | "path.canonicalStart"
+  | "path.canonicalContours"
   | "path.average"
   | "edit.repeatTransform"
   | "path.averageH"
@@ -125,6 +133,14 @@ export const ILLUSTRATOR: Record<ActionId, Combo[]> = {
   "path.cutAtAnchors": [],
   "view.handles": [],
   "path.makeFirst": [],
+  "path.orderFirst": [],
+  "path.orderEarlier": [],
+  "path.orderLater": [],
+  "path.orderLast": [],
+  "path.clockwise": [],
+  "path.counterClockwise": [],
+  "path.canonicalStart": [],
+  "path.canonicalContours": [],
   "path.average": ["Ctrl+Alt+j"],
   "edit.repeatTransform": ["Ctrl+d"],
   "path.averageH": [],

@@ -28,6 +28,7 @@ import { useColorView } from "../colorView";
 import { createMouseHandlers } from "./glyphEditor/mouse";
 import { AlignPanel, AnchorsPanel, BackgroundPanel, ComponentsPanel, CornersPanel, OffsetPanel, PathPanel, PathfinderPanel, TransformPanel } from "./glyphEditor/panels";
 import { useDock } from "../dock/dockStore";
+import { canonicalOrder, canonicalStart, remapSelection, reorder, setDirection, type Order } from "../editor/contourOrder";
 import { averagePoints, IDENTITY, repeatTransform, type RepeatTransform, clone, contourKeys, makeFirst, convertPoints, duplicateContours, cutAtAnchors, removeAnchors, deleteAnchors, isOn, joinEnds, key, makeSmooth, makeCorner, setPointPosition, handlesOf, moveSelection, parseKey, reflection, rotation, scaling, selectedContours, outlineBounds, simplifyPolyline, selectionBounds, traceContour, transformSelection, type PenState, type PointKey } from "../editor/geometry";
 import { boxCenter, handleCursor, hitTransformBox, reflectAround, rotateAround, scaleAround, scaleFromHandle, skewFromHandle, type Box, type Transform } from "../editor/transform";
 import { actionFor, label, type ActionId } from "../editor/keymap";
@@ -701,6 +702,42 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         const ci = [...selectedContours(sel)].find((i) => next[i] !== contours[i]);
         if (ci !== undefined) setSel(new Set([key(ci, 0)]));
         return commit(next, "Make first");
+      }
+      case "path.orderFirst":
+      case "path.orderEarlier":
+      case "path.orderLater":
+      case "path.orderLast": {
+        const picked = selectedContours(sel);
+        if (!picked.size) {
+          useApp.setState({ error: "Select the contours to move first (Selection, V)." });
+          return;
+        }
+        const to = action.slice("path.order".length).toLowerCase() as Order;
+        const order = reorder(contours.length, picked, to);
+        if (order.every((old, now) => old === now)) return;
+        setSel(remapSelection(sel, order));
+        return commit(order.map((i) => contours[i]), `Move contours ${to}`);
+      }
+      case "path.clockwise":
+      case "path.counterClockwise": {
+        const picked = selectedContours(sel);
+        const all = picked.size ? picked : new Set(contours.map((_, i) => i));
+        const next = setDirection(contours, all, action === "path.clockwise");
+        if (!next) return;
+        return commit(next, action === "path.clockwise" ? "Clockwise" : "Counter-clockwise");
+      }
+      case "path.canonicalStart": {
+        const picked = selectedContours(sel);
+        const next = contours.map((c, ci) => (!picked.size || picked.has(ci) ? canonicalStart(c) : c));
+        if (next.every((c, i) => c === contours[i])) return;
+        setSel(contourKeys(next, picked));
+        return commit(next, "Canonical start point");
+      }
+      case "path.canonicalContours": {
+        const order = canonicalOrder(contours);
+        if (order.every((old, now) => old === now)) return;
+        setSel(remapSelection(sel, order));
+        return commit(order.map((i) => contours[i]), "Canonical contours");
       }
       case "edit.repeatTransform": {
         const done = lastTransform && repeatTransform(contours, sel, lastTransform);
