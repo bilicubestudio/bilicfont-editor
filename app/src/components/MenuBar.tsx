@@ -11,6 +11,7 @@ import { GLYPH_CLEANUPS, PATH_MENU_OPS, PATHFINDER_OPS, sendEditorCommand, useEd
 import { useSimplifyDialog } from "./SimplifyDialog";
 import { clearBackground, useLayerTools } from "./LayerToolsDialog";
 import { useBetweenFonts } from "./BetweenFontsDialog";
+import { importOutlines, mergeFeatureInfo } from "./ImportOutlinesDialog";
 import { glyphsCleanup } from "../contourTools";
 import type { PathOp } from "../engine";
 import { GLYPH_SETS } from "../glyphSets";
@@ -36,7 +37,7 @@ import { buildDuplicates, copiedHere, copyReference, pasteAsComponent, sameGlyph
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
 import { autoHint, autoInstruct, clearHints, clearInstructions, useHintsDialog } from "../hints";
-import { addSubfont, flattenCid, removeSubfont, selectSubfont, useCidDialog, useCidInfo } from "../cid";
+import { addSubfont, flattenCid, insertFont, removeSubfont, selectSubfont, useCidDialog, useCidInfo } from "../cid";
 import {
   buildAccented, copyGlyphsToClipboard, deleteGlyphs, duplicateGlyphs, MARK_COLORS, openAddGlyphs, openNewGlyph, openRenameGlyph, pasteClipboardIntoGlyphs,
   setMarkColor, stepGlyph,
@@ -172,6 +173,9 @@ export function useMenus(): Menu[] {
         },
         "sep",
         { label: "Export font…", shortcut: "Ctrl+E", run: exportFont, disabled: !hasDoc },
+        "sep",
+        { label: "Import outlines…", run: importOutlines, disabled: !hasDoc || isCid },
+        { label: "Merge feature info…", run: mergeFeatureInfo, disabled: !hasDoc },
         "sep",
         { label: "Exit", run: () => getCurrentWindow().close() },
       ],
@@ -558,6 +562,7 @@ export function useMenus(): Menu[] {
             : [],
         },
         { label: "Add subfont", run: addSubfont, disabled: !isCid },
+        { label: "Insert font…", run: insertFont, disabled: !isCid },
         { label: "Remove subfont", run: removeSubfont, disabled: !cid?.isCid || cid.subfonts.length < 2 },
         "sep",
         { label: "CID font info…", run: () => useCidDialog.getState().show("info"), disabled: !isCid },

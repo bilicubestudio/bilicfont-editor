@@ -54,6 +54,7 @@ import GlyphsTransformDialog from "./components/GlyphsTransformDialog";
 import SimplifyDialog from "./components/SimplifyDialog";
 import LayerToolsDialog from "./components/LayerToolsDialog";
 import BetweenFontsDialog from "./components/BetweenFontsDialog";
+import ImportOutlinesDialog from "./components/ImportOutlinesDialog";
 import DependentsDialog from "./components/DependentsDialog";
 import { openGoto } from "./goto";
 import { label } from "./editor/keymap";
@@ -768,6 +769,7 @@ export default function App() {
       <SimplifyDialog />
       <LayerToolsDialog />
       <BetweenFontsDialog />
+      <ImportOutlinesDialog />
       <DependentsDialog />
       <StyleDialog />
       <CidDialog />

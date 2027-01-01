@@ -1,7 +1,8 @@
 // The CID menu: CID-keyed fonts, the format of large Chinese, Japanese and Korean fonts. Each font's CID state
 // (its character collection and subfonts) is kept here and reloaded when the font changes.
 
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, open } from "@tauri-apps/plugin-dialog";
+import { insertFontMessage } from "./imports";
 import { create } from "zustand";
 import { engine, type CidInfo } from "./engine";
 import { useApp } from "./store";
@@ -55,6 +56,24 @@ export const setCidInfo = (registry: string, ordering: string, supplement: numbe
 export const flattenCid = () => cidCommand("Flattening", (id) => engine.cidFlatten(id));
 export const addSubfont = () => cidCommand("Adding a subfont", (id) => engine.cidAddSubfont(id));
 export const selectSubfont = (index: number) => cidCommand("Showing a subfont", (id) => engine.cidSelectSubfont(id, index));
+
+/** CID > Insert font: a font file's glyphs become a new subfont. */
+export async function insertFont(): Promise<void> {
+  const path = await open({
+    multiple: false,
+    directory: false,
+    title: "Insert a font as a subfont",
+    filters: [{ name: "Fonts", extensions: ["sfd", "otf", "ttf", "woff", "woff2", "ufo", "pfa", "pfb"] }, { name: "All files", extensions: ["*"] }],
+  });
+  if (!path || Array.isArray(path)) return;
+  let message = "";
+  const ok = await cidCommand("Inserting font", async (id) => {
+    const r = await engine.cidInsertFont(id, path);
+    message = insertFontMessage(r);
+    return r;
+  });
+  if (ok) useApp.setState({ error: message });
+}
 
 export async function removeSubfont(): Promise<void> {
   const { activeId } = useApp.getState();

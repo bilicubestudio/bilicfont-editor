@@ -1465,6 +1465,11 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .bf-table { width: 100%; border-collapse: collapse; }
 .bf-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 0 8px 3px 0; border-bottom: 1px solid var(--hair); }
 .bf-table td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--hair); }
+.dialog.import-outlines-dialog { width: 520px; }
+.io-files { margin-bottom: 10px; max-height: 36vh; overflow: auto; }
+.io-files td:first-child { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.io-files tr.io-skip td { color: var(--muted); }
+.io-new { color: var(--muted); }
 .dialog p.bf-names { margin: 0 0 4px; overflow-wrap: anywhere; user-select: text; }
 .lt-results { list-style: none; margin: 0 0 6px; padding: 0; max-height: 240px; overflow: auto; }
 .lt-results li { display: flex; gap: 12px; align-items: baseline; padding: 2px 0; }

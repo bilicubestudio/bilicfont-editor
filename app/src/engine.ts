@@ -376,6 +376,8 @@ export interface MarkClass { name: string; glyphs: string[] }
 /** Bit numbers: Unicode ranges 0–127, code pages 0–63. */
 export interface Os2Ranges { unicode: number[]; codePages: number[] }
 export interface FontLayer { name: string; background: boolean; builtIn: boolean }
+/** File > Import outlines: where a file goes (glyph), or why it cannot (why). */
+export interface ImportFile { path: string; glyph?: string; unicode?: number | null; create?: boolean; why?: string }
 /** Element > Merge fonts. */
 export interface MergeResult {
   added: string[]; replaced: string[]; kept: string[]; unicodeDropped: string[]; kerningPairs: number; scaled: boolean;
@@ -930,6 +932,15 @@ export const engine = {
     call<{ left: string; right: string; value: number; history: History }>("kerning.set", { fontId, left, right, value }),
   preview: (fontId: string, text: string, kerning = true) => call<Preview>("font.preview", { fontId, text, kerning }),
   features: (fontId: string) => call<{ lookups: Lookup[] }>("font.features", { fontId }),
+  /** File > Merge feature info: a .fea file, or the kerning of an .afm/.tfm/.ofm/.pfm file; one undo step. */
+  mergeFeatureFile: (fontId: string, path: string) =>
+    call<{ lookups: unknown[]; warnings: string[]; history: History }>("font.mergeFeatureFile", { fontId, path }),
+  /** File > Import outlines: SVG/EPS/PS files into the glyphs their names name; dryRun only says where. */
+  importOutlines: (fontId: string, paths: string[], opts: { layer?: string; replace?: boolean; create?: boolean; dryRun?: boolean }) =>
+    call<{ files: ImportFile[]; imported?: string[]; created?: string[]; history?: History }>("glyphs.importOutlines", { fontId, paths, ...opts }),
+  /** CID > Insert font: a font file becomes a new subfont. */
+  cidInsertFont: (fontId: string, path: string) =>
+    call<{ cid: CidInfo; added: number; renamed: Record<string, string>; subfont: string; history: History }>("cid.insertFont", { fontId, path }),
   /** Element > Merge fonts: glyphs of another open font come into this one; one undo step. */
   mergeFonts: (fontId: string, sourceId: string, replace: boolean, kerning: boolean) =>
     call<MergeResult>("font.merge", { fontId, sourceId, replace, kerning }),
