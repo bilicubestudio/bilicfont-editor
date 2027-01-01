@@ -73,6 +73,16 @@ export interface Contour {
   name?: string;
 }
 
+/** How loosely Find / Replace matches a shape: tolerance in font units; mirrored, rotated, scaled copies too. */
+export interface ShapeMatch {
+  tolerance?: number;
+  flips?: boolean;
+  rotate?: boolean;
+  scale?: boolean;
+  /** Only these glyphs; every glyph when left out. */
+  names?: string[];
+}
+
 export interface History {
   canUndo: boolean;
   canRedo: boolean;
@@ -694,6 +704,15 @@ export const engine = {
   history: (fontId: string) => call<History>("font.history", { fontId }),
   undo: (fontId: string) => call<HistoryStep>("font.undo", { fontId }),
   redo: (fontId: string) => call<HistoryStep>("font.redo", { fontId }),
+  /** Edit → Find / Replace: the glyphs whose outline holds the shape (and how many times). */
+  findShape: (fontId: string, contours: Contour[], opts: ShapeMatch) =>
+    call<{ glyphs: string[]; matches: { glyph: string; count: number }[] }>("glyph.find", { fontId, contours, ...opts }),
+  /** Edit → Find / Replace: the shape swapped for the replacement ([] deletes it) everywhere; one undo step. */
+  replaceShapes: (fontId: string, contours: Contour[], replacement: Contour[], opts: ShapeMatch) =>
+    call<{ glyphs: string[]; replaced: number; history: History }>("glyph.replaceShapes", { fontId, contours, replacement, ...opts }),
+  /** Element → Replace with reference: outline copies of these glyphs become components of them. */
+  replaceWithReference: (fontId: string, names?: string[]) =>
+    call<{ glyphs: string[]; history: History }>("glyph.replaceWithReference", names ? { fontId, names } : { fontId }),
   /** File → Revert to saved: read the font again from its file; one undo step. */
   revertFont: (fontId: string) => call<{ path: string; history: History }>("font.revert", { fontId }),
   /** File → Revert glyph: glyphs back as they are in the saved file; ones it lacks are skipped. */

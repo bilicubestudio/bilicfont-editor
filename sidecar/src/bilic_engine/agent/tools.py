@@ -21,7 +21,7 @@ MAX_RESULT_TEXT = 60_000
 READ = [
     "font.info", "glyph.get", "designkit.get", "designkit.parts", "qa.report", "qa.measureGlyph",
     "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate",
-    "color.info", "fontInfo.get",
+    "color.info", "fontInfo.get", "glyph.find",
 ]
 DESIGN = READ + [
     "designkit.start", "designkit.setSpec", "designkit.setRecipe", "designkit.removeRecipe",
@@ -36,6 +36,7 @@ DESIGN = READ + [
     "style.outline",
     "style.inline",
     "style.shadow",
+    "glyph.replaceShapes", "glyph.replaceWithReference",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

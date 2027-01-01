@@ -38,6 +38,7 @@ import { TOOLS } from "./glyphEditor/tools";
 import { ToolRail } from "./glyphEditor/ToolRail";
 import TransformDialog from "./glyphEditor/TransformDialog";
 import NameDialog from "./glyphEditor/NameDialog";
+import { useFindReplace } from "../findReplace";
 import { nameContour, namePoint, onePickedContour, onePickedPoint } from "../editor/names";
 import { numericLabel, type NumericOp } from "../editor/numericTransform";
 import { BRUSH_SIZES, ERASER_SIZES, HIT, NO_PEN, REDUCE_SIZES, RULER, guideDistance, hitCanvas, stepSize, type Drag, type Pt, type Tool, type View } from "./glyphEditor/shared";
@@ -736,6 +737,10 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
         const made = next.some((c, ci) => pickedContours.includes(ci) && c.stroke === true);
         return commit(next, made ? "Make stroke" : "Make shape");
       }
+      case "edit.findReplace":
+        return useFindReplace.getState().show(
+          pickedContours.length ? { glyph: glyphName, contours: pickedContours.map((ci) => contours[ci]) } : null,
+        );
       case "path.namePoint": {
         const at = onePickedPoint(contours, sel);
         if (!at) {

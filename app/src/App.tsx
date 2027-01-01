@@ -46,6 +46,7 @@ import FontInfoDialog, { useFontInfoDialog } from "./components/FontInfoDialog";
 import StyleDialog from "./components/StyleDialog";
 import CidDialog from "./components/CidDialog";
 import GotoDialog from "./components/GotoDialog";
+import FindReplaceDialog from "./components/FindReplaceDialog";
 import { openGoto } from "./goto";
 import { label } from "./editor/keymap";
 
@@ -749,6 +750,7 @@ export default function App() {
       <StyleDialog />
       <CidDialog />
       <GotoDialog />
+      <FindReplaceDialog />
       <AddGlyphsDialog />
       <AiDialog />
       <UpdateDialog />

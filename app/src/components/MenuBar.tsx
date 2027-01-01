@@ -19,6 +19,7 @@ import { usePalette } from "../palette";
 import { useAbout } from "../about";
 import { revertFont, revertGlyphs } from "../revert";
 import { openGoto } from "../goto";
+import { replaceWithReference, useFindReplace } from "../findReplace";
 import { useFontInfoDialog } from "./FontInfoDialog";
 import { useStyleDialog } from "./StyleDialog";
 import { STYLES } from "../styleForm";
@@ -35,9 +36,6 @@ export type Item =
   | "sep";
 /** A top-level menu; `later` marks one whose features aren't built yet: listed, greyed out, not openable. */
 export type Menu = { title: string; items: Item[]; later?: string };
-
-/** An item for a feature not built yet: listed so the menu shows what's coming, but greyed out. */
-const later = (label: string): Item => ({ label, run: () => {}, disabled: true });
 
 const FONT_VIEWS: [FontView, string][] = [
   ["glyphs", "Glyphs"],
@@ -179,7 +177,12 @@ export function useMenus(): Menu[] {
             { label: "Whole contour", shortcut: label("edit.selectContour"), run: act("edit.selectContour"), disabled: !editing },
           ],
         },
-        later("Find / replace…"),
+        { label: "Find / replace…", run: editorOpen ? act("edit.findReplace") : () => useFindReplace.getState().show(null), disabled: !hasGlyphs },
+        {
+          label: targets.length > 1 ? `Replace with reference (${targets.length} glyphs)` : targets.length ? `Replace with reference (${targets[0]})` : "Replace with reference (all glyphs)",
+          run: replaceWithReference,
+          disabled: !hasGlyphs,
+        },
       ],
     },
     {

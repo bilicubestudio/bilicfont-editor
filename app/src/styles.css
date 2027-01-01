@@ -629,6 +629,13 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .hint-inline { color: var(--faint); }
 .dialog .bar-check { display: flex; margin-bottom: 6px; }
 .dialog-warning { color: var(--unsaved); }
+/* Find / replace shapes: two groups of choices, then the match options in one row. */
+.dialog.find-dialog { width: 460px; }
+.find-group { margin: 0 0 10px; padding: 6px 10px 8px; border: 1px solid var(--rule); border-radius: 3px; display: grid; gap: 6px; }
+.find-group legend { padding: 0 4px; color: var(--muted); font-size: 11px; }
+.find-row input:not([type]), .find-row input[list] { width: 130px; }
+.find-row input[type="number"] { width: 56px; }
+.find-options { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-bottom: 4px; }
 /* Export: how colour glyphs go in. */
 .export-color { margin: 4px 0 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
 .export-color .field-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -991,6 +998,7 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 .menubar-dropdown button {
   display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 4px;
   border: none; border-radius: 0; background: none; text-align: left; padding: 4px 12px 4px 6px; color: var(--ink);
+  white-space: nowrap; /* a long item (Redo Replace shape in 6 glyphs) widens the menu instead of wrapping */
 }
 .menubar-dropdown button:hover:not(:disabled), .menubar-dropdown button:focus-visible { background: var(--select); color: var(--select-ink); outline: none; }
 .menubar-dropdown button:disabled { color: var(--faint); }
