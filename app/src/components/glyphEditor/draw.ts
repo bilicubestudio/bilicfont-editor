@@ -1093,12 +1093,16 @@ function drawQa(ctx: CanvasRenderingContext2D, s: DrawState, qa: QaFlags, X: (x:
     // every number would crowd a zoomed-out glyph: skip those that would sit on the last one drawn
     ctx.textAlign = "right";
     let last = { x: Infinity, y: Infinity };
-    // handles' numbers only where the handles are drawn: with the selection tools, on picked contours
+    // Every point is numbered, handles too (TrueType counts them), even where the handles aren't drawn: otherwise the
+    // numbers seen would skip. A handle's number is grey, with a small dot where a hidden handle sits.
     const pickTool = s.tool === "selection" || s.tool === "direct";
-    const shows = (ci: number) =>
+    const drawn = (ci: number) =>
       s.handlesShown && (!pickTool || ci === s.hoverContour || contours[ci].points.some((_, pi) => sel.has(`${ci}:${pi}`)));
     for (const p of pointNumbers(contours)) {
-      if (!p.on && !shows(p.ci)) continue;
+      if (!p.on && !drawn(p.ci)) {
+        ctx.fillStyle = muted;
+        ctx.fillRect(Math.round(X(p.x)) - 1, Math.round(Y(p.y)) - 1, 2, 2);
+      }
       const [x, y] = [X(p.x) - 6, Y(p.y) + 9];
       if (Math.hypot(x - last.x, y - last.y) < 12) continue;
       last = { x, y };
@@ -1131,13 +1135,19 @@ function drawQa(ctx: CanvasRenderingContext2D, s: DrawState, qa: QaFlags, X: (x:
       if (contours[ci]?.points[pi]) target = { ci, pi };
     }
     if (!target && hover) {
-      let best = 9;
+      let best = 14;
       contours.forEach((ct, ci) =>
         ct.points.forEach((p, pi) => {
           const d = Math.hypot(X(p.x) - hover.sx, Y(p.y) - hover.sy);
           if (d < best) [best, target] = [d, { ci, pi }];
         }),
       );
+    }
+    if (!target && contours.some((c) => c.points.length)) {
+      // Nothing to describe yet: say how to get it, in the corner.
+      ctx.textAlign = "left";
+      ctx.fillStyle = muted;
+      ctx.fillText("Point info: point at a point, or select one", 34, s.size.h - 12);
     }
     if (target) {
       const { ci, pi } = target as { ci: number; pi: number };
