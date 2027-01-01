@@ -114,23 +114,23 @@ BilicFont Editor is three layers in two processes: the **app** you see, the **en
 
 ```mermaid
 flowchart TB
-    subgraph APP["App process (Tauri 2)"]
+    subgraph APP["App (Tauri 2)"]
         direction TB
-        UI["Interface: React + TypeScript<br/>glyph grid · glyph editor (Canvas 2D)<br/>metrics and kerning · preview · dialogs · AI panel"]
-        RUST["Rust shell<br/>starts and watches the engine · file dialogs<br/>keychain · updater · engine log"]
+        UI["Interface<br/>React + TypeScript"]
+        RUST["Rust shell<br/>runs the engine"]
         UI <--> RUST
     end
 
-    subgraph ENGINE["Engine process (Python)"]
+    subgraph ENGINE["Engine (Python)"]
         direction TB
         RPC["RPC adapter"]
-        MCP["MCP server<br/>HTTP on 127.0.0.1 or stdio"]
-        AGENT["AI designer<br/>lead · designer · critic"]
-        REG["Command registry<br/>223 commands · undo history per font · events"]
-        KIT["Glyph model · Design Spec and recipes<br/>QA · proof rendering"]
-        FF["FontForge<br/>C library, built headless"]
-        FT["fontTools<br/>variable fonts · COLR, CPAL, SVG"]
-        FRT["FreeType<br/>hinted rendering"]
+        MCP["MCP server"]
+        AGENT["AI designer"]
+        REG["Command registry<br/>undo · events"]
+        KIT["Glyph model<br/>Design Spec · QA"]
+        FF["FontForge"]
+        FT["fontTools"]
+        FRT["FreeType"]
         RPC --> REG
         MCP --> REG
         AGENT --> REG
@@ -140,11 +140,19 @@ flowchart TB
         REG --> FRT
     end
 
-    RUST <-->|"JSON-RPC 2.0 over stdio"| RPC
-    AIAPPS["AI apps<br/>Claude Code · Claude Desktop · other MCP apps"] <-->|MCP| MCP
+    RUST <-->|"JSON-RPC"| RPC
+    AIAPPS["AI apps"] <-->|MCP| MCP
     AGENT <-->|"Anthropic API"| CLAUDE["Claude"]
-    FF <--> FILES[("Font files<br/>.sfd · .bfp · .designspace<br/>OTF · TTF · WOFF2 · UFO")]
+    FF <--> FILES[("Font files")]
 ```
+
+- **Interface**: glyph grid, glyph editor (Canvas 2D), metrics and kerning, preview, dialogs, AI panel.
+- **Rust shell**: starts and watches the engine, file dialogs, keychain, updater, engine log. It talks to the engine in JSON-RPC 2.0 over stdio.
+- **MCP server**: for AI apps such as Claude Code and Claude Desktop, over HTTP on 127.0.0.1 or stdio.
+- **AI designer**: lead, designer and critic agents, calling Claude through the Anthropic API.
+- **Command registry**: 223 commands, one undo history per font, and the events the app listens to.
+- **FontForge** (C library, built headless) does the font work; **fontTools** writes variable fonts and colour tables; **FreeType** draws hinted glyphs.
+- **Font files**: .sfd, .bfp, .designspace, and exports to OTF, TTF, WOFF2 and UFO.
 
 **The engine is the source of truth.** The interface never edits a font itself. It shows a copy of the glyph data as JSON and sends commands such as `glyph.setOutline`, `kerning.set` or `font.export`. The engine checks the command, changes the font, records an undo step and sends an event. Every open view then updates from that event: the grid card, the editor, the preview strip and the panels.
 
