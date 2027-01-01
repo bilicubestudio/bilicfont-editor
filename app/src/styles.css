@@ -1403,3 +1403,15 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .gi-glyph-link { justify-self: start; padding: 0 4px; border-color: transparent; background: none; color: var(--select); text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gi-glyph-link:hover { text-decoration: underline; background: none; }
 .gi-count { float: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Find problems (M17.10): the checks card above the results. */
+.check-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 900px; box-sizing: border-box; gap: 8px 24px; padding: 10px 14px; background: var(--canvas); border: 1px solid var(--cell-border); border-radius: 6px; }
+.check-card fieldset { margin: 0; padding: 0; border: none; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.check-card legend { padding: 0 0 4px; font-weight: 600; color: var(--muted); }
+.check-row { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.check-row label { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.check-row input[type="checkbox"] { margin: 0; accent-color: var(--select); }
+.check-limit { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); flex: 0 0 auto; width: 128px; }
+.check-limit input { width: 64px; height: 22px; text-align: right; }
+.check-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.check-foot > span { flex: 1 1 auto; }
+.check-foot button { border-color: var(--rule); background: var(--bar); }

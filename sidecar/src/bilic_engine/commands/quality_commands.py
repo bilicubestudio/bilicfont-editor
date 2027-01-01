@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from .glyph_commands import _commit, _glyph, _restore, _snapshot
+from . import problem_checks as pc
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, Session
 
@@ -146,7 +147,6 @@ PROBLEMS = {
     0x10: ("flippedReference", "Flipped component"),
     0x20: ("missingExtrema", "Missing points at extrema"),
     0x40: ("unknownGlyphInFeature", "Feature refers to a missing glyph"),
-    0x80: ("tooManyPoints", "Too many points"),
     0x100: ("tooManyHints", "Too many hints"),
     0x200: ("badGlyphName", "Glyph name not valid in PostScript"),
     0x40000: ("pointsTooFarApart", "Points too far apart"),
@@ -156,8 +156,8 @@ PROBLEMS = {
     0x400000: ("duplicateUnicode", "Duplicate Unicode value"),
     0x800000: ("overlappedHints", "Overlapping hints"),
 }
-MASK_PS = 0x3FE | 0x40000 | 0x100000 | 0x200000 | 0x400000 | 0x800000
-MASK_TT = 0x7E | 0x40000 | 0x80000 | 0x100000 | 0x400000
+MASK_PS = (0x3FE & ~0x80) | 0x40000 | 0x100000 | 0x200000 | 0x400000 | 0x800000
+MASK_TT = (0x7E & ~0x80) | 0x40000 | 0x80000 | 0x100000 | 0x400000
 
 FIXES = {
     "openContour": None,
@@ -166,20 +166,64 @@ FIXES = {
     "flippedReference": "correctDirection",
     "missingExtrema": "addExtrema",
     "nonIntegral": "round",
+    "closePoints": "mergeClosePoints",
+    "nearlyHV": "snapNearlyHV",
+    "transformedReference": "unlinkTransformedRefs",
+}
+# Font-wide checks that can be turned off like the glyph ones.
+FONT_CHECKS = {
+    "missingNotdef": "No .notdef glyph",
+    "missingSpace": "No space glyph",
+    "emptyGlyphs": "Glyphs with a Unicode value but no outline",
+    "missingFamilyName": "Empty family name",
+    "metricsSum": "Ascender + descender differs from units per em",
+    "kerning": "Kerning and spacing checks",
 }
 
 
-@command("font.validate", "Check every glyph and the font for problems that break or degrade the exported font",
-         fontId=Param(str))
-def font_validate(session: Session, fontId: str) -> dict[str, Any]:
+def check_list() -> list[dict[str, Any]]:
+    """Every check the Validation view can turn on or off, with its default limit where it has one."""
+    out = [{"code": code, "label": label, "scope": "glyph", "limit": None, "unit": None}
+           for code, label in PROBLEMS.values()]
+    for code, spec in pc.CHECKS.items():
+        out.append({"code": code, "label": spec["label"], "scope": "glyph",
+                    "limit": pc.LIMITS.get(code), "unit": spec["limit"]})
+    out += [{"code": code, "label": label, "scope": "font", "limit": None, "unit": None} for code, label in FONT_CHECKS.items()]
+    return out
+
+
+def _limits(limits: dict | None) -> dict[str, float]:
+    out = dict(pc.LIMITS)
+    for k, v in (limits or {}).items():
+        if k not in pc.LIMITS:
+            raise EngineError(f"'{k}' has no limit; limits are for {', '.join(pc.LIMITS)}", "invalid_params")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0:
+            raise EngineError(f"the limit for {k} must be a number above 0", "invalid_params")
+        out[k] = float(v)
+    return out
+
+
+@command("font.validate", "Check every glyph and the font for problems that break or degrade the exported font. "
+         "checks: the codes to run (see font.problemChecks; all when left out). limits: {closePoints: units, "
+         "nearlyHV: degrees, tooManyPoints: points}",
+         fontId=Param(str), checks=Param(list, False, "check codes to run"),
+         limits=Param(dict, False, "limits for closePoints, nearlyHV and tooManyPoints"))
+def font_validate(session: Session, fontId: str, checks: list | None = None, limits: dict | None = None) -> dict[str, Any]:
     font = session.get(fontId).font
+    known = {c["code"] for c in check_list()}
+    if checks is not None and any(c not in known for c in checks):
+        raise EngineError(f"unknown check(s) {[c for c in checks if c not in known]}", "invalid_params")
+    enabled = known if checks is None else set(checks)
+    lim = _limits(limits)
     mask = MASK_TT if font.is_quadratic else MASK_PS
+    mask &= sum(bit for bit, (code, _) in PROBLEMS.items() if code in enabled)
     glyphs = []
     counts: dict[str, int] = {}
     empty_mapped = []
     for g in font.glyphs():
-        state = g.validate(True) & mask
+        state = g.validate(True) & mask if mask else 0
         problems = [code for bit, (code, _) in PROBLEMS.items() if state & bit]
+        problems += pc.run_checks(g, enabled, lim)
         if problems:
             glyphs.append({"name": g.glyphname, "problems": problems})
             for p in problems:
@@ -188,58 +232,78 @@ def font_validate(session: Session, fontId: str) -> dict[str, Any]:
             empty_mapped.append(g.glyphname)
 
     font_issues = []
-    if ".notdef" not in font:
+    if "missingNotdef" in enabled and ".notdef" not in font:
         font_issues.append({"code": "missingNotdef", "level": "warning",
                             "message": "No .notdef glyph. It is shown for characters the font lacks."})
-    if not any(g.unicode == 0x20 for g in font.glyphs()):
+    if "missingSpace" in enabled and not any(g.unicode == 0x20 for g in font.glyphs()):
         font_issues.append({"code": "missingSpace", "level": "warning", "message": "No space glyph (U+0020)."})
-    if empty_mapped:
+    if "emptyGlyphs" in enabled and empty_mapped:
         font_issues.append({"code": "emptyGlyphs", "level": "info",
                             "message": f"{len(empty_mapped)} glyph(s) with a Unicode value have no outline yet.",
                             "glyphs": empty_mapped[:200]})
-    if not font.familyname.strip():
+    if "missingFamilyName" in enabled and not font.familyname.strip():
         font_issues.append({"code": "missingFamilyName", "level": "error", "message": "The family name is empty."})
-    if font.ascent + font.descent != font.em and not font.is_quadratic:
+    if "metricsSum" in enabled and font.ascent + font.descent != font.em and not font.is_quadratic:
         font_issues.append({"code": "metricsSum", "level": "info",
                             "message": f"Ascender + descender ({font.ascent + font.descent}) differs from units per em ({font.em})."})
     from .kern_checks import kerning_issues
 
-    font_issues.extend(kerning_issues(font))
+    if "kerning" in enabled:
+        font_issues.extend(kerning_issues(font))
     return {
         "glyphs": glyphs,
         "counts": counts,
         "font": font_issues,
-        "labels": {code: label for code, label in PROBLEMS.values()},
+        "labels": {c["code"]: c["label"] for c in check_list()},
         "fixes": {code: op for code, op in FIXES.items() if op},
+        "limits": lim,
     }
+
+
+@command("font.problemChecks", "The checks font.validate can run, with the default limit of those that have one")
+def font_problem_checks(session: Session) -> dict[str, Any]:
+    return {"checks": check_list(), "limits": dict(pc.LIMITS)}
 
 
 @command(
     "glyph.fix",
     "Run outline clean-ups on glyphs in one undo step. operations: removeOverlap, correctDirection, addExtrema, "
-    "round, simplify",
+    "round, simplify, mergeClosePoints, snapNearlyHV, unlinkTransformedRefs. limits: as for font.validate",
     mutates=True,
     fontId=Param(str), names=Param(list), operations=Param(list),
+    limits=Param(dict, False, "limits for mergeClosePoints (closePoints) and snapNearlyHV (nearlyHV)"),
 )
-def glyph_fix(session: Session, fontId: str, names: list, operations: list) -> dict[str, Any]:
+def glyph_fix(session: Session, fontId: str, names: list, operations: list, limits: dict | None = None) -> dict[str, Any]:
     entry = session.get(fontId)
-    allowed = {"removeOverlap", "correctDirection", "addExtrema", "round", "simplify"}
+    lim = _limits(limits)
+    ff = session.fontforge
+    allowed = {"removeOverlap", "correctDirection", "addExtrema", "round", "simplify", "mergeClosePoints",
+               "snapNearlyHV", "unlinkTransformedRefs"}
     bad = [op for op in operations if op not in allowed]
     if bad or not operations:
         raise EngineError(f"unknown operation(s) {bad}; use {sorted(allowed)}", "invalid_params")
     names = list(dict.fromkeys(n for n in names if isinstance(n, str)))
     for n in names:
         _glyph(entry, n)
-    befores = {n: _snapshot(entry.font[n], "Fore") for n in names}
+    befores = {n: (_snapshot(entry.font[n], "Fore"), entry.font[n].references) for n in names}
     for n in names:
         g = entry.font[n]
         for op in operations:
             {"removeOverlap": g.removeOverlap, "correctDirection": g.correctDirection, "addExtrema": g.addExtrema,
-             "round": g.round, "simplify": g.simplify}[op]()
-    afters = {n: _snapshot(entry.font[n], "Fore") for n in names}
+             "round": g.round, "simplify": g.simplify,
+             "mergeClosePoints": lambda: pc.merge_close_points(ff, g, lim["closePoints"]),
+             "snapNearlyHV": lambda: pc.snap_nearly_hv(ff, g, lim["nearlyHV"]),
+             "unlinkTransformedRefs": lambda: pc.unlink_transformed_refs(g)}[op]()
+    afters = {n: (_snapshot(entry.font[n], "Fore"), entry.font[n].references) for n in names}
 
     def restore(snaps):
-        return lambda: [_restore(session, entry, n, s) for n, s in snaps.items()]
+        def run() -> None:
+            for n, (s, refs) in snaps.items():
+                # Components first: _restore redraws the outline and tells the app about the glyph.
+                if entry.font[n].references != refs:
+                    entry.font[n].references = refs
+                _restore(session, entry, n, s)
+        return run
 
     if names:
         label = f"Fix {names[0]}" if len(names) == 1 else f"Fix {len(names)} glyphs"

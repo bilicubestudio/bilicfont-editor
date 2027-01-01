@@ -3,6 +3,7 @@
 import type { CompositeReport } from "./composites";
 import type { RenamedGlyph } from "./renamedGlyphs";
 import type { Changes as GlyphInfoChanges, GlyphInfo } from "./glyphInfoForm";
+import type { ProblemCheck } from "./problemChecks";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -459,6 +460,7 @@ export interface ValidationReport {
   font: FontIssue[];
   labels: Record<string, string>;
   fixes: Record<string, string>;
+  limits: Record<string, number>;
 }
 
 export interface MetricsChange {
@@ -900,9 +902,11 @@ export const engine = {
   parts: (fontId: string) => call<{ builtin: PartInfo[]; defined: Record<string, unknown> }>("designkit.parts", { fontId }),
   qaReport: (fontId: string, glyphs?: string[]) => call<QAReport>("qa.report", { fontId, glyphs }),
   proof: (fontId: string, width = 1600) => call<ProofSheet>("render.proof", { fontId, width }),
-  validate: (fontId: string) => call<ValidationReport>("font.validate", { fontId }),
-  fix: (fontId: string, names: string[], operations: string[]) =>
-    call<{ fixed: string[]; history: History }>("glyph.fix", { fontId, names, operations }),
+  validate: (fontId: string, options: { checks?: string[]; limits?: Record<string, number> } = {}) =>
+    call<ValidationReport>("font.validate", { fontId, ...options }),
+  problemChecks: () => call<{ checks: ProblemCheck[]; limits: Record<string, number> }>("font.problemChecks", {}),
+  fix: (fontId: string, names: string[], operations: string[], limits?: Record<string, number>) =>
+    call<{ fixed: string[]; history: History }>("glyph.fix", { fontId, names, operations, limits }),
   close: (fontId: string, force = false) => call<{ fontId: string; closed: boolean }>("font.close", { fontId, force }),
   recoverySave: (fontId: string, folder: string, key: string) =>
     call<{ key: string; savedAt: number }>("recovery.save", { fontId, folder, key }),

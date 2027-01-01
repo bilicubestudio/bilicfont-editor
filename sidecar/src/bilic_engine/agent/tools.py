@@ -20,7 +20,7 @@ MAX_RESULT_TEXT = 60_000
 
 READ = [
     "font.info", "glyph.get", "designkit.get", "designkit.parts", "qa.report", "qa.measureGlyph",
-    "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate",
+    "render.proof", "font.preview", "font.kerning", "kerning.groups", "kerning.suggestGroups", "metrics.keys", "kerning.suggest", "family.get", "family.ofFont", "family.checkCompatibility", "family.preview", "font.validate", "font.problemChecks",
     "color.info", "fontInfo.get", "glyph.find", "glyph.select",
 ]
 DESIGN = READ + [
