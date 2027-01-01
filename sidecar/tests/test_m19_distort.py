@@ -121,3 +121,18 @@ def test_insert_text_from_file_and_font_list(session, tmp_path, monkeypatch):
     fonts = call(session, "system.fonts", refresh=True)["fonts"]
     assert [(x["family"], x["index"], x["path"]) for x in fonts] == [("File Source", None, str(path))]
     monkeypatch.setattr(distort_commands, "_FONT_LIST", None)
+
+
+def test_insert_text_from_the_file_of_an_open_font(session, tmp_path):
+    """Setting text from a font file that is open in the app uses that font and never closes it (M19.8)."""
+    path = tmp_path / "OpenSource.sfd"
+    src = font(session, "Open Source", "Hi", w=300)
+    session.get(src).font.save(str(path))
+    opened = call(session, "font.open", path=str(path))["id"]
+    dst = font(session, "Open Target", "Z")
+    for _ in range(2):  # the second run would close a cached copy if the cache had taken the open font
+        r = call(session, "glyph.insertText", fontId=dst, glyph="Z", text="Hi", source={"path": str(path)}, dryRun=True)
+        assert r["contours"] == 2
+    f = session.get(opened).font
+    assert "H" in f and f.familyname  # still open and readable
+    assert distort_commands._SOURCES == {} or all(v is not f for v in distort_commands._SOURCES.values())

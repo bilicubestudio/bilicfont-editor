@@ -343,13 +343,22 @@ def _source_font(session: Session, source: Any):
     p = Path(path)
     if not p.is_file():
         raise EngineError(f"font file not found: {path}", "not_found")
+    # A file that is open in the app: set the text in that font (with its unsaved changes). FontForge would hand
+    # back the same font object anyway, and the cache below closes what it replaces, so it must never hold one.
+    if index is None:
+        same = os.path.normcase(str(p.resolve()))
+        for entry in session.fonts.values():
+            if any(q and os.path.normcase(str(Path(q).resolve())) == same for q in (entry.source_path, entry.save_path)):
+                return entry.font
     key = (str(p.resolve()).lower(), index, p.stat().st_mtime)
     if key not in _SOURCES:
         for old in [k for k in _SOURCES if k[:2] == key[:2]]:
-            try:
-                _SOURCES.pop(old).close()
-            except Exception:
-                pass
+            stale = _SOURCES.pop(old)
+            if not any(e.font is stale for e in session.fonts.values()):
+                try:
+                    session.close_font(stale)
+                except Exception:
+                    pass
         target = str(p)
         if index is not None:
             from fontTools.ttLib import TTCollection
@@ -360,9 +369,12 @@ def _source_font(session: Session, source: Any):
                 raise EngineError(f"no font {index} in {p.name}", "invalid_params") from e
             target = f"{p}({fullname})"
         try:
-            _SOURCES[key] = session.fontforge.open(target)
+            opened = session.fontforge.open(target)
         except Exception as e:
             raise EngineError(f"FontForge could not open {p.name}", "open_failed") from e
+        if any(e.font is opened for e in session.fonts.values()):
+            return opened  # FontForge gave back a font the app has open: use it, never cache (and so never close) it
+        _SOURCES[key] = opened
     return _SOURCES[key]
 
 

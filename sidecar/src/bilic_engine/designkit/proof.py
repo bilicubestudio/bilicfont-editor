@@ -34,11 +34,26 @@ def glyph_shape(font, name: str, depth: int = 0) -> geo.Shape:
     return shape
 
 
+def _every_glyph(font):
+    """The font's glyphs; for a CID-keyed font those of every subfont, not only the one shown."""
+    if not getattr(font, "is_cid", False) or font.cidsubfontcnt < 2:
+        return list(font.glyphs())
+    current = font.cidsubfont
+    out = []
+    try:
+        for i in range(font.cidsubfontcnt):
+            font.cidsubfont = i
+            out.extend(font.glyphs())
+    finally:
+        font.cidsubfont = current
+    return out
+
+
 class _Layout:
     def __init__(self, font, kern: Callable[[str, str], int]):
         self.font = font
         self.kern = kern
-        self.cmap = {g.unicode: g.glyphname for g in font.glyphs() if g.unicode >= 0}
+        self.cmap = {g.unicode: g.glyphname for g in _every_glyph(font) if g.unicode >= 0}
         self.shapes: dict[str, geo.Shape] = {}
         self.missing: set[str] = set()
 

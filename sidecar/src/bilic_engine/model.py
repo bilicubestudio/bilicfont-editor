@@ -455,13 +455,66 @@ def vertical_metrics(font) -> dict[str, Any]:
     return {"xHeight": x_height, "capHeight": cap_height}
 
 
+def _sets_pitch(g) -> bool:
+    """A glyph FontForge counts when it works out whether a font is fixed-pitch: drawn, and not zero-width."""
+    if not g.width or g.glyphname in (".null", "nonmarkingreturn"):
+        return False
+    return bool(len(g.foreground) or g.references)
+
+
+def ensure_cid_subfonts_safe(font) -> list[str]:
+    """Give every subfont of a CID-keyed font a glyph FontForge can take a pitch from.
+
+    FontForge's SFOneWidth never ends when a subfont has none (a `continue` in its do-while loop skips the
+    counter), and it runs on the first read or write of any OS/2 or hhea value of a subfont whose OS/2 info is not
+    set yet, a new blank subfont for one, and on export. Such a subfont gets a boxed .notdef on the next free CID.
+    Returns the names of the subfonts that got one."""
+    if not getattr(font, "is_cid", False) or font.cidsubfontcnt < 1:
+        return []
+    fixed: list[str] = []
+    current = font.cidsubfont
+    try:
+        names: set[str] = set()
+        empty: list[int] = []
+        for i in range(font.cidsubfontcnt):
+            font.cidsubfont = i  # switching also rebuilds the subfont's CID map, which a new subfont lacks
+            glyphs = list(font.glyphs())
+            names.update(g.glyphname for g in glyphs)
+            if not any(_sets_pitch(g) for g in glyphs):
+                empty.append(i)
+        for i in empty:
+            font.cidsubfont = i
+            name = ".notdef" if ".notdef" not in names else next(
+                f".notdef.{n}" for n in range(2, 10000) if f".notdef.{n}" not in names)
+            names.add(name)
+            g = font.createChar(-1, name)  # the CID after the last one, in this subfont
+            em = int(font.em)
+            x0, x1, y1, t = round(em * 0.05), round(em * 0.45), round(em * 0.7), max(1, round(em * 0.04))
+            pen = g.glyphPen()
+            for path in (((x0, 0), (x0, y1), (x1, y1), (x1, 0)),
+                         ((x0 + t, t), (x1 - t, t), (x1 - t, y1 - t), (x0 + t, y1 - t))):
+                pen.moveTo(path[0])
+                for pt in path[1:]:
+                    pen.lineTo(pt)
+                pen.closePath()
+            pen = None
+            g.width = round(em / 2)
+            fixed.append(font.cidsubfontnames[i])
+    finally:
+        font.cidsubfont = current
+    return fixed
+
+
 def font_to_dict(font) -> dict[str, Any]:
+    ensure_cid_subfonts_safe(font)
+    # A CID-keyed font's own names, not those of the subfont shown: the tab keeps its name when the subfont changes.
+    cid = bool(getattr(font, "is_cid", False))
     return {
         "schemaVersion": SCHEMA_VERSION,
         "path": font.path,
-        "fontName": font.fontname,
-        "familyName": font.familyname,
-        "fullName": font.fullname,
+        "fontName": (font.cidfontname if cid else "") or font.fontname,
+        "familyName": (font.cidfamilyname if cid else "") or font.familyname,
+        "fullName": (font.cidfullname if cid else "") or font.fullname,
         "weight": font.weight,
         "unitsPerEm": font.em,
         "ascent": font.ascent,

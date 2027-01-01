@@ -422,6 +422,9 @@ input {
 .font-window { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; }
 /* Glyph tabs over the editor and the font window. */
 .doc-pane { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; overflow: hidden; }
+/* The editor or the font window always takes the second row, also when no glyph tab is open above it: in the
+   first row it would only be as tall as its content (the Features code box shrank to a few lines). */
+.doc-pane > :last-child { grid-row: 2; }
 .glyph-tabs {
   display: flex; align-items: stretch; gap: 1px; height: 28px; padding: 0 8px; overflow-x: auto; overflow-y: hidden;
   background: var(--chrome); border-bottom: 1px solid var(--rule);
@@ -542,7 +545,8 @@ button.link:hover:not(:disabled) { background: transparent; border: none; }
 }
 
 /* Features view */
-.features-view { display: grid; grid-template-columns: 240px 1fr; }
+/* One row the height of the view, whatever the lookup list or the code holds, so the code box always fills it. */
+.features-view { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .lookup-list { border-right: 1px solid var(--rule); background: var(--chrome); overflow-y: auto; }
 .lookup-list ul { list-style: none; margin: 0; padding: 4px 0 8px; }
 .lookup-list ul { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px 10px; }

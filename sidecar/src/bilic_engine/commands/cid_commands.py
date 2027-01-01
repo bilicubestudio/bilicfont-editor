@@ -21,7 +21,7 @@ import shutil
 import tempfile
 from typing import Any
 
-from ..model import save_copy
+from ..model import ensure_cid_subfonts_safe, save_copy
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -284,6 +284,8 @@ def cid_add_subfont(session: Session, fontId: str) -> dict[str, Any]:
     before.cidsubfont = entry.font.cidsubfont
     after = entry.font
     after.cidInsertBlankSubFont()
+    # Before anything reads the new subfont's OS/2 values, which would never return for a subfont with no glyph.
+    ensure_cid_subfonts_safe(after)
     _swap(session, entry, "Add subfont", before, after)
     return _result(entry)
 

@@ -126,6 +126,8 @@ export function DistortDialog() {
     lastOptions = opts;
     const r = await run(mode === "nonlinear" ? "Transforming glyphs" : "Putting glyphs in perspective", () => call(false));
     if (r?.history) setHistory(fontId, r.history);
+    // The app's own edits reach an open glyph editor only through its revision.
+    if (r) useApp.getState().bumpRevisions(fontId, names);
     if (r) close();
   };
   const field = (label: string, value: string, set: (v: string) => void, unit: string) => (
@@ -262,6 +264,7 @@ export function InsertTextDialog() {
     lastText = { ...v, source: chosen };
     const r = await run("Setting the text", () => engine.insertText(fontId, glyph, { ...options(), dryRun: false }));
     if (r?.history) setHistory(fontId, r.history);
+    if (r) useApp.getState().bumpRevisions(fontId, [glyph]);  // an open editor of this glyph reads it again
     if (r) close();
   };
   const set = (p: Partial<typeof v>) => setV({ ...v, ...p });

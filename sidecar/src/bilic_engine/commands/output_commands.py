@@ -121,7 +121,7 @@ def font_proof_pdf(session: Session, fontId: str, kind: str, path: str | None = 
         from .spacing_commands import Kerner
 
         data = text_proof(font, Kerner(font).value, text, list(sizes or [size]), PAGES[page],
-                          font.fullname or font.familyname or "Untitled")
+                          (font.cidfullname if font.is_cid else "") or font.fullname or font.familyname or "Untitled")
         with open(path, "wb") as fh:
             fh.write(data)
     else:

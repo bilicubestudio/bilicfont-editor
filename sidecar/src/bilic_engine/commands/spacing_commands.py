@@ -166,8 +166,23 @@ class Kerner:
 
     def __init__(self, font):
         self.font = font
-        self.subtables = _kern_subtables(font)
         self._classes: dict[str, tuple[dict[str, int], dict[str, int], list, int]] = {}
+        # A CID-keyed font keeps its lookups with the subfonts it had; a subfont added later shows none. Read them,
+        # and the kerning classes, from one that has them (a glyph's own pairs read the same from any subfont).
+        current = getattr(font, "cidsubfont", -1) if getattr(font, "is_cid", False) else -1
+        try:
+            if current >= 0 and not font.gpos_lookups:
+                for i in range(font.cidsubfontcnt):
+                    font.cidsubfont = i
+                    if font.gpos_lookups:
+                        break
+            self.subtables = _kern_subtables(font)
+            for sub, is_class in self.subtables:
+                if is_class and current >= 0:
+                    self._class_maps(sub)
+        finally:
+            if current >= 0 and font.cidsubfont != current:
+                font.cidsubfont = current
 
     def _class_maps(self, sub: str):
         if sub not in self._classes:

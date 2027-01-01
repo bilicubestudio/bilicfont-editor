@@ -88,12 +88,13 @@ def test_set_info_and_undo(session, font):
 def test_subfonts(session, font):
     call(session, "cid.convert", fontId=font)
     r = call(session, "cid.addSubfont", fontId=font)["cid"]
-    assert len(r["subfonts"]) == 2 and r["subfonts"][r["current"]]["glyphs"] == 0
-    full = next(s["index"] for s in r["subfonts"] if s["glyphs"])
+    # the new subfont holds only a boxed .notdef (see test_new_subfont_does_not_hang_reads)
+    assert len(r["subfonts"]) == 2 and r["subfonts"][r["current"]]["glyphs"] == 1
+    full = next(s["index"] for s in r["subfonts"] if s["index"] != r["current"])
     call(session, "cid.selectSubfont", fontId=font, index=full)
     assert len(names(session, font)) == 7
     # remove the empty one; the glyphs stay
-    empty = next(s["index"] for s in r["subfonts"] if not s["glyphs"])
+    empty = r["current"]
     r = call(session, "cid.removeSubfont", fontId=font, index=empty)["cid"]
     assert len(r["subfonts"]) == 1 and r["subfonts"][0]["glyphs"] == 7
     with pytest.raises(EngineError) as e:
@@ -137,3 +138,35 @@ def test_sfd_rewrite_renumbers_references_and_kerning():
     assert "Refer: 1 65 N" in sfd  # A moved from 0 to 1
     assert 'Kerns2: 2 -80 "kern 1" 0 -5 "k2" {1-2 3,4}' in sfd  # Agrave stays 2, .notdef goes from 1 to 0
     assert "BeginSubFonts: 1 3" in sfd and "Registry: Adobe" in sfd
+
+
+def test_new_subfont_does_not_hang_reads(session, font):
+    """FontForge loops for ever reading OS/2 values of a subfont with no drawn glyph (M19.8): a new subfont gets a
+    boxed .notdef first, so the font's info, Font info and export still answer."""
+    call(session, "cid.convert", fontId=font)
+    r = call(session, "cid.addSubfont", fontId=font)["cid"]
+    f = session.get(font).font
+    assert f.cidsubfont == r["current"]
+    box = [(g.glyphname, len(g.foreground)) for g in f.glyphs()]
+    assert box == [(".notdef.2", 2)]  # its own name and CID: the other subfont keeps its .notdef untouched
+    assert f.hhea_linegap >= 0 and f.os2_xheight >= 0  # these never returned before
+    assert call(session, "font.info", fontId=font)["familyName"] == "Cid Test"  # not the new subfont's name
+    call(session, "font.undo", fontId=font)
+    assert len(call(session, "cid.info", fontId=font)["subfonts"]) == 1
+
+
+def test_text_layout_reads_every_subfont_with_kerning(session, font, tmp_path):
+    """Proof and Insert text lay out a CID-keyed font: characters of any subfont, not only the one shown, and its
+    kerning pair by pair (M19.8)."""
+    from bilic_engine.commands.spacing_commands import Kerner
+    from bilic_engine.designkit.proof import _Layout
+
+    call(session, "cid.convert", fontId=font)
+    call(session, "cid.addSubfont", fontId=font)  # now the new, nearly empty subfont is shown
+    f = session.get(font).font
+    items = _Layout(f, Kerner(f).value).line("AV")
+    assert [i[0] for i in items] == ["A", "V"]
+    assert items[1][1] == 500 - 80  # A's width, then the A V kern
+    # the same through the engine: the text proof of the CID font
+    r = call(session, "font.proofPdf", fontId=font, path=str(tmp_path / "p.pdf"), kind="text", text="AV")
+    assert r["size"] > 0

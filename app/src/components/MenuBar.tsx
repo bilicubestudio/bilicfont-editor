@@ -742,6 +742,21 @@ export default function MenuBar() {
     giveFocusBack();
   };
 
+  // A menu opened with the mouse leaves focus where it was (the canvas, say), so Escape would reach that instead and
+  // close the glyph editor. While a menu is open, Escape closes the menu (or its submenu) and goes no further.
+  useEffect(() => {
+    if (open === null) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || barRef.current?.contains(document.activeElement)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (sub !== null) setSub(null);
+      else setOpen(null);
+    };
+    window.addEventListener("keydown", onEsc, true);
+    return () => window.removeEventListener("keydown", onEsc, true);
+  }, [open, sub]);
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     const n = menus.length;
     if (open === null) return;

@@ -1097,7 +1097,8 @@ function drawQa(ctx: CanvasRenderingContext2D, s: DrawState, qa: QaFlags, X: (x:
         [x0, y1] = [t[4] ?? 0, t[5] ?? 0];
       }
       ctx.fillStyle = muted;
-      ctx.fillText(name, Math.round(X(x0)), Math.round(Y(y1)) - 10);
+      // A little in from the ink's left edge, which often sits on the left side-bearing line.
+      ctx.fillText(name, Math.round(X(x0)) + 4, Math.round(Y(y1)) - 10);
     });
   }
   if (qa.pointInfo) {
