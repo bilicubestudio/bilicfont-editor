@@ -17,8 +17,9 @@ from typing import Any
 
 from .component_commands import _apply as _apply_state, _set_refs, _state as _outline_state
 from .glyph_commands import DEFAULT_LAYER, _commit, _glyph
+from .glyph_manage_commands import _rebuild, _whole
 from .registry import EngineError, Param, command
-from .session import OpenFont, Session
+from .session import HistoryEntry, OpenFont, Session
 
 
 def _invalid(message: str) -> EngineError:
@@ -345,3 +346,206 @@ def change_glyph(session: Session, fontId: str, names: list | None = None, stemW
     else:
         args.update(hCounterType="nonUniform", hCounterScale=hc, lsbScale=lsb, rsbScale=rsb)
     return _run(session, entry, "Change glyph", _targets(entry, names), lambda g: g.genericGlyphChange(**args))
+
+
+# -- glyphs made from other glyphs: small capitals and sub/superscripts -----------------------------------------------
+
+def _letters(entry: OpenFont, names: list | None) -> list[str]:
+    """Targets that are cased letters (small capitals are made only from those)."""
+    font = entry.font
+    out = []
+    for n in _targets(entry, names):
+        u = font[n].unicode
+        if u >= 0 and chr(u).isalpha() and (chr(u).isupper() or chr(u).islower()):
+            out.append(n)
+    return out
+
+
+def _derive(session: Session, entry: OpenFont, label: str, sources: list[str], make, suffix: str) -> dict[str, Any]:
+    """Run `make()`, which makes new glyphs from `sources` (names ending in `suffix`) and substitutions to them,
+    as one undo step. Undo removes the new glyphs, the substitutions pointing at them and lookups or subtables that
+    came with them, puts back glyphs that were replaced and the sources' hints; redo runs `make()` again."""
+    font = entry.font
+    names_before = {g.glyphname for g in font.glyphs()}
+    replaced = {n: _whole(font, n) for n in names_before if n.endswith(suffix)}
+    lookups_before = {lk: set(font.getLookupSubtables(lk)) for lk in font.gsub_lookups}
+    src_before = {n: _state(font[n]) for n in sources}
+    subs_before = {n: tuple(font[n].getPosSub("*")) for n in sources}
+    result = make()
+    made = sorted({g.glyphname for g in font.glyphs()} - names_before)
+    redone = sorted(n for n in replaced if n in font and _whole(font, n) != replaced[n])
+    if not made and not redone:
+        return {**result, "created": [], "glyphs": [], "history": entry.history()}
+    touched = set(made) | set(redone)
+
+    def undo() -> None:
+        for n in sources:
+            if n not in font:
+                continue
+            g = font[n]
+            for sub, kind, *rest in g.getPosSub("*"):
+                if kind == "Substitution" and rest and rest[0] in touched:
+                    g.removePosSub(sub)
+            for old in subs_before[n]:
+                if old[1] == "Substitution" and old[2] in touched:
+                    g.addPosSub(old[0], old[2])
+        for n in made:
+            if n in font:
+                font.removeGlyph(n)
+        for n in redone:
+            if n in font:
+                font.removeGlyph(n)
+            _rebuild(session, entry, replaced[n])
+        for lk in list(font.gsub_lookups):
+            if lk not in lookups_before:
+                font.removeLookup(lk)
+            else:
+                for sub in font.getLookupSubtables(lk):
+                    if sub not in lookups_before[lk]:
+                        font.removeLookupSubtable(sub)
+        _put(session, entry, src_before)()
+
+    glyphs = made + redone
+    entry.record(HistoryEntry(label, glyphs, undo, lambda: make(), reload=True))
+    entry.dirty = True
+    session.emit("font.changed", fontId=entry.id, dirty=True, glyphs=glyphs, reload=True, fields=["features"])
+    return {**result, "created": made, "glyphs": glyphs, "history": entry.history()}
+
+
+@command(
+    "style.smallCaps",
+    "Make small capitals: a.sc, b.sc ... drawn from the capitals (a lowercase letter whose capital is missing gets "
+    "none), with the OpenType features smcp (lowercase to small caps) and c2sc (capitals to small caps). Existing "
+    ".sc glyphs are made again. One undo step",
+    mutates=True,
+    fontId=Param(str), names=Param(list, required=False, description=NAMES_DOC + "; only cased letters are used"),
+    height=Param(float, required=False, description="Height of the small capitals in font units; left out, "
+                 "FontForge picks it from the font (about the x-height)"),
+)
+def small_caps(session: Session, fontId: str, names: list | None = None, height: float | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    font = entry.font
+    if height is not None:
+        _number(height, "height", 10, font.em * 2)
+    letters = _letters(entry, names)
+    if not letters:
+        raise EngineError("No cased letters with an outline to make small capitals from", "nothing_to_do")
+
+    def make() -> dict[str, Any]:
+        for n in letters:
+            g = font[n]
+            if not g.hhints and not g.vhints:
+                g.autoHint()
+        font.selection.select(*letters)
+        if height is None:
+            font.addSmallCaps()
+        else:
+            font.addSmallCaps(scheight=float(height))
+        for g in font.glyphs():
+            if g.glyphname.endswith(".sc"):
+                g.round()
+        return {}
+
+    return _derive(session, entry, "Small capitals", letters, make, ".sc")
+
+
+SUBSUPER = {
+    "sups": "Superscript",
+    "subs": "Subscript",
+    "sinf": "Scientific inferiors",
+}
+
+
+def _subsuper_defaults(font, kind: str) -> tuple[float, float]:
+    """Size (percent) and vertical offset from the font's OS/2 superscript or subscript values."""
+    em = font.em
+    if kind == "sups":
+        size, off = font.os2_supysize, font.os2_supyoff
+    else:
+        size, off = font.os2_subysize, -font.os2_subyoff
+    size = round(size / em * 100) if size > 0 else 65
+    if not off:
+        off = round(em * 0.35) if kind == "sups" else -round(em * 0.14)
+    return min(max(size, 20), 100), off
+
+
+def _single_subtable(font, kind: str) -> str:
+    """The first single-substitution subtable for feature `kind`, made if the font has none."""
+    for lk in font.gsub_lookups:
+        lk_type, _flags, feats = font.getLookupInfo(lk)
+        if lk_type == "gsub_single" and any(tag == kind for tag, _ in feats):
+            subs = font.getLookupSubtables(lk)
+            if subs:
+                return subs[0]
+    lookup = f"'{kind}' {SUBSUPER[kind]}"
+    font.addLookup(lookup, "gsub_single", (), ((kind, (("DFLT", ("dflt",)), ("latn", ("dflt",)))),))
+    sub = f"{lookup} subtable"
+    font.addLookupSubtable(lookup, sub)
+    return sub
+
+
+@command(
+    "style.subSuper",
+    "Make superscripts (sups), subscripts (subs) or scientific inferiors (sinf) from glyphs: a smaller copy named "
+    "name.sups (etc.) with stems kept heavier than a plain scale, moved up or down, and a substitution in that "
+    "OpenType feature. Size and offset default to the font's OS/2 superscript or subscript values. Existing copies "
+    "are made again. One undo step",
+    mutates=True,
+    fontId=Param(str), names=Param(list, required=False, description=NAMES_DOC),
+    kind=Param(str, required=False, description="sups (default), subs or sinf"),
+    size=Param(float, required=False, description="Percent of the original size; default from OS/2"),
+    offset=Param(float, required=False, description="Vertical move in font units, up positive; default from OS/2"),
+    stems=Param(float, required=False, description="Stem thickness, percent of the original; default between "
+                "size and 100"),
+)
+def sub_super(session: Session, fontId: str, names: list | None = None, kind: str | None = None,
+              size: float | None = None, offset: float | None = None, stems: float | None = None) -> dict[str, Any]:
+    entry = session.get(fontId)
+    font = entry.font
+    kind = _choice(kind or "sups", "kind", tuple(SUBSUPER))
+    d_size, d_off = _subsuper_defaults(font, kind)
+    s = (d_size if size is None else _number(size, "size", 20, 100)) / 100
+    off = d_off if offset is None else _number(offset, "offset", -font.em, font.em)
+    st = (round((s + (1 - s) * 0.4) * 100) if stems is None else _number(stems, "stems", 10, 200)) / 100
+    suffix = "." + kind
+    sources = [n for n in _targets(entry, names) if not n.endswith(suffix)]
+    if not sources:
+        raise EngineError("No glyphs with an outline to make them from", "nothing_to_do")
+    import psMat  # noqa: PLC0415 - FontForge's module, loaded with fontforge
+
+    args = {"stemType": "uniform", "stemScale": st, "hCounterType": "uniform", "hCounterScale": s,
+            "vCounterType": "scaled", "vCounterScale": s}
+
+    def make() -> dict[str, Any]:
+        sub = _single_subtable(font, kind)
+        skipped = []
+        for n in sources:
+            src = font[n]
+            target = n + suffix
+            if target in font:
+                font.removeGlyph(target)
+            g = font.createChar(-1, target)
+            pen = g.glyphPen()
+            src.layers[DEFAULT_LAYER].draw(pen)
+            pen = None  # noqa: F841 - releasing the pen finishes the outline
+            g.width = src.width
+            g.autoHint()
+            try:
+                g.genericGlyphChange(**args)
+                ok = not _broken(g)
+            except Exception:  # noqa: BLE001 - FontForge raises plain errors
+                ok = False
+            if not ok:
+                font.removeGlyph(target)
+                skipped.append(n)
+                continue
+            g.transform(psMat.translate(0, off))
+            g.round()
+            g.autoHint()
+            for old, k, *_ in src.getPosSub("*"):
+                if old == sub and k == "Substitution":
+                    src.removePosSub(sub)
+            src.addPosSub(sub, target)
+        return {"skipped": skipped}
+
+    return _derive(session, entry, SUBSUPER[kind], sources, make, suffix)

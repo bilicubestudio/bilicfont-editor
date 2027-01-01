@@ -225,7 +225,10 @@ export function useMenus(): Menu[] {
         {
           label: "Style",
           disabled: !hasDoc,
-          sub: STYLES.map((s): Item => ({ label: s.menu, run: () => useStyleDialog.getState().show(s.kind), disabled: !hasDoc })),
+          sub: STYLES.flatMap((s, i): Item[] => [
+            ...(s.makes && !STYLES[i - 1]?.makes ? ["sep" as const] : []),
+            { label: s.menu, run: () => useStyleDialog.getState().show(s.kind), disabled: !hasDoc },
+          ]),
         },
         "sep",
         {

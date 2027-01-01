@@ -31,6 +31,8 @@ DESIGN = READ + [
     "color.setLayerPaint", "color.removeColor", "fontInfo.set",
     "style.changeWeight", "style.condenseExtend", "style.oblique", "style.italic", "style.changeXHeight",
     "style.changeGlyph",
+    "style.smallCaps",
+    "style.subSuper",
 ]
 ROLE_COMMANDS = {"orchestrator": READ, "designer": DESIGN, "critic": READ}
 

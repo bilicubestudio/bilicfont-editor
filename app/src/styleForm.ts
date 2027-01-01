@@ -1,7 +1,7 @@
 // Element → Style (M17.1): the fields of each Style dialog and turning them into the engine's parameters.
 // Kept free of React so it can be tested.
 
-export type StyleKind = "weight" | "italic" | "oblique" | "condense" | "xheight" | "glyph";
+export type StyleKind = "weight" | "italic" | "oblique" | "condense" | "xheight" | "glyph" | "smallcaps" | "subsuper";
 
 export interface StyleField {
   key: string;
@@ -23,6 +23,8 @@ export interface StyleSpec {
   command: string;
   note: string;
   apply: string;
+  /** Makes new glyphs from the chosen ones instead of changing them; listed apart in the menu. */
+  makes?: boolean;
   fields: StyleField[];
 }
 
@@ -126,6 +128,39 @@ export const STYLES: StyleSpec[] = [
       { key: "height", label: "Height", kind: "number", unit: "%", min: 10, max: 400, title: "Vertical counters and the space above and below" },
     ],
   },
+  {
+    kind: "smallcaps",
+    title: "Small capitals",
+    menu: "Small capitals…",
+    command: "style.smallCaps",
+    makes: true,
+    note: "Makes a.sc, b.sc and so on from the capitals, with the smcp and c2sc features. Existing small capitals are made again.",
+    apply: "Make small capitals",
+    fields: [
+      { key: "height", label: "Height", kind: "number", unit: "units", min: 10, max: 4000, optional: "automatic", title: "Left empty, about the x-height" },
+    ],
+  },
+  {
+    kind: "subsuper",
+    title: "Superscripts and subscripts",
+    menu: "Superscripts and subscripts…",
+    command: "style.subSuper",
+    makes: true,
+    note: "Makes a smaller copy of each glyph (n.sups, n.subs), moves it up or down and adds it to the feature. Existing copies are made again.",
+    apply: "Make copies",
+    fields: [
+      {
+        key: "kind", label: "Kind", kind: "choice", options: [
+          { value: "sups", label: "Superscript (sups)" },
+          { value: "subs", label: "Subscript (subs)" },
+          { value: "sinf", label: "Scientific inferior (sinf)" },
+        ],
+      },
+      { key: "size", label: "Size", kind: "number", unit: "%", min: 20, max: 100, optional: "from Font info", title: "Left empty, the OS/2 size in Font info" },
+      { key: "offset", label: "Move up", kind: "number", unit: "units", min: -4000, max: 4000, optional: "from Font info", title: "Negative moves down. Left empty, the OS/2 offset in Font info" },
+      { key: "stems", label: "Stems", kind: "number", unit: "%", min: 10, max: 200, optional: "automatic", title: "Stem thickness compared with the original; left empty, a little heavier than the size" },
+    ],
+  },
 ];
 
 export type StyleValues = Record<string, string | boolean>;
@@ -145,6 +180,10 @@ export function defaults(kind: StyleKind, xHeight: number): StyleValues {
       return { xHeight: String(Math.round(xHeight * 1.05)), updateFont: true };
     case "glyph":
       return { stemWidth: "100", stemHeight: "100", counters: "100", leftSideBearing: "", rightSideBearing: "", height: "100" };
+    case "smallcaps":
+      return { height: "" };
+    case "subsuper":
+      return { kind: "sups", size: "", offset: "", stems: "" };
   }
 }
 

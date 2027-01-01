@@ -8,7 +8,7 @@ test("every style dialog starts with values the engine accepts", () => {
   for (const s of STYLES) {
     const { params, problem } = toParams(s, defaults(s.kind, 500));
     assert.equal(problem, null, s.kind);
-    assert.ok(Object.keys(params).length > 0);
+    assert.ok(s.makes || Object.keys(params).length > 0, s.kind);
   }
 });
 
@@ -30,4 +30,10 @@ test("bad values are reported before anything is sent", () => {
   assert.match(toParams(spec("weight"), { amount: "0", counters: "auto", removeOverlap: true }).problem ?? "", /changes nothing/);
   assert.match(toParams(spec("italic"), { ...defaults("italic", 500), angle: "60" }).problem ?? "", /Slant: from 1 to 45/);
   assert.match(toParams(spec("glyph"), { ...defaults("glyph", 500), counters: "wide" }).problem ?? "", /Counters: write a number/);
+});
+
+test("sub/superscript fields left empty follow Font info", () => {
+  const { params, problem } = toParams(spec("subsuper"), { kind: "subs", size: "", offset: "-120", stems: "" });
+  assert.equal(problem, null);
+  assert.deepEqual(params, { kind: "subs", offset: -120 });
 });

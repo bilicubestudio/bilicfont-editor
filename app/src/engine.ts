@@ -282,9 +282,11 @@ export interface GlyphHints {
 
 /** What an Element → Style command did: the glyphs it changed and those FontForge could not change. */
 export interface StyleReport {
-  changed: number;
+  /** Glyphs changed in place; the commands that make new glyphs report `created` instead. */
+  changed?: number;
+  created?: string[];
   glyphs: string[];
-  skipped: string[];
+  skipped?: string[];
   history: History;
 }
 

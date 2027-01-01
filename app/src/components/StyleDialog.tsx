@@ -46,9 +46,15 @@ export default function StyleDialog() {
     const app = useApp.getState();
     app.setHistory(fontId, res.history);
     if (res.glyphs.length) app.bumpRevisions(fontId, res.glyphs);
-    if (res.skipped.length) {
-      const names = res.skipped.slice(0, 6).join(", ") + (res.skipped.length > 6 ? ` and ${res.skipped.length - 6} more` : "");
-      setNote(`Changed ${res.changed} glyph${res.changed === 1 ? "" : "s"}. FontForge could not change ${names}; they were left as they were.`);
+    const skipped = res.skipped ?? [];
+    const count = res.changed ?? res.glyphs.length;
+    const verb = res.created ? "Made" : "Changed";
+    if (skipped.length || (res.created && !res.glyphs.length)) {
+      const names = skipped.slice(0, 6).join(", ") + (skipped.length > 6 ? ` and ${skipped.length - 6} more` : "");
+      setNote(
+        `${verb} ${count} glyph${count === 1 ? "" : "s"}.` +
+          (skipped.length ? ` FontForge could not make ${names}; they were left out.` : " Nothing new was made from these glyphs."),
+      );
       return;
     }
     close();
@@ -109,7 +115,7 @@ export default function StyleDialog() {
             ),
           )}
         </div>
-        <p className={`dock-hint${problem ? " dialog-warning" : ""}`}>{problem ?? note ?? `Changes ${scope}. Undo reverts it in one step.`}</p>
+        <p className={`dock-hint${problem ? " dialog-warning" : ""}`}>{problem ?? note ?? `${spec?.makes ? "Makes copies of" : "Changes"} ${scope}. Undo reverts it in one step.`}</p>
         <div className="dialog-buttons">
           <button type="button" onClick={close}>{note ? "Close" : "Cancel"}</button>
           <button type="submit" className="default" disabled={!!problem}>{spec?.apply ?? "Apply"}</button>

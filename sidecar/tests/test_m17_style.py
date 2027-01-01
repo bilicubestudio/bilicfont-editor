@@ -134,3 +134,71 @@ def test_component_only_glyphs_are_skipped(session, font):
 def test_rejects_bad_values(session, font, cmd, args):
     with pytest.raises(EngineError):
         call(session, cmd, fontId=font, **args)
+
+
+# -- small capitals and sub/superscripts -------------------------------------------------------------------------
+
+def names_of(session, fid):
+    return {g["name"] for g in call(session, "font.glyphs", fontId=fid)["glyphs"]}
+
+
+def subs_of(session, fid, glyph):
+    font = session.get(fid).font
+    return [p for p in font[glyph].getPosSub("*") if p[1] == "Substitution"]
+
+
+def test_small_caps_makes_glyphs_and_features_and_undoes(session, font):
+    before_names = names_of(session, font)
+    r = call(session, "style.smallCaps", fontId=font, names=["H", "n", "o", "period"])
+    assert r["created"] == ["h.sc"]  # drawn from the capitals: n and o have none in this font
+    f = session.get(font).font
+    top = f["h.sc"].boundingBox()[3]
+    assert 300 < top < 700  # smaller than the capital
+    tags = {tag for lk in f.gsub_lookups for tag, _ in f.getLookupInfo(lk)[2]}
+    assert {"smcp", "c2sc"} <= tags
+    assert call(session, "font.history", fontId=font)["undoLabel"] == "Small capitals"
+    call(session, "font.undo", fontId=font)
+    assert names_of(session, font) == before_names
+    assert not f.gsub_lookups
+    assert subs_of(session, font, "H") == []
+    call(session, "font.redo", fontId=font)
+    assert "h.sc" in names_of(session, font)
+
+
+def test_small_caps_needs_letters(session, font):
+    with pytest.raises(EngineError):
+        call(session, "style.smallCaps", fontId=font, names=["period"])
+
+
+def test_superscript_is_smaller_raised_and_substituted(session, font):
+    f = session.get(font).font
+    f.os2_supysize, f.os2_supyoff = 650, 350
+    r = call(session, "style.subSuper", fontId=font, names=["n", "o"])
+    assert r["created"] == ["n.sups", "o.sups"]
+    x0, y0, x1, y1 = f["n.sups"].boundingBox()
+    assert 340 <= y0 <= 360 and y1 - y0 < 450  # raised by the OS/2 offset, smaller than 500
+    assert f["n.sups"].width < 500
+    assert subs_of(session, font, "n")[0][2] == "n.sups"
+    # Made again: replaced, not duplicated, and undo puts the first copies back.
+    first = f["n.sups"].boundingBox()
+    call(session, "style.subSuper", fontId=font, names=["n"], size=50, offset=400)
+    assert f["n.sups"].boundingBox() != first
+    call(session, "font.undo", fontId=font)
+    assert f["n.sups"].boundingBox() == first
+    assert subs_of(session, font, "n")[0][2] == "n.sups"
+    call(session, "font.undo", fontId=font)
+    assert "n.sups" not in f and subs_of(session, font, "n") == []
+    assert not f.gsub_lookups
+
+
+def test_subscript_moves_down(session, font):
+    call(session, "style.subSuper", fontId=font, names=["H"], kind="subs", size=60, offset=-140)
+    f = session.get(font).font
+    assert f["H.subs"].boundingBox()[1] == pytest.approx(-140, abs=2)
+    assert any(tag == "subs" for lk in f.gsub_lookups for tag, _ in f.getLookupInfo(lk)[2])
+
+
+@pytest.mark.parametrize("args", [{"kind": "ordn"}, {"size": 10}, {"stems": 0}])
+def test_subsuper_rejects_bad_values(session, font, args):
+    with pytest.raises(EngineError):
+        call(session, "style.subSuper", fontId=font, names=["n"], **args)
