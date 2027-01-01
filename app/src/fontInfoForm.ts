@@ -2,8 +2,8 @@
 // Kept free of React so it can be tested.
 import type { FontInfo, FontInfoChanges, SfntName } from "./engine";
 
-export type FieldKind = "text" | "longtext" | "int" | "float" | "optfloat" | "optstr" | "bool" | "choice";
-export type FieldKey = Exclude<keyof FontInfoChanges, "sfntNames" | "panose">;
+export type FieldKind = "text" | "longtext" | "int" | "float" | "optfloat" | "optint" | "optstr" | "bool" | "choice";
+export type FieldKey = Exclude<keyof FontInfoChanges, "sfntNames" | "panose" | "gasp" | "sizeFeature" | "styleSetNames" | "markClasses" | "os2Ranges">;
 
 export interface Field {
   key: FieldKey;
@@ -23,7 +23,7 @@ export interface Tab {
   note?: string;
   fields?: Field[];
   /** Tabs drawn by the dialog itself. */
-  special?: "panose" | "names";
+  special?: "panose" | "names" | "gasp" | "size" | "stylesets" | "marks" | "ranges" | "layers" | "lookups";
 }
 
 const WEIGHTS = [
@@ -66,6 +66,8 @@ export const TABS: Tab[] = [
       { key: "version", label: "Version", kind: "text", placeholder: "1.000" },
       { key: "sfntRevision", label: "Font revision", kind: "optfloat", placeholder: "automatic", title: "The head table revision; empty takes it from the version" },
       { key: "baseFilename", label: "File name", kind: "optstr", placeholder: "same as the PostScript name", title: "Base name for exported files" },
+      { key: "uniqueID", label: "PS unique ID", kind: "int", title: "The old PostScript UniqueID; 0 leaves it out. Modern fonts do without" },
+      { key: "xuid", label: "PS XUID", kind: "optstr", placeholder: "none", title: "The old PostScript extended unique ID, such as [1021 123]" },
       { key: "copyright", label: "Copyright", kind: "longtext" },
     ],
   },
@@ -134,6 +136,25 @@ export const TABS: Tab[] = [
   },
   { id: "panose", label: "PANOSE", special: "panose", note: "Ten numbers that classify the design, used by some apps to find a similar font. 0 means any." },
   { id: "names-table", label: "Name table", special: "names", note: "Entries written to the font's name table. An empty value leaves the entry out." },
+  { id: "ranges", label: "Unicode ranges", special: "ranges", note: "The scripts and code pages the OS/2 table says the font covers. Apps use them to pick fonts for a language." },
+  {
+    id: "gasp", label: "Grid fitting", special: "gasp",
+    note: "How TrueType fonts are drawn at each size on screen (the gasp table): each row covers the sizes up to its number of pixels per em.",
+  },
+  { id: "size", label: "Optical size", special: "size", note: "The size the design is made for (the OpenType size feature), and the range of sizes it suits best." },
+  { id: "stylesets", label: "Style set names", special: "stylesets", note: "Names apps show for the stylistic sets ss01 to ss20, in each language." },
+  { id: "marks", label: "Mark classes", special: "marks", note: "Named groups of mark glyphs, for lookups that skip or use only some marks. Glyph names are separated by spaces." },
+  { id: "lookups", label: "Lookups", special: "lookups", note: "The font's OpenType lookups. Removing one happens at once (Undo takes it back); edit them in the Features view." },
+  { id: "layers", label: "Layers", special: "layers", note: "Every glyph has these layers. Adding or removing one happens at once (Undo takes it back)." },
+  {
+    id: "woff", label: "WOFF",
+    note: "Version and metadata written into WOFF and WOFF2 files.",
+    fields: [
+      { key: "woffMajor", label: "Major version", kind: "optint", placeholder: "from the font version" },
+      { key: "woffMinor", label: "Minor version", kind: "optint", placeholder: "from the font version" },
+      { key: "woffMetadata", label: "Metadata (XML)", kind: "longtext", title: "WOFF extended metadata, as XML" },
+    ],
+  },
   { id: "comment", label: "Comment", fields: [{ key: "comment", label: "Comment", kind: "longtext", title: "A note kept in the font source; not exported" }] },
   { id: "fontlog", label: "FONTLOG", fields: [{ key: "fontlog", label: "FONTLOG", kind: "longtext", title: "The font's change log and credits, as used by open font projects" }] },
 ];
@@ -185,13 +206,13 @@ export function diffDraft(info: FontInfo, draft: Draft): { changes: FontInfoChan
       changes[f.key] = s.trim() === "" ? null : s;
     } else {
       const t = s.trim();
-      if (t === "" && f.kind === "optfloat") {
+      if (t === "" && (f.kind === "optfloat" || f.kind === "optint")) {
         changes[f.key] = null;
         continue;
       }
       const n = Number(t);
       if (t === "" || !Number.isFinite(n)) return { changes, problem: `${labelOf(f.key)}: write a number.` };
-      if ((f.kind === "int" || f.kind === "choice") && !Number.isInteger(n))
+      if ((f.kind === "int" || f.kind === "optint" || f.kind === "choice") && !Number.isInteger(n))
         return { changes, problem: `${labelOf(f.key)}: write a whole number.` };
       changes[f.key] = n;
     }

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from . import fontinfo_extra as extra
+from .metrics_keys import read_data, write_data
 from .registry import EngineError, Param, command
 from .session import HistoryEntry, Session
 
@@ -24,6 +26,13 @@ FIELDS: dict[str, tuple[str, str]] = {
     "sfntRevision": ("sfntRevision", "optfloat"),
     "copyright": ("copyright", "str"),
     "baseFilename": ("default_base_filename", "optstr"),
+    # PostScript unique IDs (old Type 1 ones; most fonts leave them empty)
+    "uniqueID": ("uniqueid", "uid"),
+    "xuid": ("xuid", "optstr"),
+    # WOFF
+    "woffMajor": ("woffMajor", "optint"),
+    "woffMinor": ("woffMinor", "optint"),
+    "woffMetadata": ("woffMetadata", "optstr"),
     # General
     "unitsPerEm": ("em", "em"),
     "ascent": ("ascent", "uint"),
@@ -120,7 +129,17 @@ def font_info_data(font) -> dict[str, Any]:
     data["nameIds"] = NAME_IDS
     data["derivedNameIds"] = DERIVED_NAME_IDS
     data["languages"] = LANGUAGES
+    data.update(extra.extra_info(font))
+    data["layers"] = layer_list(font)
     return data
+
+
+def layer_list(font) -> list[dict[str, Any]]:
+    """The font's layers. FontForge's layer info objects corrupt the font when released (headless 20251009), so
+    whether a layer is a background one comes from what BilicFont recorded when it added it (Back always is)."""
+    kinds = read_data(font).get("layerKinds") or {}
+    return [{"name": n, "background": n == "Back" or bool(kinds.get(n)), "builtIn": n in ("Fore", "Back")}
+            for n in font.layers]
 
 
 def _invalid(message: str) -> EngineError:
@@ -147,6 +166,12 @@ def _coerce(key: str, value: Any) -> Any:
         if not isinstance(value, str):
             raise _invalid(f"{key} must be text")
         return value
+    if kind == "optint":
+        if value in (None, ""):
+            return None
+        if not is_num or value != int(value) or not 0 <= value <= 65535:
+            raise _invalid(f"{key} must be a whole number from 0 to 65535, or empty")
+        return int(value)
     if kind == "optfloat":
         if value in (None, ""):
             return None
@@ -179,7 +204,7 @@ def _coerce(key: str, value: Any) -> Any:
     value = int(value)
     limits = {
         "int": (-32768, 32767), "uint": (0, 32767), "uint16": (0, 65535), "em": (16, 16384),
-        "os2version": (0, 5), "weightclass": (1, 1000), "widthclass": (1, 9),
+        "os2version": (0, 5), "weightclass": (1, 1000), "widthclass": (1, 9), "uid": (0, 16777215),
     }
     low, high = limits[kind]
     if not low <= value <= high:
@@ -234,26 +259,31 @@ def font_info_get(session: Session, fontId: str) -> dict[str, Any]:
 def font_info_set(session: Session, fontId: str, changes: dict) -> dict[str, Any]:
     entry = session.get(fontId)
     font = entry.font
-    unknown = [k for k in changes if k not in FIELDS and k != "sfntNames"]
+    unknown = [k for k in changes if k not in FIELDS and k != "sfntNames" and k not in extra.EXTRA_KEYS]
     if unknown:
         raise _invalid(f"unknown Font Info field(s): {', '.join(sorted(unknown))}")
-    values = {key: _coerce(key, value) for key, value in changes.items() if key != "sfntNames"}
+    values = {key: _coerce(key, value) for key, value in changes.items() if key in FIELDS}
+    extras = {key: extra.coerce(font, key, value) for key, value in changes.items() if key in extra.EXTRA_KEYS}
     names = _names_tuple(font, changes["sfntNames"]) if "sfntNames" in changes else None
 
     # Only what actually changes goes into the undo step.
     values = {k: v for k, v in values.items() if getattr(font, FIELDS[k][0]) != v}
+    extras = {k: v for k, v in extras.items() if extra.current(font, k) != v}
     if names is not None and names == font.sfnt_names:
         names = None
-    if not values and names is None:
+    if not values and not extras and names is None:
         return {**font_info_data(font), "history": entry.history()}
 
     order = (["unitsPerEm"] if "unitsPerEm" in values else []) + [
         k for k in values if k != "unitsPerEm" and k not in PS_NAME_KEYS] + [k for k in PS_NAME_KEYS if k in values]
     before = {k: getattr(font, FIELDS[k][0]) for k in values}
+    before_extras = {k: extra.current(font, k) for k in extras}
     before_names = font.sfnt_names
 
-    def apply(vals: dict[str, Any], table: tuple | None) -> Callable[[], None]:
+    def apply(vals: dict[str, Any], table: tuple | None, more: dict[str, Any]) -> Callable[[], None]:
         def run() -> None:
+            for key, value in more.items():
+                extra.write(font, key, value)
             for key in order:
                 if key == "unitsPerEm" and key in vals:
                     font.em = vals[key]  # FontForge scales outlines, widths and metrics
@@ -264,10 +294,118 @@ def font_info_set(session: Session, fontId: str, changes: dict) -> dict[str, Any
                     setattr(font, FIELDS[key][0], vals[key])
         return run
 
-    apply(values, names)()
-    entry.record(HistoryEntry("Change font info", [], apply(before, before_names if names is not None else None),
-                              apply(values, names), reload="unitsPerEm" in values))
+    apply(values, names, extras)()
+    entry.record(HistoryEntry("Change font info", [],
+                              apply(before, before_names if names is not None else None, before_extras),
+                              apply(values, names, extras), reload="unitsPerEm" in values))
     entry.dirty = True
-    fields = [FIELDS[k][0] for k in values] + (["sfnt_names"] if names is not None else [])
+    fields = [FIELDS[k][0] for k in values] + (["sfnt_names"] if names is not None else []) + list(extras)
     session.emit("font.changed", fontId=entry.id, dirty=True, fields=fields, reload="unitsPerEm" in values)
     return {**font_info_data(font), "history": entry.history()}
+
+
+# -- Font Info → Layers and Lookups (M17.8): these change the font's structure, one undo step each ---------------
+
+def _layer_kinds(font, name: str, background: bool | None) -> None:
+    data = read_data(font)
+    kinds = {k: v for k, v in (data.get("layerKinds") or {}).items() if k in font.layers and k != name}
+    if background is not None:
+        kinds[name] = bool(background)
+    data["layerKinds"] = {k: v for k, v in kinds.items() if v} or None
+    write_data(font, data)
+
+
+def _changed(session: Session, entry, fields: list[str]) -> None:
+    entry.dirty = True
+    session.emit("font.changed", fontId=entry.id, dirty=True, fields=fields, reload=True)
+
+
+@command(
+    "font.addLayer", "Add a layer to every glyph (Font Info → Layers): a foreground layer that exports like Fore "
+    "does not, a background one for sketches and references. One undo step",
+    mutates=True,
+    fontId=Param(str), name=Param(str), background=Param(bool, False, "a background layer (default false)"),
+)
+def font_add_layer(session: Session, fontId: str, name: str, background: bool = False) -> dict[str, Any]:
+    entry = session.get(fontId)
+    font = entry.font
+    name = name.strip() if isinstance(name, str) else ""
+    if not name or len(name) > 63:
+        raise _invalid("a layer needs a name of 1 to 63 characters")
+    if name in font.layers:
+        raise EngineError(f"there is already a layer named '{name}'", "layer_exists", {"layer": name})
+
+    def add() -> None:
+        font.layers.add(name, bool(font.is_quadratic), bool(background))
+        _layer_kinds(font, name, background)
+
+    def remove() -> None:
+        del font.layers[name]
+        _layer_kinds(font, name, None)
+
+    add()
+    entry.record(HistoryEntry(f"Add layer {name}", [], remove, add, reload=True))
+    _changed(session, entry, ["layers"])
+    return {"layers": layer_list(font), "history": entry.history()}
+
+
+@command(
+    "font.removeLayer", "Remove a layer and what every glyph has in it (not Fore or Back). One undo step, which "
+    "puts the outlines back",
+    mutates=True,
+    fontId=Param(str), name=Param(str),
+)
+def font_remove_layer(session: Session, fontId: str, name: str) -> dict[str, Any]:
+    entry = session.get(fontId)
+    font = entry.font
+    if name in ("Fore", "Back"):
+        raise _invalid("Fore and Back are always there")
+    if name not in font.layers:
+        raise EngineError(f"layer '{name}' does not exist", "unknown_layer", {"layers": list(font.layers)})
+    background = next(l["background"] for l in layer_list(font) if l["name"] == name)
+    # Each glyph's own copy of the layer (not font.layers[...], which is unsafe); only glyphs with something in it.
+    kept = {g.glyphname: g.layers[name] for g in font.glyphs() if len(g.layers[name])}
+
+    def remove() -> None:
+        del font.layers[name]
+        _layer_kinds(font, name, None)
+
+    def restore() -> None:
+        font.layers.add(name, bool(font.is_quadratic), background)
+        _layer_kinds(font, name, background)
+        for glyph, layer in kept.items():
+            if glyph in font:
+                font[glyph].layers[name] = layer
+
+    remove()
+    entry.record(HistoryEntry(f"Remove layer {name}", list(kept), restore, remove, reload=True))
+    _changed(session, entry, ["layers"])
+    return {"layers": layer_list(font), "glyphs": len(kept), "history": entry.history()}
+
+
+@command(
+    "font.removeLookups", "Remove GSUB/GPOS lookups by name (Font Info → Lookups; see font.features for the names). "
+    "One undo step",
+    mutates=True,
+    fontId=Param(str), names=Param(list, True, "lookup names"),
+)
+def font_remove_lookups(session: Session, fontId: str, names: list) -> dict[str, Any]:
+    from .quality_commands import _lookups, _replace_features, feature_code
+
+    entry = session.get(fontId)
+    font = entry.font
+    have = set(font.gsub_lookups) | set(font.gpos_lookups)
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+        raise _invalid("names: give a list of lookup names")
+    missing = [n for n in names if n not in have]
+    if missing:
+        raise EngineError(f"no lookup named '{missing[0]}'", "unknown_lookup", {"lookup": missing[0]})
+    before = feature_code(font)
+    for n in dict.fromkeys(names):
+        font.removeLookup(n)
+    after = feature_code(font)
+    entry.record(HistoryEntry(f"Remove {len(names)} lookups" if len(names) > 1 else f"Remove lookup {names[0]}", [],
+                              lambda: _replace_features(font, before), lambda: _replace_features(font, after)))
+    entry.dirty = True
+    session.emit("font.changed", fontId=entry.id, dirty=True, fields=["features"])
+    return {"lookups": _lookups(font), "history": entry.history()}

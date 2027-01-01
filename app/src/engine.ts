@@ -342,11 +342,30 @@ export interface FontInfo {
   panose: number[];
   comment: string; fontlog: string;
   sfntNames: SfntName[];
+  // Stage 2 (M17.8)
+  uniqueID: number; xuid: string | null;
+  woffMajor: number | null; woffMinor: number | null; woffMetadata: string | null;
+  gasp: { version: number; ranges: GaspRange[] };
+  sizeFeature: SizeFeature | null;
+  styleSetNames: StyleSetName[];
+  markClasses: MarkClass[];
+  /** null: worked out from the font's characters when it is exported. */
+  os2Ranges: Os2Ranges | null;
   /** Read only. */
   created: string | null; isQuadratic: boolean; nameIds: string[]; derivedNameIds: string[]; languages: string[];
+  autoOs2Ranges: Os2Ranges; unicodeRangeNames: string[]; codePageNames: Record<string, string>;
+  gaspFlags: string[]; styleSetTags: string[]; layers: FontLayer[];
 }
 export interface SfntName { language: string; id: string; value: string }
-export type FontInfoChanges = Partial<Omit<FontInfo, "created" | "isQuadratic" | "nameIds" | "derivedNameIds" | "languages">>;
+export interface GaspRange { ppem: number; flags: string[] }
+export interface SizeFeature { designSize: number; low: number; high: number; styleId: number; names: { language: string; value: string }[] }
+export interface StyleSetName { language: string; tag: string; value: string }
+export interface MarkClass { name: string; glyphs: string[] }
+/** Bit numbers: Unicode ranges 0–127, code pages 0–63. */
+export interface Os2Ranges { unicode: number[]; codePages: number[] }
+export interface FontLayer { name: string; background: boolean; builtIn: boolean }
+export type FontInfoChanges = Partial<Omit<FontInfo, "created" | "isQuadratic" | "nameIds" | "derivedNameIds" | "languages"
+  | "autoOs2Ranges" | "unicodeRangeNames" | "codePageNames" | "gaspFlags" | "styleSetTags" | "layers">>;
 
 export interface PrivateDict {
   BlueValues: number[];
@@ -850,6 +869,13 @@ export const engine = {
     call<{ left: string; right: string; value: number; history: History }>("kerning.set", { fontId, left, right, value }),
   preview: (fontId: string, text: string, kerning = true) => call<Preview>("font.preview", { fontId, text, kerning }),
   features: (fontId: string) => call<{ lookups: Lookup[] }>("font.features", { fontId }),
+  /** Font Info → Lookups: remove lookups; one undo step. */
+  removeLookups: (fontId: string, names: string[]) => call<{ lookups: Lookup[]; history: History }>("font.removeLookups", { fontId, names }),
+  /** Font Info → Layers. */
+  addLayer: (fontId: string, name: string, background: boolean) =>
+    call<{ layers: FontLayer[]; history: History }>("font.addLayer", { fontId, name, background }),
+  removeLayer: (fontId: string, name: string) =>
+    call<{ layers: FontLayer[]; glyphs: number; history: History }>("font.removeLayer", { fontId, name }),
   featureCode: (fontId: string) => call<{ code: string }>("font.featureCode", { fontId }),
   setFeatureCode: (fontId: string, code: string, mode: "replace" | "merge" = "replace") =>
     call<{ lookups: Lookup[]; history: History }>("font.setFeatureCode", { fontId, code, mode }),

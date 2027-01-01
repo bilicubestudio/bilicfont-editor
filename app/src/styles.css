@@ -1362,6 +1362,25 @@ button.layer-swatch:disabled { cursor: default; opacity: 1; }
 .font-info-dialog select { font: inherit; color: inherit; height: 24px; padding: 0 4px; background: var(--canvas); border: 1px solid var(--rule); border-radius: 2px; }
 .font-info-dialog select:focus-visible, .font-info-dialog textarea:focus-visible { outline: 2px solid var(--select); outline-offset: -1px; }
 .fi-input > input.short { flex: 0 0 96px; }
+/* Font Info stage 2: the list tabs share the name table's rows, each with its own columns. */
+.fi-nt-head.fi-gasp-row, .fi-nt-row.fi-gasp-row { grid-template-columns: 96px repeat(4, minmax(0, 1fr)) 22px; }
+.fi-nt-row.fi-gasp-row input[type="checkbox"] { justify-self: center; margin: 0; accent-color: var(--select); }
+.fi-nt-head.fi-gasp-row span:not(:first-child) { text-align: center; }
+.fi-nt-row.fi-gasp-row input.num { text-align: right; }
+.fi-nt-head.fi-lang-row, .fi-nt-row.fi-lang-row { grid-template-columns: 150px minmax(0, 1fr) 22px; }
+.fi-nt-head.fi-ss-row, .fi-nt-row.fi-ss-row { grid-template-columns: 150px 72px minmax(0, 1fr) 22px; }
+.fi-nt-head.fi-mark-row, .fi-nt-row.fi-mark-row { grid-template-columns: 130px minmax(0, 1fr) 22px; }
+.fi-nt-head.fi-layer-row, .fi-nt-row.fi-layer-row { grid-template-columns: minmax(0, 1fr) 110px 22px; min-height: 24px; }
+.fi-nt-head.fi-lookup-row, .fi-nt-row.fi-lookup-row { grid-template-columns: 48px minmax(0, 1fr) 120px 22px; min-height: 24px; }
+.fi-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-nt-foot > input { height: 24px; width: 160px; }
+.fi-size-names { margin-top: 8px; }
+.fi-ranges { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.fi-radio { display: flex; gap: 18px; }
+.fi-ranges h3 { margin: 6px 0 0; font-size: 11px; font-weight: 600; color: var(--muted); }
+.fi-bits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 20px; flex: 0 0 auto; gap: 0 12px; max-height: 150px; overflow-y: auto; padding: 4px 6px; border: 1px solid var(--hair); border-radius: 2px; }
+.fi-bits label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fi-bits label:not(.on) { color: var(--muted); }
 .fi-nt-foot button { flex: none; white-space: nowrap; }
 /* Element → Style (M17.1): one dialog per style change, label and value rows like Font info. */
 .dialog.style-dialog { width: 440px; }

@@ -10,6 +10,7 @@ from .. import __version__, bfp
 from ..model import font_to_dict, glyph_summary, is_skeleton
 from ..nesting import ring_inside
 from .color_export import COLOR_FORMATS, COLR_VERSIONS, add_color_tables
+from .fontinfo_extra import apply_os2_ranges
 from .registry import REGISTRY, EngineError, Param, command
 from .session import HistoryEntry, OpenFont, Session
 
@@ -257,6 +258,9 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
             color = add_color_tables(font, path, colorFormat, svgGlyphs)
         except ImportError as exc:
             raise EngineError("colour export needs fontTools", "missing_dependency", {"path": path}) from exc
+    # Custom OS/2 Unicode ranges and code pages (Font Info): FontForge always works its own out, so they go in now.
+    if ext in (".otf", ".ttf", ".woff", ".woff2"):
+        apply_os2_ranges(font, path)
     session.emit("font.exported", fontId=entry.id, path=path)
     return {
         "fontId": entry.id, "path": path, "format": ext[1:],

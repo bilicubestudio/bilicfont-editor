@@ -1,16 +1,28 @@
 // Element → Font info: the font's names, metrics, OS/2 values, name table, comment and FONTLOG in one tabbed dialog,
-// saved as one undo step (M17.7).
-import { useEffect, useRef, useState } from "react";
+// saved as one undo step (M17.7); grid fitting, optical size, style sets, mark classes, Unicode ranges, WOFF, layers
+// and lookups (M17.8).
+import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { engine, type FontInfo, type SfntName } from "../engine";
 import { choicesFor, diffDraft, PANOSE_LABELS, TABS, toDraft, type Draft, type Field } from "../fontInfoForm";
+import { diffExtra, toExtraDraft, type ExtraDraft } from "../fontInfoExtra";
 import { useApp } from "../store";
+import { GaspTab, LayersTab, LookupsTab, MarkClassTab, RangesTab, SizeTab, StyleSetTab } from "./FontInfoExtraTabs";
 
 export const useFontInfoDialog = create<{ open: boolean; tab: string; show: (open: boolean, tab?: string) => void }>((set) => ({
   open: false,
   tab: "names",
   show: (open, tab) => set((s) => ({ open, tab: tab ?? s.tab })),
 }));
+
+function extraTab(kind: string, props: { info: FontInfo; draft: ExtraDraft; set: (d: ExtraDraft) => void }) {
+  if (kind === "gasp") return <GaspTab {...props} />;
+  if (kind === "size") return <SizeTab {...props} />;
+  if (kind === "stylesets") return <StyleSetTab {...props} />;
+  if (kind === "marks") return <MarkClassTab {...props} />;
+  if (kind === "ranges") return <RangesTab {...props} />;
+  return null;
+}
 
 export default function FontInfoDialog() {
   const open = useFontInfoDialog((s) => s.open);
@@ -22,7 +34,10 @@ export default function FontInfoDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const [info, setInfo] = useState<FontInfo | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [extra, setExtra] = useState<ExtraDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const grid = useApp((s) => (s.activeId ? s.docs[s.activeId]?.grid : undefined));
+  const glyphNames = useMemo(() => new Set((grid?.glyphs ?? []).map((g) => g.name)), [grid]);
 
   useEffect(() => {
     const d = ref.current;
@@ -31,11 +46,13 @@ export default function FontInfoDialog() {
       setError(null);
       setInfo(null);
       setDraft(null);
+      setExtra(null);
       engine
         .fullFontInfo(fontId)
         .then((r) => {
           setInfo(r);
           setDraft(toDraft(r));
+          setExtra(toExtraDraft(r));
         })
         .catch((e) => setError(String((e as Error).message ?? e)));
       d.showModal();
@@ -44,7 +61,10 @@ export default function FontInfoDialog() {
   }, [open, fontId]);
 
   const close = () => show(false);
-  const { changes, problem } = info && draft ? diffDraft(info, draft) : { changes: {}, problem: null };
+  const main = info && draft ? diffDraft(info, draft) : { changes: {}, problem: null };
+  const more = info && extra ? diffExtra(info, extra, glyphNames) : { changes: {}, problem: null };
+  const changes = { ...main.changes, ...more.changes };
+  const problem = main.problem ?? more.problem;
   const dirty = Object.keys(changes).length > 0;
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
 
@@ -196,7 +216,12 @@ export default function FontInfoDialog() {
           </nav>
           <section className={`fi-page fi-${current.id}`}>
             {current.note && <p className="hint">{current.note}</p>}
-            {current.special === "panose" ? panose() : current.special === "names" ? names() : <div className="fi-grid">{current.fields!.map(field)}</div>}
+            {current.special === "panose" ? panose()
+              : current.special === "names" ? names()
+              : current.special === "layers" ? (info && fontId ? <LayersTab fontId={fontId} layers={info.layers} onLayers={(layers) => setInfo({ ...info, layers })} /> : null)
+              : current.special === "lookups" ? (fontId ? <LookupsTab fontId={fontId} /> : null)
+              : current.special ? (info && extra ? extraTab(current.special, { info, draft: extra, set: setExtra }) : null)
+              : <div className="fi-grid">{current.fields!.map(field)}</div>}
             {current.id === "general" && info?.created && (
               <div className="fi-row fi-readonly">
                 <span>Created</span>

@@ -270,9 +270,11 @@ export default function GlyphEditor({ doc, glyphName }: { doc: OpenDoc; glyphNam
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, contours, fontId, glyphName, layer]);
+  // Read again after any change to the font, so a layer added in Font Info shows up here.
+  const fontChanges = useApp((s) => s.docs[fontId]?.changes ?? 0);
   useEffect(() => {
     engine.layers(fontId).then(setLayers).catch(() => setLayers([]));
-  }, [fontId]);
+  }, [fontId, fontChanges]);
   useEffect(() => {
     load(false);
   }, [load]);
