@@ -1571,20 +1571,40 @@ export function ringInside(inner: Pt[], outer: Pt[]): boolean {
 }
 
 /**
- * The contours to fill, each turned the way its nesting asks: a shape that lies wholly inside an odd number of others
- * is a counter (a hole), every other shape fills. Filled nonzero, overlapping shapes then both stay filled whichever
- * way they were drawn, as after Correct Direction; only the editor's view changes, not the contours.
+ * The contours to fill, turned so they fill as in Illustrator (the engine's nesting.object_flips does the same on
+ * export and in Pathfinder). Every shape that lies wholly inside no other is a filled object, whichever way it was
+ * drawn; shapes that only overlap are two objects and both fill. A contour inside others belongs to the outermost of
+ * them and keeps its way relative to it: drawn the other way it is a hole (the counter of an O), the same way it stays
+ * filled (a shape laid over another, a crossbar over an A). Filled nonzero; only the editor's view changes.
  */
 export function fillOriented(contours: Contour[]): Contour[] {
   const area = (r: Pt[]) => r.reduce((a, p, i) => a + p.x * r[(i + 1) % r.length].y - r[(i + 1) % r.length].x * p.y, 0) / 2;
   const rings = contours.map((c) => flattenOutline(c, 8));
+  const ok = (r: Pt[]) => r.length >= 3;
+  const inside = rings.map((r, i) => (ok(r) ? rings.flatMap((o, j) => (j !== i && ok(o) && ringInside(r, o) ? [j] : [])) : []));
   return contours.map((c, ci) => {
-    const ring = rings[ci];
-    if (ring.length < 3) return c;
-    const depth = rings.filter((o, oi) => oi !== ci && ringInside(ring, o)).length;
-    const want = depth % 2 === 0 ? 1 : -1;
-    return Math.sign(area(ring)) === want ? c : reverseContour(c);
+    if (!ok(rings[ci])) return c;
+    const holders = inside[ci];
+    let root = ci;
+    if (holders.length) {
+      const roots = holders.filter((j) => !inside[j].length);
+      root = (roots.length ? roots : holders).reduce((a, b) => (Math.abs(area(rings[b])) > Math.abs(area(rings[a])) ? b : a));
+    }
+    // clockwise (negative area with y up) is how an object runs; a root drawn the other way turns with all inside it
+    return area(rings[root]) > 0 ? reverseContour(c) : c;
   });
+}
+
+/**
+ * A closed contour turned clockwise (y up), the way every new shape is drawn: laid over another shape it adds to it,
+ * as in Illustrator, instead of cutting a hole. Open paths come back as they are.
+ */
+export function clockwiseContour(c: Contour): Contour {
+  if (!c.closed) return c;
+  const r = flattenOutline(c, 8);
+  if (r.length < 3) return c;
+  const a = r.reduce((s, p, i) => s + p.x * r[(i + 1) % r.length].y - r[(i + 1) % r.length].x * p.y, 0);
+  return a > 0 ? reverseContour(c) : c;
 }
 
 /**

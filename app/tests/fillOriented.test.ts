@@ -20,8 +20,18 @@ test("overlapping shapes drawn opposite ways both fill", () => {
   assert.equal(sign(a), sign(b));
 });
 
-test("a shape wholly inside another is a counter, one inside that fills again", () => {
-  const [o, hole, dot] = fillOriented([box(0, 0, 300, 300), box(50, 50, 250, 250), box(100, 100, 200, 200)]);
+test("a shape inside another keeps its way relative to it: the other way a hole, the same way filled", () => {
+  // As in Illustrator: the counter of an O is drawn the other way; a shape laid over another the same way adds to it.
+  const [o, hole, dot] = fillOriented([box(0, 0, 300, 300), reverseContour(box(50, 50, 250, 250)), box(100, 100, 200, 200)]);
   assert.notEqual(sign(o), sign(hole));
   assert.equal(sign(o), sign(dot));
+  const [a, over] = fillOriented([box(0, 0, 300, 300), box(50, 50, 250, 250)]);
+  assert.equal(sign(a), sign(over));
+});
+
+test("an object drawn counter-clockwise turns with everything inside it", () => {
+  // A whole O drawn the other way round still fills with its counter open.
+  const [o, hole] = fillOriented([reverseContour(box(0, 0, 300, 300)), box(50, 50, 250, 250)]);
+  assert.equal(sign(o), -1); // clockwise, y up
+  assert.notEqual(sign(o), sign(hole));
 });

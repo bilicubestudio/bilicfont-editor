@@ -79,8 +79,8 @@ def test_export_corrects_direction_and_leaves_the_font_as_drawn(session, tmp_pat
 def test_export_keeps_a_counter_a_counter(session, tmp_path):
     fid = call(session, "font.new")["id"]
     call(session, "font.addGlyphs", fontId=fid, unicodes=[79])
-    hole = [{"x": 100, "y": 100, "type": "line"}, {"x": 100, "y": 200, "type": "line"},
-            {"x": 200, "y": 200, "type": "line"}, {"x": 200, "y": 100, "type": "line"}]  # drawn the same way as SQUARE
+    hole = [{"x": 100, "y": 100, "type": "line"}, {"x": 200, "y": 100, "type": "line"},
+            {"x": 200, "y": 200, "type": "line"}, {"x": 100, "y": 200, "type": "line"}]  # drawn the other way to SQUARE
     call(session, "glyph.setOutline", fontId=fid, name="O", contours=[
         {"closed": True, "points": SQUARE}, {"closed": True, "points": hole}])
     out = str(tmp_path / "o.otf")

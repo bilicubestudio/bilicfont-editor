@@ -9,7 +9,7 @@ from typing import Any
 
 from .. import __version__, bfp, jstf
 from ..model import font_to_dict, glyph_summary, is_skeleton, save_copy
-from ..nesting import ring_inside
+from ..nesting import object_flips
 from . import export_options
 from .color_export import COLOR_FORMATS, COLR_VERSIONS, add_color_tables
 from .fontinfo_extra import apply_os2_ranges
@@ -312,20 +312,18 @@ def font_export(session: Session, fontId: str, path: str, autohint: bool = False
 
 
 def _orient_by_nesting(ff, layer):
-    """A copy of the layer with each closed contour turned the way its nesting asks: one wholly inside an odd number of
-    others is a counter (counter-clockwise), every other one an outline (clockwise, PostScript's way). Unlike
-    FontForge's correctDirection, shapes that only overlap are both outlines, so the overlap stays filled."""
+    """A copy of the layer with each object clockwise and its fill as the editor shows it (nesting.object_flips): a
+    shape inside no other fills, the contours inside it keep their way relative to it. Unlike FontForge's
+    correctDirection, shapes that only overlap, or one laid over another the same way, stay filled."""
     polys = [[(p.x, p.y) for p in c] if c.closed and len(c) >= 3 else None for c in layer]
+    flips = object_flips(polys, [bool(c.isClockwise()) if polys[i] else True for i, c in enumerate(layer)])
 
     out = ff.layer()
     out.is_quadratic = layer.is_quadratic
     for ci, c in enumerate(layer):
         c = c.dup()
-        poly = polys[ci]
-        if poly:
-            depth = sum(1 for oi, o in enumerate(polys) if oi != ci and o and ring_inside(poly, o))
-            if c.isClockwise() != (depth % 2 == 0):
-                c.reverseDirection()
+        if flips[ci]:
+            c.reverseDirection()
         out += c
     return out
 

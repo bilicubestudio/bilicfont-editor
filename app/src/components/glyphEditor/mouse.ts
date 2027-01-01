@@ -7,7 +7,7 @@ import { dragTunni, type Cubic } from "../../editor/curves";
 import { constrainMove, type PointSnap } from "../../editor/snap";
 import { continueStroke, fitPencil } from "../../editor/pencil";
 import {
-  addAnchor, anchorOf, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
+  addAnchor, anchorOf, clockwiseContour, clone, constrain45, contourKeys, dragHandle, duplicateContours, ellipseContour, isOn, key, makeSmooth,
   bendSegment, moveSelection, nearestOnContour, segmentPoints, penAdd, penClose, penCloseDrag, penCorner, penDrag, pullHandles, rectangleContour, reducePoints, withCounters,
   removeAnchorKeepShape, retractHandles, selectedContours, shapeBox, transformSelection, type PenState, type PointKey,
   IDENTITY, moveOffset, repeatTransform, scissorsAt, type RepeatTransform,
@@ -742,7 +742,8 @@ const onMouseUp = (e: React.MouseEvent) => {
       // Starting or ending on an end of an open path carries that path on instead of drawing a new one.
       const joined = continueStroke(contours, drawn, HIT / view.scale);
       const plain = !useEditorBus.getState().strokeMode && !drawn.closed;
-      const next = joined ? joined.contours : [...contours, plain ? { ...drawn, stroke: false } : drawn];
+      const shape = drawn.closed ? clockwiseContour(drawn) : drawn; // a new closed shape adds, as in Illustrator
+      const next = joined ? joined.contours : [...contours, plain ? { ...shape, stroke: false } : shape];
       setSel(contourKeys(next, [joined ? joined.index : contours.length]));
       commit(next, joined ? "Continue path with pencil" : "Draw with pencil");
     }
@@ -754,9 +755,10 @@ const onMouseUp = (e: React.MouseEvent) => {
     runCut(drag.points);
   } else if (drag.kind === "penClose") {
     // In Stroke mode the closed path is a stroke skeleton.
-    const closedNow = useEditorBus.getState().strokeMode
-      ? contours.map((c, ci) => (ci === drag.ci && c.closed ? { ...c, stroke: true } : c))
-      : contours;
+    // Closed, it runs clockwise like every new shape, so laid over another shape it adds to it, as in Illustrator.
+    const closedNow = contours.map((c, ci) =>
+      ci === drag.ci && c.closed ? (useEditorBus.getState().strokeMode ? { ...clockwiseContour(c), stroke: true } : clockwiseContour(c)) : c,
+    );
     commit(closedNow, "Close contour");
   } else if (drag.kind === "strokeWidth") {
     if (drag.moved) commit(contours, "Width");

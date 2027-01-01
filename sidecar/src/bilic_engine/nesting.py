@@ -1,4 +1,6 @@
-"""Whether one closed outline lies wholly inside another, for turning contours by nesting on export."""
+"""Whether one closed outline lies wholly inside another, and which contours to turn so each shape fills as in
+Illustrator: every shape that lies inside no other is a filled object, and the contours inside it keep the way they
+were drawn relative to it (the other way is a hole, the same way stays filled)."""
 
 from __future__ import annotations
 
@@ -22,6 +24,36 @@ def _cross(a: Pt, b: Pt, c: Pt, d: Pt) -> bool:
     def side(p: Pt, q: Pt, r: Pt) -> float:
         return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
     return side(c, d, a) * side(c, d, b) < 0 and side(a, b, c) * side(a, b, d) < 0
+
+
+def _area(poly: list[Pt]) -> float:
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1])) / 2
+
+
+def object_flips(polys: list[list[Pt] | None], clockwise: list[bool]) -> list[bool]:
+    """Which contours to reverse so every object runs clockwise and its fill stays as drawn.
+
+    An object is a contour that lies wholly inside no other (shapes that only overlap are two objects, as in
+    Illustrator): it always fills, so one drawn counter-clockwise is turned. A contour inside others belongs to the
+    outermost of them and is turned with it, so its direction relative to that object is kept: drawn the other way it
+    is a hole (the counter of an O), drawn the same way it stays filled (a shape laid over another, or a crossbar).
+    `polys` are the contours as polygons (None for an open or empty one, which is never turned)."""
+    n = len(polys)
+    inside = [[j for j in range(n) if j != i and polys[i] and polys[j] and ring_inside(polys[i], polys[j])]
+              for i in range(n)]
+    flips = []
+    for i in range(n):
+        if not polys[i]:
+            flips.append(False)
+            continue
+        holders = inside[i]
+        if not holders:
+            root = i
+        else:
+            roots = [j for j in holders if not inside[j]] or holders
+            root = max(roots, key=lambda j: abs(_area(polys[j])))
+        flips.append(not clockwise[root])
+    return flips
 
 
 def ring_inside(inner: list[Pt], outer: list[Pt]) -> bool:

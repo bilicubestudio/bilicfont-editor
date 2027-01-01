@@ -16,15 +16,15 @@ test("a bar with its corners in the legs of an A is not inside the A", () => {
 
 test("the bar over an A fills like the A, whichever way both were drawn", () => {
   const [a, b] = fillOriented([legs, bar]);
-  assert.ok(area(a) > 0 && area(b) > 0);
+  assert.ok(Math.sign(area(a)) === Math.sign(area(b)));
 });
 
-test("a shape wholly inside another is still its counter", () => {
+test("a shape wholly inside another, drawn the other way, is its counter", () => {
   const outer = poly([[0, 0], [100, 0], [100, 100], [0, 100]]);
-  const inner = poly([[30, 30], [70, 30], [70, 70], [30, 70]]);
+  const inner = poly([[30, 30], [30, 70], [70, 70], [70, 30]]);
   assert.equal(ringInside(inner.points, outer.points), true);
   const [o, i] = fillOriented([outer, inner]);
-  assert.ok(area(o) > 0 && area(i) < 0);
+  assert.ok(Math.sign(area(o)) !== Math.sign(area(i)));
 });
 
 test("the bar is no counter of the A when the A is moved", () => {

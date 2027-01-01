@@ -38,6 +38,8 @@ def _family(session, avfont, tmp_path):
     outer = ring()
     inner = {"closed": True, "points": [dict(p, x=p["x"] * 0.5 + 50, y=p["y"] * 0.5 + 50) for p in ring()["points"]]}
     call(session, "glyph.setOutline", fontId=avfont, name="O", contours=[outer, inner], width=300)
+    # the counter runs the other way, as a counter is drawn; the same way it would fill, as in Illustrator
+    call(session, "glyph.pathOp", fontId=avfont, name="O", op="reverse", contours=[1])
     call(session, "kerning.setGroups", fontId=avfont, side="left", groups=[{"glyphs": ["T", "V"]}])
     call(session, "kerning.setGroups", fontId=avfont, side="right", groups=[{"glyphs": ["A"]}])
     call(session, "kerning.setGroupPair", fontId=avfont, left="@T", right="@A", value=-60)

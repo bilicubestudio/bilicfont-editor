@@ -133,13 +133,18 @@ def test_pathfinder_ignores_which_way_each_contour_runs(session, font):
                 assert filled(out, x, y) == inside, (op, (x, y))
 
 
-def test_pathfinder_keeps_a_counter_drawn_the_same_way_as_its_outline(session, font):
-    # A ring whose counter runs the same way as its outline: the counter is still a hole.
-    ring = [square(0, 0, 300, 300), square(100, 100, 200, 200)]
-    setup(session, font, ring + [square(250, 250, 400, 400)])
+def test_pathfinder_fills_as_illustrator(session, font):
+    # A ring whose counter runs the other way keeps its hole, whichever way the whole ring was drawn; a square laid
+    # inside another the same way adds to it, as in Illustrator, instead of cutting a hole.
+    for ring in ([square(0, 0, 300, 300), reversed_square(100, 100, 200, 200)],
+                 [reversed_square(0, 0, 300, 300), square(100, 100, 200, 200)]):
+        setup(session, font, ring + [square(250, 250, 400, 400)])
+        out = call(session, "glyph.pathOp", fontId=font, name="A", op="unite")["contours"]
+        assert filled(out, 50, 50) and filled(out, 350, 350)
+        assert not filled(out, 150, 150)
+    setup(session, font, [square(0, 0, 300, 300), square(100, 100, 200, 200), square(250, 250, 400, 400)])
     out = call(session, "glyph.pathOp", fontId=font, name="A", op="unite")["contours"]
-    assert filled(out, 50, 50) and filled(out, 350, 350)
-    assert not filled(out, 150, 150)
+    assert filled(out, 150, 150) and filled(out, 350, 350)
 
 
 def test_unite_keeps_a_crossbar_laid_over_a_counter(session, font):

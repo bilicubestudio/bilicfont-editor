@@ -3,7 +3,7 @@
 The masters are not exported one by one through FontForge: each would be turned to quadratic curves on its own, and
 the point counts would no longer match. Instead every master is built here from the engine's data:
   * outlines with components drawn in, every cubic turned to quadratic for all masters at once (cu2qu), and every
-    contour turned the way its nesting in the default master asks (outlines clockwise, counters the other way);
+    object turned clockwise with its fill as the editor shows it, from the default master (nesting.object_flips);
   * widths, vertical metrics and names;
   * kerning written as the same feature code in every master, only the numbers differing: the pairs of all masters
     (each master's value as a shaper would read it) and the default master's groups.
@@ -22,7 +22,7 @@ from .interpolation import Interpolator, decomposed
 from .master_compat import pattern
 from .registry import EngineError, Param, command
 from .session import Session
-from ..nesting import ring_inside
+from ..nesting import object_flips
 from .spacing_commands import Kerner, _kern_subtables, _pairs_of
 
 MAX_ERROR = 1.0  # font units: how far a quadratic curve may stray from the cubic it replaces
@@ -42,14 +42,9 @@ def _signed_area(points: list[tuple[float, float]]) -> float:
 
 
 def reverse_flags(contours: list[dict[str, Any]]) -> list[bool]:
-    """Which contours to reverse so outlines run clockwise and counters counter-clockwise (TrueType), by nesting."""
+    """Which contours to reverse so every object runs clockwise (TrueType) with its fill as the editor shows it."""
     polys = [[(p["x"], p["y"]) for p in c["points"]] for c in contours]
-    flags = []
-    for i, poly in enumerate(polys):
-        depth = sum(1 for j, o in enumerate(polys) if j != i and ring_inside(poly, o))
-        clockwise = _signed_area(poly) < 0
-        flags.append(clockwise != (depth % 2 == 0))
-    return flags
+    return object_flips([p if len(p) >= 3 else None for p in polys], [_signed_area(p) < 0 for p in polys])
 
 
 def _segments(contour: dict[str, Any]) -> list[tuple[str, list[tuple[float, float]]]]:
