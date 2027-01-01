@@ -15,7 +15,7 @@ import unicodedata
 from ..default_widths import default_width
 from .. import model
 from ..ffloader import load_fontforge
-from ..nesting import object_flips
+from ..nesting import object_flips, ring_inside
 import os
 import re
 from typing import Any, Callable
@@ -420,30 +420,41 @@ def _path_op(ff, op: str, picked: list, quadratic: bool, options: dict | None = 
     def layer(contours):
         return contours_to_layer(ff, contours, quadratic)
 
-    def shapes(contours):
-        # FontForge fills by winding, so a contour drawn the other way would count as a hole and cancel what it
-        # overlaps. Each picked contour is a shape of its own: outer contours clockwise, the holes in them not.
-        return _upright(ff, layer(contours), quadratic)
+    if op in PATHFINDER:
+        # As in Illustrator, Pathfinder works on objects: a group is one object, and so is a shape with its counters
+        # (an O with its hole). Each object is first made one clean, solid outline.
+        objects = _objects(ff, picked, quadratic)
 
-    if op == "unite":
-        out = shapes(picked)
-        out.removeOverlap()
-    elif op == "intersect":
-        out = shapes(picked)
-        out.intersect()
-    elif op == "minusFront":
-        # The front (last) contour is cut out of the rest. FontForge's a.exclude(b) leaves b minus a.
-        base = shapes(picked[:-1])
-        base.removeOverlap()
-        out = shapes(picked[-1:])
-        out.exclude(base)
-    elif op == "exclude":
-        # Keep what is covered once: the union minus the intersection.
-        union = shapes(picked)
-        union.removeOverlap()
-        out = shapes(picked)
-        out.intersect()
-        out.exclude(union)
+        def merged(objs):
+            out = ff.layer()
+            out.is_quadratic = quadratic
+            for o in objs:
+                for c in o:
+                    out += c
+            return out
+
+        if op == "unite":
+            out = merged(objects)
+            out.removeOverlap()
+        elif op == "intersect":
+            # What every object covers: each object is clean, so two together overlap just where both are.
+            out = objects[0]
+            for o in objects[1:]:
+                out = merged([out, o])
+                out.intersect()
+        elif op == "minusFront":
+            # The front object (the last in the outline) is cut out of the rest. a.exclude(b) leaves b minus a.
+            base = merged(objects[:-1])
+            base.removeOverlap()
+            out = objects[-1]
+            out.exclude(base)
+        else:  # exclude: keep what is covered once, the union minus where objects overlap
+            union = merged(objects)
+            union.removeOverlap()
+            # FontForge changes a layer's contours in place, so the overlap is taken from a fresh set of objects.
+            out = merged(_objects(ff, picked, quadratic))
+            out.intersect()
+            out.exclude(union)
     elif op == "simplify" and options:
         out = layer(picked)
         out.simplify(float(options.get("error", 1.0)), tuple(options.get("flags", ())),
@@ -509,6 +520,10 @@ def glyph_path_op(session: Session, fontId: str, name: str, op: str, contours: l
         raise EngineError("Pathfinder works on closed contours only", "invalid_params")
     quadratic = bool(glyph.layers[layer].is_quadratic)
     result = _path_op(session.fontforge, op, picked, quadratic, _check_options(op, options))
+    # Pathfinder on the shapes of one group (in isolation mode) leaves the result in that group.
+    groups = {c.get("group") for c in picked}
+    if op in PATHFINDER and len(groups) == 1 and None not in groups:
+        result = [{**c, "group": next(iter(groups))} for c in result]
     kept = [c for i, c in enumerate(current) if i not in set(indices)]
 
     before = _snapshot(glyph, layer)
@@ -871,6 +886,40 @@ def _upright(ff, layer, quadratic: bool):
             c.reverseDirection()
         out += c
     return out
+
+
+def _objects(ff, picked: list, quadratic: bool) -> list:
+    """The picked contours as Illustrator's objects, back to front, each one clean, solid layer: a group (the same
+    "group") is one object; a counter (a hole once turned by nesting.object_flips) goes with the smallest filled
+    contour around it; every other contour is an object of its own. An object sits where its frontmost contour is."""
+    up = list(_upright(ff, contours_to_layer(ff, picked, quadratic), quadratic))
+    rings = [(_rings(_one(ff, c, quadratic)) or [[]])[0] for c in up]
+    filled = [bool(c.isClockwise()) for c in up]
+    owner = list(range(len(up)))
+    for i in range(len(up)):
+        if filled[i] or len(rings[i]) < 3:
+            continue
+        holders = [j for j in range(len(up)) if j != i and filled[j] and len(rings[j]) >= 3 and ring_inside(rings[i], rings[j])]
+        if holders:
+            owner[i] = min(holders, key=lambda j: abs(_poly_area(rings[j])))
+    keys: dict[Any, list[int]] = {}
+    for i in range(len(up)):
+        o = owner[i]
+        g = picked[o].get("group") or picked[i].get("group")
+        keys.setdefault(("g", g) if g else ("c", o), []).append(i)
+    out = []
+    for members in sorted(keys.values(), key=max):
+        layer = ff.layer()
+        layer.is_quadratic = quadratic
+        for i in members:
+            layer += up[i]
+        layer.removeOverlap()
+        out.append(layer)
+    return out
+
+
+def _poly_area(ring: list) -> float:
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1])) / 2
 
 
 def _one(ff, contour, quadratic: bool):

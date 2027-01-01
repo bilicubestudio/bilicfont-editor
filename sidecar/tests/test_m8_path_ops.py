@@ -178,3 +178,33 @@ def test_hidden_and_locked_are_kept_and_hidden_is_reported_on_export(session, fo
     out = call(session, "glyph.get", fontId=font, name="A")["contours"]
     assert [(c.get("hidden"), c.get("locked")) for c in out] == [(True, None), (None, True)]
     assert call(session, "font.exportCheck", fontId=font)["hiddenGlyphs"] == ["A"]
+
+
+def test_pathfinder_takes_a_group_as_one_object(session, font):
+    # M21.4: two squares in a group and a bar over both. Minus Front with the bar in front cuts it out of both
+    # squares; with the group in front, the group (both squares) is cut out of the bar.
+    left, right = dict(square(0, 0, 100, 100), group="G"), dict(square(200, 0, 300, 100), group="G")
+    bar = square(50, 40, 250, 60)
+    setup(session, font, [left, right, bar])
+    out = call(session, "glyph.pathOp", fontId=font, name="A", op="minusFront")["contours"]
+    assert filled(out, 25, 25) and filled(out, 225, 25) and not filled(out, 75, 50) and not filled(out, 150, 50)
+    setup(session, font, [bar, left, right])
+    out = call(session, "glyph.pathOp", fontId=font, name="A", op="minusFront")["contours"]
+    assert filled(out, 150, 50) and not filled(out, 75, 50) and not filled(out, 225, 50) and not filled(out, 25, 25)
+    # Intersect: where the group and the bar overlap (the bar over each square), not the empty gap between them.
+    setup(session, font, [left, right, bar])
+    out = call(session, "glyph.pathOp", fontId=font, name="A", op="intersect")["contours"]
+    assert filled(out, 75, 50) and filled(out, 225, 50) and not filled(out, 150, 50) and not filled(out, 25, 25)
+
+
+def test_pathfinder_keeps_an_o_whole_and_a_group_result_in_its_group(session, font):
+    # An O (outline and counter) is one object: Minus Front with a bar in front cuts the bar out, the hole stays.
+    o = [square(0, 0, 300, 300), reversed_square(100, 100, 200, 200)]
+    setup(session, font, o + [square(-50, 130, 350, 170)])
+    out = call(session, "glyph.pathOp", fontId=font, name="A", op="minusFront")["contours"]
+    # the O stays round its hole above and below the bar, and the bar is cut out of it
+    assert filled(out, 50, 250) and filled(out, 150, 250) and not filled(out, 150, 185) and not filled(out, 50, 150)
+    # Unite on the shapes of one group (isolation mode) keeps the result in that group.
+    setup(session, font, [dict(square(0, 0, 100, 100), group="G"), dict(square(50, 50, 150, 150), group="G")])
+    out = call(session, "glyph.pathOp", fontId=font, name="A", op="unite")["contours"]
+    assert len(out) == 1 and out[0].get("group") == "G"

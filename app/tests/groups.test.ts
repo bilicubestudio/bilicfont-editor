@@ -43,3 +43,12 @@ test("a copied group is a new group, as in Illustrator", () => {
   // pasting: each group among the pasted shapes gets its own new name
   assert.deepEqual(regroupCopies(cs, [sq(0, "Group1"), sq(9, "Group5"), sq(20)]).map((c) => c.group), ["Group2", "Group3", undefined]);
 });
+
+test("align moves a group as one object, keeping the gap inside it", async () => {
+  const { alignSelection } = await import("../src/editor/align.ts");
+  const { contourKeys } = await import("../src/editor/geometry.ts");
+  // a group of two squares at 0 and 200, and a loose square at 500; align left
+  const cs = [sq(0, "Group1"), sq(200, "Group1"), { ...rectangleContour(500, 300, 600, 400) }];
+  const out = alignSelection(cs, contourKeys(cs, [0, 1, 2]), "left", [0, 0, 1000, 700]);
+  assert.deepEqual(out.map((c) => Math.min(...c.points.map((p) => p.x))), [0, 200, 0]);
+});
