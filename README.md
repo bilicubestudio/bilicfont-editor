@@ -6,7 +6,7 @@
 
 <p align="center">A desktop font editor with a friendly interface and professional tools.</p>
 
-BilicFont Editor works like a modern drawing app, with a pen, live corners and snapping, and it keeps the depth of a professional font editor: masters and variable fonts, kerning, hinting, OpenType features, colour fonts and CID-keyed fonts. It runs on a headless [FontForge](https://fontforge.org) engine, with a Tauri + React interface on top. Every engine command is also available to AI apps over MCP, and a built-in AI designer can take a font from brief to review, with your approval at every stage.
+BilicFont Editor works like a modern drawing app, with a pen, live corners and snapping, and it keeps the depth of a professional font editor: masters and variable fonts, kerning, hinting, OpenType features, colour fonts and CID-keyed fonts. It runs on a headless [FontForge](https://fontforge.org) engine, with a Tauri + React interface on top. The engine's commands are also available to AI apps over MCP, and a built-in AI designer can take a font from brief to review, with your approval at every stage.
 
 **Latest release: [0.13.0](https://github.com/bilicubestudio/bilicfont-editor/releases/tag/v0.13.0)**, for Windows, macOS and Linux.
 
@@ -88,17 +88,6 @@ The installers contain everything the app needs, including the engine; no Python
 
 The full list of tools and shortcuts is in [docs/tools-and-shortcuts.md](docs/tools-and-shortcuts.md). In the app, **F1** opens the user guide, **Ctrl+K** the command palette and **Ctrl+,** the Preferences.
 
-## What's new in 0.13.0
-
-- **Colour fonts**: palettes, gradient layers, COLR v0/v1 and SVG glyphs.
-- **Much more of FontForge's toolset** inside the app: Font Info and Glyph Info, Element › Style, transforms and metrics for many glyphs at once, references, find and replace shapes, contour and point clean-ups, layers.
-- **Fonts and families**: merge, compare and interpolate; import outlines into many glyphs; TTC collections; proofs and printing.
-- **Hinting and tables**: manual hints, TrueType instructions, grid fit; vertical metrics and kerning; MATH, BASE and JSTF.
-- **CID-keyed fonts**, including convert and flatten by a Unicode CMap.
-- **Editor**: snapping like a drawing app, live ink traps, QA marks, Preferences and a Warnings window.
-
-The [release notes](https://github.com/bilicubestudio/bilicfont-editor/releases/tag/v0.13.0) have the whole list.
-
 ## AI designer (in the app)
 
 Click **AI designer** in the toolbar to open the panel beside the font. Describe the font you want; Claude works through the stages **Brief, Spec, Control glyphs, Lowercase, Uppercase, Spacing, Review**:
@@ -112,18 +101,91 @@ Click **AI designer** in the toolbar to open the panel beside the font. Describe
 
 ## AI apps (MCP)
 
-Every engine command is also an MCP tool, so AI apps get the same validation, undo history and live updates as the interface. Resources carry a type design skill pack (`skill://workflow`, `skill://type-fundamentals`, `skill://dsl-reference`, `skill://masters-interpolation`, `skill://color-fonts`, ...) and live font state (`bilic://fonts`, `bilic://font/{id}/designkit`). Prompts start the main workflows (`design_new_font`, `critique_glyphs`, `space_font`, `build_masters`, `color_glyphs`). Saving, opening and exporting files stay with you.
+Nearly every engine command is also an MCP tool, so AI apps get the same validation, undo history and live updates as the interface. Resources carry a type design skill pack (`skill://workflow`, `skill://type-fundamentals`, `skill://dsl-reference`, `skill://masters-interpolation`, `skill://color-fonts`, ...) and live font state (`bilic://fonts`, `bilic://font/{id}/designkit`). Prompts start the main workflows (`design_new_font`, `critique_glyphs`, `space_font`, `build_masters`, `color_glyphs`). Saving, opening and exporting files stay with you.
 
 - **Inside the app:** click **AI apps** and allow AI apps to connect. The engine then listens on `http://127.0.0.1:47811/mcp` and needs the access token shown in the dialog. The dialog has a ready-made `claude mcp add` command for Claude Code. Changes made by an AI app appear in the window as they happen, and Undo reverts them.
 - **stdio** (Claude Desktop and other MCP apps): the installed engine, `<app resources>/engine/bilic-engine mcp`, or `python -m bilic_engine mcp` with `PYTHONPATH=sidecar/src` from source. The **AI apps** dialog shows the exact command. While the app is open with AI access on, it works on the app's fonts. Otherwise it runs an engine of its own (`--standalone` forces that, `--connect` refuses to).
 
 Only the Python standard library is used for the MCP server. The in-app AI designer uses the official `anthropic` SDK.
 
-## How it is built
+## Architecture
 
-- **Interface:** Tauri 2 (Rust) with React and TypeScript.
-- **Engine:** a Python service on top of FontForge's `fontforge` module, built headless, with fontTools for variable fonts and colour tables. The app talks to it over JSON-RPC on stdio; AI apps reach the same commands over MCP.
-- **AI designer:** three agents (lead, designer, critic) on the engine's commands, using the `anthropic` SDK.
+BilicFont Editor is three layers in two processes: the **app** you see, the **engine** that owns the fonts, and **FontForge** inside the engine doing the font work.
+
+```mermaid
+flowchart TB
+    subgraph APP["App process (Tauri 2)"]
+        direction TB
+        UI["Interface: React + TypeScript<br/>glyph grid · glyph editor (Canvas 2D)<br/>metrics and kerning · preview · dialogs · AI panel"]
+        RUST["Rust shell<br/>starts and watches the engine · file dialogs<br/>keychain · updater · engine log"]
+        UI <--> RUST
+    end
+
+    subgraph ENGINE["Engine process (Python)"]
+        direction TB
+        RPC["RPC adapter"]
+        MCP["MCP server<br/>HTTP on 127.0.0.1 or stdio"]
+        AGENT["AI designer<br/>lead · designer · critic"]
+        REG["Command registry<br/>223 commands · undo history per font · events"]
+        KIT["Glyph model · Design Spec and recipes<br/>QA · proof rendering"]
+        FF["FontForge<br/>C library, built headless"]
+        FT["fontTools<br/>variable fonts · COLR, CPAL, SVG"]
+        FRT["FreeType<br/>hinted rendering"]
+        RPC --> REG
+        MCP --> REG
+        AGENT --> REG
+        REG --> KIT
+        REG --> FF
+        REG --> FT
+        REG --> FRT
+    end
+
+    RUST <-->|"JSON-RPC 2.0 over stdio"| RPC
+    AIAPPS["AI apps<br/>Claude Code · Claude Desktop · other MCP apps"] <-->|MCP| MCP
+    AGENT <-->|"Anthropic API"| CLAUDE["Claude"]
+    FF <--> FILES[("Font files<br/>.sfd · .bfp · .designspace<br/>OTF · TTF · WOFF2 · UFO")]
+```
+
+**The engine is the source of truth.** The interface never edits a font itself. It shows a copy of the glyph data as JSON and sends commands such as `glyph.setOutline`, `kerning.set` or `font.export`. The engine checks the command, changes the font, records an undo step and sends an event. Every open view then updates from that event: the grid card, the editor, the preview strip and the panels.
+
+A single edit, for example moving a point in the glyph editor, goes like this:
+
+```mermaid
+sequenceDiagram
+    participant You
+    participant Editor as Glyph editor
+    participant Engine
+    participant FF as FontForge
+    participant Views as Grid, preview, panels
+    You->>Editor: drag a point
+    Note over Editor: works on its own copy while you drag
+    You->>Editor: let go
+    Editor->>Engine: glyph.setOutline
+    Engine->>FF: change the glyph
+    Engine->>Engine: record one undo step
+    Engine-->>Editor: result and undo history
+    Engine-->>Views: event font.changed
+    Views->>Engine: read the changed glyphs
+```
+
+An AI app that changes a glyph over MCP goes through the same registry, so the same event reaches the window and the change can be undone.
+
+**One set of commands for everyone.** The interface, AI apps over MCP and the in-app AI designer all call the same registry. So a change made by an AI shows in the window as it happens, goes through the same checks, and is undone with Ctrl+Z like your own edits. Each command declares its parameters and whether it changes the font, and the MCP tool list is built from that. A few app-only commands, such as autosave, are left out of it.
+
+**FontForge does the font work.** Opening and saving every format, outlines, remove overlap, stroke expansion, hinting, OpenType lookups and font generation all go through FontForge, built without its own interface. Where FontForge's Python module is missing something or gets it wrong, the engine does that part itself. Examples are JSTF data, custom OS/2 ranges and CID conversion by a CMap. fontTools writes variable fonts and the COLR, CPAL and SVG colour tables. FreeType (shipped with FontForge) draws hinted glyphs for the grid-fit preview.
+
+**Files.**
+- A `.sfd` file is FontForge's own format and keeps everything FontForge knows.
+- A `.bfp` project is a zip with the `.sfd` plus the app's own settings, such as colour palettes, justification and vertical kerning.
+- A family of masters is a `.designspace` file with one `.sfd` per master.
+- Autosave keeps copies in the app data folder and offers them back after a crash.
+- Exports (OTF, TTF, WOFF, WOFF2, UFO, TTC, variable fonts) are generated by FontForge, and the kerning in an export is read back to check it.
+
+**The editor.** The glyph editor draws on a Canvas 2D with its own hit testing. The geometry behind the tools lives in plain TypeScript modules under `app/src/editor/`, with unit tests: snapping, live corners and ink traps, path operations, transforms, strokes. While you drag, the editor works on its own copy of the outline. When you let go, it sends the result to the engine as one command and one undo step.
+
+**AI.** The AI designer runs inside the engine on the official `anthropic` SDK. A lead agent talks with you and hands work to a designer and a critic. It writes a Design Spec and glyph recipes rather than raw Bézier points; the engine builds the outlines from them and measures the result. The MCP server uses only the Python standard library. The API key is kept in the system keychain by the Rust shell.
+
+**Packaging.** For the installers, the engine is frozen with PyInstaller together with FontForge and its libraries, and Tauri bundles it with the app. The release workflow builds Windows, macOS and Linux installers and signs the update bundles for the in-app updater.
 
 ## Layout
 
