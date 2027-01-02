@@ -60,6 +60,33 @@ The editor bar switches between **Shape** (filled outlines, what a font contains
 The lines show the baseline, x-height, cap height, ascender and descender, and the glyph's left and right edges. A pale sample letter shows what an empty glyph usually looks like; turn it off in Preferences.`,
   },
   {
+    id: "from-illustrator",
+    title: "Coming from Illustrator",
+    body: `If you draw in Adobe Illustrator, most of what you know works here. A glyph is like one artboard: its shapes are the objects, and the font keeps only their outlines.
+
+### Fill works as in Illustrator
+- Every shape you draw is filled, and a shape laid over another adds to it. It doesn't matter which way you drew it.
+- A hole, like the one in O, is a shape wholly inside another with its direction reversed: pick it and use \`Reverse direction\` in the Path panel. Reverse it again to fill it. This is how a compound path makes its holes.
+- \`Pathfinder\` has Unite, Minus Front, Intersect and Exclude. It works on objects: an O with its hole counts as one, and so does a group.
+
+### Groups and the Objects panel
+- \`Ctrl+G\` groups the picked shapes and \`Ctrl+Shift+G\` ungroups them. A click with the Selection tool picks the whole group.
+- Double-click a group to work inside it (isolation mode). Press Esc, or double-click outside, to leave.
+- \`Window > Objects\` (or \`Element > Objects panel\`) lists the groups and shapes, front first. Drag a row to change the stacking order, double-click its name to rename it, and use the eye and lock to hide or lock it.
+- \`Ctrl+3\` hides and \`Ctrl+2\` locks the selection; \`Ctrl+Alt+3\` and \`Ctrl+Alt+2\` show and unlock everything. Hidden shapes are still in the font when you export it; the export check lists them.
+
+### Tools with the same keys
+- \`V\` Selection, \`A\` Direct Selection, \`P\` Pen, \`M\` Rectangle, \`L\` Ellipse, \`N\` Pencil, \`B\` Brush, \`R\` Rotate, \`O\` Reflect, \`S\` Scale, \`E\` Free Transform, \`H\` Hand and \`Z\` Zoom.
+- Alt+drag copies. Alt+click with Rotate, Reflect or Scale opens exact values, with a Copy button.
+- \`Align\` moves groups, and shapes with their holes, as one object each.
+- Snapping pulls points and the selection box onto points, paths, guides and the font's lines. Turn it on or off with \`View > Snap\` or \`Snap\` in the status bar.
+
+### What is different in a font
+- The lines in the editor are the font's metrics: baseline, x-height, cap height, ascender and descender. Letters sit on the baseline.
+- The glyph's width (the two edge lines) is how much space it takes on a line of text. See Spacing and kerning.
+- Fonts have no colours, strokes or effects of their own: a stroke is turned into an outline when the font is exported. Colour fonts are the exception (see Colour fonts).`,
+  },
+  {
     id: "spacing",
     title: "Spacing and kerning",
     body: `Each glyph has an advance width: the space it takes on a line, with a side bearing on each side of the drawing.
