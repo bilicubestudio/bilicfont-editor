@@ -17,15 +17,15 @@ BilicFont Editor works like a modern drawing app, with a pen, live corners and s
 
 **Start page**
 
-![The start page: new font, open font and recent fonts](docs/images/start-page.jpg)
+![The start page: new font, open font and recent fonts](docs/images/start-page.png)
 
 **Glyphs**: the font's glyphs as cards, with the glyph and font panels beside them. The font shown is Bullia Rosta.
 
-![The glyph grid of the font Bullia Rosta](docs/images/glyph-grid.jpg)
+![The glyph grid of the font Bullia Rosta](docs/images/glyph-grid.png)
 
 **Glyph editor**: the outline with its points and handles, the tool rail, the editor bar with the Preview button, the side panels, and the text preview strip below.
 
-![The glyph editor with the letter A of Bullia Rosta and all its points selected](docs/images/glyph-editor.jpg)
+![The glyph editor with the letter F of Bullia Rosta, its points and handles, and the side panels](docs/images/glyph-editor.png)
 
 ## Install
 
